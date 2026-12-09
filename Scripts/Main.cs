@@ -71,6 +71,9 @@ public partial class Main : Node2D
 	private float _demoWatch;
 	private float _demoRestart;
 
+	/// Campaign rung being played (null = normal play). See Campaign.cs.
+	private int? _campaignLevel;
+
 	public override void _Ready()
 	{
 		_cli = CliOptions.Parse(OS.GetCmdlineArgs());
@@ -200,6 +203,10 @@ public partial class Main : Node2D
 		// Menu: cycle the contestant count (4..8).
 		InputMap.AddAction("cycle_players");
 		InputMap.ActionAddEvent("cycle_players", new InputEventKey { PhysicalKeycode = Key.P });
+
+		// Menu: play the campaign ladder at the next unlocked level.
+		InputMap.AddAction("campaign");
+		InputMap.ActionAddEvent("campaign", new InputEventKey { PhysicalKeycode = Key.C });
 
 		// Demo mode: watch all-AI play (menu) / leave the demo (during play).
 		InputMap.AddAction("demo");
@@ -550,6 +557,12 @@ public partial class Main : Node2D
 						? 4
 						: _config.PlayerCount + 1;
 					GetTree().ReloadCurrentScene();
+				}
+				if (Input.IsActionJustPressed("campaign"))
+				{
+					_menuIdle = 0f;
+					_campaignLevel = Campaign.UnlockedLevel;
+					StartGame();
 				}
 				if (Input.IsActionJustPressed("demo"))
 				{

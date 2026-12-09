@@ -31,10 +31,14 @@ public partial class Arena : Node2D
 		BuildWalls();
 	}
 
-	/// Rotate the arena palette (called per round).
+	/// Campaign pins one palette for a whole level (theme per rung).
+	public int? PinnedVariant { get; set; }
+
+	/// Rotate the arena palette (called per round); a pinned variant wins.
 	public void ApplyVariant(int index)
 	{
-		var variant = Variants[Mathf.PosMod(index, Variants.Length)];
+		int pick = PinnedVariant ?? index;
+		var variant = Variants[Mathf.PosMod(pick, Variants.Length)];
 		_floor.Color = variant.Floor;
 		foreach (ColorRect wall in _wallVisuals)
 		{
