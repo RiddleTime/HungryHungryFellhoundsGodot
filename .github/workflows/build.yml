@@ -1,0 +1,142 @@
+name: Release build
+
+# CI runs ONLY when a pull request targets `main` (or a human dispatches it
+# manually). It never runs on plain pushes.
+#
+# Flow: develop on `dev` -> open a PR `dev` -> `main` -> this workflow builds
+# Windows x64 + Linux x64, uploads per-system artifacts and creates a tagged
+# GitHub Release. `main` is the protected shipping branch (PRs only).
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2-stable"
+  GODOT_BIN: "Godot_v4.7.2-stable_linux.x86_64"
+
+jobs:
+  export:
+    name: Export ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            preset: "Windows Desktop"
+            output: build/windows/HungryHungryFellhounds.exe
+          - name: linux-x86_64
+            preset: "Linux"
+            output: build/linux/HungryHungryFellhounds.x86_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} mono editor
+        run: |
+          set -euo pipefail
+          curl -fsSL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_BIN}.zip"
+          unzip -q godot.zip -d godot-bin
+          chmod +x "godot-bin/${GODOT_BIN}"
+
+      - name: Physics smoke test (headless)
+        run: |
+          set -euo pipefail
+          "godot-bin/${GODOT_BIN}" --headless --path . --check-physics --quit-after 400 2>&1 | tee smoke.log
+          grep -q "PHYSICS CHECK: PASS" smoke.log
+
+      - name: Cache export templates
+        uses: actions/cache@v4
+        id: templates-cache
+        with:
+          path: ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-templates-4.7.2-stable
+
+      - name: Install export templates
+        if: steps.templates-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.7.2-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          unzip -q templates.tpz -d templates-tmp
+          if [ -d templates-tmp/templates ]; then
+            cp -r templates-tmp/templates/. ~/.local/share/godot/export_templates/4.7.2.stable/
+          else
+            cp -r templates-tmp/. ~/.local/share/godot/export_templates/4.7.2.stable/
+          fi
+
+      - name: Export ${{ matrix.preset }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname '${{ matrix.output }}')"
+          "godot-bin/${GODOT_BIN}" --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          test -s "${{ matrix.output }}"
+
+      - name: Package artifact
+        run: zip -q -j "fellhounds-${{ matrix.name }}.zip" "${{ matrix.output }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fellhounds-${{ matrix.name }}
+          path: fellhounds-${{ matrix.name }}.zip
+
+  release:
+    name: Tagged GitHub Release
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Create release with new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            TAG="pr-${PR_NUMBER}-${RUN_ID}"
+            TITLE="Desktop build - PR #${PR_NUMBER}"
+            TARGET="$PR_HEAD_SHA"
+          else
+            TAG="manual-${RUN_ID}"
+            TITLE="Desktop build - manual dispatch"
+            TARGET="$SHA"
+          fi
+          mapfile -t files < <(find dist -type f -name '*.zip' | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::no artifact zips found"
+            exit 1
+          fi
+          gh release create "$TAG" "${files[@]}" \
+            --target "$TARGET" \
+            --title "$TITLE" \
+            --prerelease \
+            --notes "Automated Windows x64 + Linux x64 build.
+          Commit: ${SHA}
+          Trigger: ${EVENT_NAME} (run ${RUN_ID})"
