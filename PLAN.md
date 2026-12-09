@@ -84,7 +84,14 @@ graphics polish (custom shaders) comes after a working PoC.
 - [x] Flaky physics check fixed: shape-cast CCD on marbles + 2px check tolerance
       (solver penetration during pile-ups, not tunnelling) — commit `4f73cd5`
 - [x] First PR CI run fully green — run `48230243761`; PR #1 merged into `main` (`fd1a194`)
-- [ ] First proper release `v0.0.0.0` cut from `main` after the touchpad PR merges
+- [x] First proper release `v0.0.0.0` cut from `main` — run `48232219716`:
+      non-prerelease, Windows 69.7 MB + Linux 59.8 MB zips, curated notes
+- [x] README.md: game/rules/controls, download+run, build from source,
+      self-checks, release process, project structure, technical notes
+- [x] Release notes are now commit-based: `release.yml` lists commits since the
+      previous tag (`git describe` + `git log`, `--notes-file`)
+- [ ] Version `0.0.0.1`: release cut after this batch merges (README + notes
+      generator land in it)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -114,3 +121,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | CI saga resolved layer by layer: runtime binary-name discovery; templates under `4.7.2.stable.mono`; `gh release create --repo`. Exports + artifacts green; flaky physics check fixed (CCD shape-cast + 2px tolerance). Cross-checked RiddleTime/HoldTheSpot workflow — same patterns, nothing to adopt |
 | 2026-12-09 | **CI fully green** (run `48230243761`): Windows + Linux exports, artifacts, tagged prerelease `pr-1-48230243761`. PR #1 merged → `main` = `fd1a194`. Phase 4 complete |
 | 2026-12-09 | Release process reworked per user: old `pr-*` prerelease + tag deleted; PR workflow now artifacts-only; new `release.yml` cuts proper `v*`-tagged releases with curated notes; version `0.0.0.0` set in csproj + project.godot. Touchpad (Phase 3) committed (`4c7c59e`) |
+| 2026-12-09 | **Proper release `v0.0.0.0` live** (run `48232219716`, PR #2 merged `4af5287`): non-prerelease, both zips, notes rendered. Follow-ups per user: README.md added, release notes now generated from commits since previous tag, version bumped to `0.0.0.1` for the next cut |

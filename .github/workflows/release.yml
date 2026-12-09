@@ -3,7 +3,9 @@ name: Proper release
 # Cuts a proper, versioned GitHub Release (NOT a prerelease) whenever a `v*`
 # tag is pushed (normally from `main`). Runs the same proven export pipeline
 # as the PR workflow (physics + gameplay self-checks gate the build), then
-# attaches the Windows + Linux zips to the release with curated notes.
+# attaches the Windows + Linux zips to the release. Release notes are
+# commit-based: a "Changes since <previous tag>" section generated from the
+# git log, plus how-to-play and download instructions.
 #
 # Usage: git tag v0.0.0.0 <commit> && git push origin v0.0.0.0
 
@@ -138,14 +140,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Full history so the release job can list the commits since the
+      # previous tag (commit-based release notes).
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist
 
       # NOTE: every line of the run block below is indented to the block's base
-      # indentation; YAML strips it, so bash receives the notes unindented
-      # (otherwise the multi-line --notes string breaks the YAML document).
+      # indentation; YAML strips it, so bash receives clean shell/notes text.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -159,28 +167,46 @@ jobs:
             echo "::error::no artifact zips found"
             exit 1
           fi
+
+          # Commit-based notes: everything merged since the previous tag
+          # (full history for the very first release).
+          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          {
+            echo "## Hungry Hungry Fellhounds $TAG"
+            echo ""
+            echo "A lightweight *Hungry Hungry Hippos*-style marble-grabber built with Godot 4.7.2 (.NET / C#)."
+            echo ""
+            echo "### How to play"
+            echo "- You vs 3 AI fellhounds in a top-down arena - snap up marbles with CHOMP."
+            echo "- First to 20 marbles wins, or the highest score when the 90-second timer runs out."
+            echo "- Desktop: press \`Space\` to chomp. Touch: tap the CHOMP pad in the bottom-right corner."
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              echo "### Changes since $PREV_TAG"
+              git log "$PREV_TAG..$TAG" --no-merges --pretty=format:"- %s (%h)"
+            else
+              echo "### Changes (initial release)"
+              git log "$TAG" --no-merges --pretty=format:"- %s (%h)"
+            fi
+            echo ""
+            echo ""
+            echo "### Downloads"
+            echo "| Platform | Archive | How to run |"
+            echo "|---|---|---|"
+            echo "| Windows x64 | \`fellhounds-windows-x86_64.zip\` | unzip, run \`HungryHungryFellhounds.exe\` |"
+            echo "| Linux x64 | \`fellhounds-linux-x86_64.zip\` | unzip, \`chmod +x HungryHungryFellhounds.x86_64\`, run |"
+            echo ""
+            echo "No .NET runtime install needed - the runtime ships inside each archive."
+            echo "Works on old GPUs / ARM / Chromebooks (Compatibility renderer)."
+            echo ""
+            echo "---"
+            echo "Built from commit \`${SHA}\` (CI run ${RUN_ID}); physics + gameplay self-checks passed."
+          } > RELEASE_NOTES.md
+
           # The tag already exists (it triggered this workflow): attach the
           # release to it. NOT a prerelease - this is a proper release.
+          # Title is the tag itself (no project full name).
           gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Hungry Hungry Fellhounds $TAG" \
-            --notes "## Hungry Hungry Fellhounds $TAG
-
-          A lightweight *Hungry Hungry Hippos*-style marble-grabber built with Godot 4.7.2 (.NET / C#).
-
-          ### How to play
-          - You vs 3 AI fellhounds in a top-down arena - snap up marbles with CHOMP.
-          - First to 20 marbles wins, or the highest score when the 90-second timer runs out.
-          - Desktop: press \`Space\` to chomp. Touch: tap the CHOMP pad in the bottom-right corner.
-
-          ### Downloads
-          | Platform | Archive | How to run |
-          |---|---|---|
-          | Windows x64 | \`fellhounds-windows-x86_64.zip\` | unzip, run \`HungryHungryFellhounds.exe\` |
-          | Linux x64 | \`fellhounds-linux-x86_64.zip\` | unzip, \`chmod +x HungryHungryFellhounds.x86_64\`, run |
-
-          No .NET runtime install needed - the runtime ships inside each archive.
-          Works on old GPUs / ARM / Chromebooks (Compatibility renderer).
-
-          ---
-          Built from commit \`${SHA}\` (CI run ${RUN_ID}); physics + gameplay self-checks passed."
+            --title "$TAG" \
+            --notes-file RELEASE_NOTES.md
