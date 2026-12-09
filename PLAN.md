@@ -203,8 +203,10 @@ arena variants are already data (`Arena.Variants`).
 - [x] Video-faithful hound run (frame-burst analysis of the reference MP4:
       constant speed ~250-300 u/s, straight segments, per-frame re-aim; the
       KAMEHAMEHA burst is a PLAYER skill, not the hound) + loop-around orbit
-      bias inside 170 u fading inside 55 u bite range — staged uncommitted
-      pending the user's gate
+      bias fading inside bite range — shipped in v0.3.1.0
+- [x] Hound chases the **felstone** (aim = stone position, held or mid-flight
+      → passes interceptable) + rate-limited organic body rotation (~3 rad/s)
+      while movement tracks instantly (user feedback rounds)
 - [x] Crash fix found in live play: `TouchStick.RecenterKnob` NullReference on
       game-over for non-touch devices (knob never built; Active setter now
       null-safe) — reproduced from the user's session log
@@ -288,3 +290,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.3.0.0**: up to 8 contestants (`--players 1..8` via CliOptions→MatchConfig, ring spawn layout scales to any count, 8-entry player table); fixed TouchStick NullReference on game-over for non-touch devices (found in the user's live session log — knob never built there). The refactor seams made the player-count change a 3-file edit |
 | 2026-12-09 | **Map forensics (user-provided w3x)**: the v3.02 copy is a repack/protected archive (invalid MPQ header at 512; tables unparseable). A standard epicwar v0.99 copy has valid headers but protected/obfuscated tables; wc3maps/w3reforged are bot-walled; archive.org has nothing; no WC3/storm.dll on this PC. Built a StormLib-faithful MPQ-V1 reader (encryption table, HashString, block cipher) in temp for the attempt. **Blocked**: need `war3map.j` extracted with a WC3-side tool, or go-ahead for feel-based hound tuning from video + description. Charge-dash preview stays uncommitted pending the user's gate |
 | 2026-12-09 | **Hound run from frame-burst video analysis** (8 frames @ 0.3 s): constant speed ~250-300 u/s, straight segments, per-frame re-aim; KAMEHAMEHA = player skill (score pops on impact), NOT a hound dash → dash removed, constant-speed re-aim implemented + loop-around orbit bias (tangential swing inside 170 u, fade inside 55 u bite range). Menu `P` cycles players 4→8. All staged uncommitted pending the user's gate |
+| 2026-12-09 | **Batch v0.3.1.0 shipped** (PR #14, tag on `1ede9dd`): video-faithful hound + orbit + tightened turns + menu P cycle. Then user feedback: hound must chase the **ball** (aim = FelStone position, held or mid-flight → passes interceptable) and the **body rotation** must be organic (rate-limited ~3 rad/s while movement tracks instantly) — batch v0.3.2.0 |

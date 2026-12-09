@@ -71,13 +71,16 @@ difficulty:
 CLI: `--hound-mode seek|intercept|cutoff|mix`; the HUD shows the round's mode.
 
 The hound's run was frame-burst-analyzed from the reference footage: **constant
-speed (~250–300 u/s) with the heading re-aimed every tick** at the carrier (WC3
-unit semantics — no acceleration curve, no velocity lag), committed medium-
-radius turns, and a **loop-around orbit** when closing in (tangential swing
-inside 140 u that fades inside 55 u bite range, direction alternating per
-round). It is also **elastic**: a spring-driven squash & stretch (underdamped —
-it wobbles and overshoots like jelly) purely visual, physics stay rigid-body
-correct, and a bite fires a squash impulse that rebounds.
+speed (~250–300 u/s) with the heading re-aimed every tick** at the **felstone
+itself** (drawn to its dark energy — the aim follows the ball, held or mid-
+flight, so passes can be intercepted), WC3 unit semantics with no acceleration
+curve or velocity lag, committed medium-radius turns, and a **loop-around
+orbit** when closing in (tangential swing inside 140 u that fades inside 55 u
+bite range, direction alternating per round). The **body rotates organically**
+(rate-limited ~3 rad/s) while the movement tracks instantly. It is also
+**elastic**: a spring-driven squash & stretch (underdamped — it wobbles and
+overshoots like jelly) purely visual, physics stay rigid-body correct, and a
+bite fires a squash impulse that rebounds.
 
 ## Download & run
 
