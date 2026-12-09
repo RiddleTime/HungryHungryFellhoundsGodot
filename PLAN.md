@@ -125,16 +125,24 @@ by TheZizz, many remixes). Mechanics verified against map archives
       confirmed; mechanics verified against map archives (sources in Game design)
 - [x] AGENTS.md: release-cadence rule (Actions time is limited — batch, don't
       over-release) + branch/version/verify/credentials conventions
-- [ ] `Player.cs`: movable avatars (P1 WASD/arrows; AI steering), lives, holder state
-- [ ] `FelStone.cs`: single hot-potato item — carried by holder, pass redirects hound
-- [ ] `Felhound.cs` (rework of Fellhound): chases current holder, speed ramps per
-      round, bite = life loss
-- [ ] Round loop + win condition (last player alive); AI difficulty profiles
-      (Easy/Normal/Hard) selectable in menu + CLI; level progression
-- [ ] Self-checks reworked: movement/containment check + all-AI autoplay check
-      (passes happen, bites happen, a winner emerges) — CI gate unchanged
-- [ ] HUD/overlays: lives, round, difficulty, winner screen; touch pad = pass
+- [x] `Player.cs`: movable avatars (P1 WASD/arrows; AI steering), lives, holder state
+- [x] `FelStone.cs`: single hot-potato item — carried by holder, pass redirects hound
+- [x] `Felhound.cs` (rework of Fellhound): chases current holder, speed ramps per
+      round, bite = life loss (base 290 > runner 275 — the hound IS the threat)
+- [x] Round loop + win condition (last player alive); AI difficulty profiles
+      (Easy/Normal/Hard: speed, reaction, pass threshold, target smarts, panic
+      fumble, hound multiplier) selectable in menu (Tab) + CLI `--difficulty`
+- [x] Self-checks reworked: game-time budgets (3 s physics / 22 s gameplay),
+      containment + movement + stone-tracking check; all-AI autoplay check
+      (passes/bites/rounds) — verified locally: physics 2/2, gameplay easy/
+      normal/hard all PASS with differentiated bite rates
+- [x] HUD/overlays: lives, carrier marker, round/difficulty, round timer, winner
+      screen; touch pad repurposed to PASS (same `pass_p1` action as Space)
+- [x] Fixed during rework: CharacterBody2D collision shapes (bodies phased
+      through walls without them), idle-frame vs game-time check budgets
 - [ ] ONE PR → CI → merge → ONE release (v0.1.0.0) per the AGENTS.md cadence rule
+- [ ] Later: touch move joystick, sprint/blink + charge ("Kamehameha") from
+      later WC3 map versions, graphics polish (Phase 5), Steam (Phase 6)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -167,3 +175,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | **Proper release `v0.0.0.0` live** (run `48232219716`, PR #2 merged `4af5287`): non-prerelease, both zips, notes rendered. Follow-ups per user: README.md added, release notes now generated from commits since previous tag, version bumped to `0.0.0.1` for the next cut |
 | 2026-12-09 | **Release `v0.0.0.1` live** (run `48233275031`, PR #3 merged `cc8edc6`): title = tag only, commit-based notes verified, README on main. New user directive pending: verify game identity against "the provided video" (chase/item-attracts/sling-pass mechanics + AI difficulty levels) — **blocked**, video not in session; asked user for link/path/confirmation |
 | 2026-12-09 | Game identity **confirmed**: WC3 custom map "Hungry Hungry Felhounds" (felstone hot-potato, hound chases carrier, pass redirects hound, bite = life loss, last man alive). Mechanics verified against map archives. AGENTS.md created (release-cadence rule: Actions time limited — batch releases). Phase 7 rework started: movable players, felstone, chasing hound, AI difficulty model |
+| 2026-12-09 | **Phase 7 rework complete + verified**: movable contestants (WASD/arrows), felstone hot potato with pass-sling (hound retargets on every pass), hound faster than runners (290 vs 275) with per-round ramp, lives + rounds + last-standing win, Easy/Normal/Hard AI profiles incl. panic fumbles (Easy bites, Hard rarely does). Fixed: missing CharacterBody2D shapes (wall phasing), frame-vs-game-time check budgets. Local: physics 2/2 PASS, gameplay easy/normal/hard all PASS. Docs: README rewritten, AGENTS cadence 15-60 min, version 0.1.0.0. Old Marble/Fellhound scripts removed |
