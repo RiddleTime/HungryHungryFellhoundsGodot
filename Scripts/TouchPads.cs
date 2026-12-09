@@ -20,8 +20,8 @@ public partial class TouchPads : CanvasLayer
 
 		_pad = new TouchScreenButton
 		{
-			Name = "P1ChompPad",
-			Action = "chomp_p1",
+			Name = "P1PassPad",
+			Action = "pass_p1",
 			Shape = new CircleShape2D { Radius = PadRadius },
 			TextureNormal = MakeCircleTexture(new Color(0.91f, 0.30f, 0.24f, 0.42f)),
 			TexturePressed = MakeCircleTexture(new Color(0.91f, 0.30f, 0.24f, 0.78f)),
@@ -32,7 +32,7 @@ public partial class TouchPads : CanvasLayer
 		// still reach the button underneath.
 		var label = new Label
 		{
-			Text = "CHOMP",
+			Text = "PASS",
 			HorizontalAlignment = HorizontalAlignment.Center,
 			VerticalAlignment = VerticalAlignment.Center,
 			MouseFilter = Control.MouseFilterEnum.Ignore,
