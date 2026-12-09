@@ -156,8 +156,12 @@ by TheZizz, many remixes). Mechanics verified against map archives
 ## Verification commands (run from repo root)
 
 ```powershell
-dotnet build                                            # C# compiles
-& "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path . --quit-after 120   # game runs N frames without errors
+dotnet build   # C# compiles
+$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+& $godot --headless --path . --check-physics --quit-after 5000                    # -> PHYSICS CHECK: PASS
+& $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
+# Checks quit themselves after their game-time budget (3 s / 22 s); --quit-after
+# is a safety net only — keep it far above the budget (idle fps varies per machine).
 ```
 
 ## Status log
@@ -176,3 +180,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | **Release `v0.0.0.1` live** (run `48233275031`, PR #3 merged `cc8edc6`): title = tag only, commit-based notes verified, README on main. New user directive pending: verify game identity against "the provided video" (chase/item-attracts/sling-pass mechanics + AI difficulty levels) — **blocked**, video not in session; asked user for link/path/confirmation |
 | 2026-12-09 | Game identity **confirmed**: WC3 custom map "Hungry Hungry Felhounds" (felstone hot-potato, hound chases carrier, pass redirects hound, bite = life loss, last man alive). Mechanics verified against map archives. AGENTS.md created (release-cadence rule: Actions time limited — batch releases). Phase 7 rework started: movable players, felstone, chasing hound, AI difficulty model |
 | 2026-12-09 | **Phase 7 rework complete + verified**: movable contestants (WASD/arrows), felstone hot potato with pass-sling (hound retargets on every pass), hound faster than runners (290 vs 275) with per-round ramp, lives + rounds + last-standing win, Easy/Normal/Hard AI profiles incl. panic fumbles (Easy bites, Hard rarely does). Fixed: missing CharacterBody2D shapes (wall phasing), frame-vs-game-time check budgets. Local: physics 2/2 PASS, gameplay easy/normal/hard all PASS. Docs: README rewritten, AGENTS cadence 15-60 min, version 0.1.0.0. Old Marble/Fellhound scripts removed |
+| 2026-12-09 | CI lesson (PR #4 first run): `--quit-after` safety net raced the game-time check budget — CI idle ~141 fps hit 400 frames at 2.84 s, before the 3 s physics check completed (exit 1, no summary). Net raised to 5000/60000 in both workflows + docs |

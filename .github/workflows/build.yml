@@ -78,11 +78,13 @@ jobs:
       - name: Headless self-checks (physics + gameplay)
         run: |
           set -euo pipefail
-          "${GODOT_EXEC}" --headless --path . --check-physics --quit-after 400 2>&1 | tee physics.log
+          # NOTE: --quit-after is ONLY a safety net and must stay far above what
+          # the checks need: they quit themselves after their game-time budget
+          # (3 s / 22 s), and headless idle fps varies wildly per machine
+          # (~130-300+). Too small a net kills the app before the check runs.
+          "${GODOT_EXEC}" --headless --path . --check-physics --quit-after 5000 2>&1 | tee physics.log
           grep -q "PHYSICS CHECK: PASS" physics.log
-          # Checks quit themselves after their game-time budget; --quit-after is
-          # only a safety net (headless idle frames run far faster than 60 fps).
-          "${GODOT_EXEC}" --headless --path . --check-gameplay --round-time 8 --quit-after 20000 2>&1 | tee gameplay.log
+          "${GODOT_EXEC}" --headless --path . --check-gameplay --round-time 8 --quit-after 60000 2>&1 | tee gameplay.log
           grep -q "GAMEPLAY CHECK: PASS" gameplay.log
 
       - name: Cache export templates

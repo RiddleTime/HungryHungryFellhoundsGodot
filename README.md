@@ -71,15 +71,17 @@ dotnet build
 Godot_v4.7.2-stable_mono_win64_console.exe --path .
 ```
 
-Headless self-checks used to gate every build (they quit themselves after their
-game-time budget; `--quit-after` is only a safety net):
+Headless self-checks used to gate every build. They quit themselves after their
+game-time budget; `--quit-after` is only a safety net — keep it far above the
+budget, since headless idle fps varies wildly per machine (~130-300+) and a
+too-small net kills the app before the check ever completes:
 
 ```powershell
 # Physics: contestants + hound stay in the arena, nobody NaNs, the stone tracks its carrier
-... --headless --path . --check-physics --quit-after 400                 # -> PHYSICS CHECK: PASS
+... --headless --path . --check-physics --quit-after 5000                  # -> PHYSICS CHECK: PASS
 
 # Gameplay: all-AI autoplay for 22 s — passes happen, rounds resolve, lives are lost
-... --headless --path . --check-gameplay --round-time 8 --quit-after 20000  # -> GAMEPLAY CHECK: PASS
+... --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
 ```
 
 To export desktop builds, the repo ships `export_presets.cfg` for
