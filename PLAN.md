@@ -90,8 +90,22 @@ graphics polish (custom shaders) comes after a working PoC.
       self-checks, release process, project structure, technical notes
 - [x] Release notes are now commit-based: `release.yml` lists commits since the
       previous tag (`git describe` + `git log`, `--notes-file`)
-- [ ] Version `0.0.0.1`: release cut after this batch merges (README + notes
-      generator land in it)
+- [x] Version `0.0.0.1`: released — run `48233275031`, non-prerelease, title = tag only,
+      commit-based notes ("Changes since v0.0.0.0"), README live on `main`
+
+### Phase 7 — Game identity check (PENDING USER INPUT — blocked)
+User directive: verify against "the provided video" that the game matches the real
+target — described as: a **chasing thing**, an **item that attracts it**, players
+who **move around**, and **slinging** the chaser by passing the ball to the next
+player at the exact right timing; AI should play like that with a **difficulty/
+levels model**.
+- [ ] **BLOCKED**: video not available in this session (searched repo, git history,
+      issues/PRs, session context — nothing). Need: video link, exact file path,
+      or user confirmation of the gap analysis (current static-heads Hippos clone
+      vs. described movable/chase/pass/sling game).
+- [ ] If pivot confirmed: rework gameplay (movable avatars, chase-attracted-to-ball,
+      timed-pass sling mechanic), AI difficulty/levels model; CI/release plumbing
+      carries over unchanged.
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -122,3 +136,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | **CI fully green** (run `48230243761`): Windows + Linux exports, artifacts, tagged prerelease `pr-1-48230243761`. PR #1 merged → `main` = `fd1a194`. Phase 4 complete |
 | 2026-12-09 | Release process reworked per user: old `pr-*` prerelease + tag deleted; PR workflow now artifacts-only; new `release.yml` cuts proper `v*`-tagged releases with curated notes; version `0.0.0.0` set in csproj + project.godot. Touchpad (Phase 3) committed (`4c7c59e`) |
 | 2026-12-09 | **Proper release `v0.0.0.0` live** (run `48232219716`, PR #2 merged `4af5287`): non-prerelease, both zips, notes rendered. Follow-ups per user: README.md added, release notes now generated from commits since previous tag, version bumped to `0.0.0.1` for the next cut |
+| 2026-12-09 | **Release `v0.0.0.1` live** (run `48233275031`, PR #3 merged `cc8edc6`): title = tag only, commit-based notes verified, README on main. New user directive pending: verify game identity against "the provided video" (chase/item-attracts/sling-pass mechanics + AI difficulty levels) — **blocked**, video not in session; asked user for link/path/confirmation |
