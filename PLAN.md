@@ -198,6 +198,13 @@ arena variants are already data (`Arena.Variants`).
 - [x] Up to 8 contestants: `--players 1..8` (CliOptions → MatchConfig.PlayerCount,
       clamped to MatchConfig.MaxPlayers); ring spawn layout scales to any count;
       8-entry player table; HUD chips/physics checks scale automatically
+- [x] Menu player-count cycle (`P` in the menu, 4→8, scene reload; picks survive
+      the reload) so the demo isn't stuck at 4 without a CLI flag
+- [x] Video-faithful hound run (frame-burst analysis of the reference MP4:
+      constant speed ~250-300 u/s, straight segments, per-frame re-aim; the
+      KAMEHAMEHA burst is a PLAYER skill, not the hound) + loop-around orbit
+      bias inside 170 u fading inside 55 u bite range — staged uncommitted
+      pending the user's gate
 - [x] Crash fix found in live play: `TouchStick.RecenterKnob` NullReference on
       game-over for non-touch devices (knob never built; Active setter now
       null-safe) — reproduced from the user's session log
@@ -279,3 +286,5 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.2.3.0**: hound turn carve (TurnAccel 3200 — user-reported "runs on ice" feel fixed) + spike-tolerant speed-cap guard after reproducing a flaky CI failure 3/30 locally: instrumented proof that over-cap velocity arrives at tick start with dirLen=1 and decays under the cap (engine-level transient, self-heals ≤6 ticks); guard now fails only on sustained >8-tick overshoot. Build 0 errors before commit |
 | 2026-12-09 | **Batch v0.2.4.0 (refactor for growth)**: Main.cs god-object split into CliOptions / MatchConfig / CheckRunner(+MatchStats) seams; behavior identical; PLAN gains an Architecture section documenting the growth roadmap (campaign = MatchConfig per level, new checks in CheckRunner, arena variants as data). Build 0 errors; suite re-verified before commit |
 | 2026-12-09 | **Batch v0.3.0.0**: up to 8 contestants (`--players 1..8` via CliOptions→MatchConfig, ring spawn layout scales to any count, 8-entry player table); fixed TouchStick NullReference on game-over for non-touch devices (found in the user's live session log — knob never built there). The refactor seams made the player-count change a 3-file edit |
+| 2026-12-09 | **Map forensics (user-provided w3x)**: the v3.02 copy is a repack/protected archive (invalid MPQ header at 512; tables unparseable). A standard epicwar v0.99 copy has valid headers but protected/obfuscated tables; wc3maps/w3reforged are bot-walled; archive.org has nothing; no WC3/storm.dll on this PC. Built a StormLib-faithful MPQ-V1 reader (encryption table, HashString, block cipher) in temp for the attempt. **Blocked**: need `war3map.j` extracted with a WC3-side tool, or go-ahead for feel-based hound tuning from video + description. Charge-dash preview stays uncommitted pending the user's gate |
+| 2026-12-09 | **Hound run from frame-burst video analysis** (8 frames @ 0.3 s): constant speed ~250-300 u/s, straight segments, per-frame re-aim; KAMEHAMEHA = player skill (score pops on impact), NOT a hound dash → dash removed, constant-speed re-aim implemented + loop-around orbit bias (tangential swing inside 170 u, fade inside 55 u bite range). Menu `P` cycles players 4→8. All staged uncommitted pending the user's gate |
