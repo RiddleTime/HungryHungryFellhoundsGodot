@@ -26,6 +26,10 @@ public partial class Fellhound : Node2D
 	public string PlayerName { get; private set; } = "";
 	public Color PlayerColor { get; private set; } = Colors.White;
 	public bool IsHuman { get; set; }
+
+	/// AI only lunges while this is true (off on the menu / game-over screens).
+	public bool AiEnabled { get; set; } = true;
+
 	public int Score { get; private set; }
 
 	private Vector2 _forward = Vector2.Right; // unit vector toward the arena centre
@@ -82,6 +86,25 @@ public partial class Fellhound : Node2D
 		_stateTime = 0f;
 	}
 
+	/// Clears score/grabbed state for a new round (fellhounds themselves persist).
+	public void ResetForNewGame()
+	{
+		foreach (Marble marble in _grabbed)
+		{
+			if (GodotObject.IsInstanceValid(marble))
+			{
+				marble.Free();
+			}
+		}
+		_grabbed.Clear();
+		Score = 0;
+		_state = FellhoundState.Idle;
+		_stateTime = 0f;
+		_cooldown = 0f;
+		_extension = 0f;
+		_aiThink = 0f;
+	}
+
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta;
@@ -95,7 +118,7 @@ public partial class Fellhound : Node2D
 		{
 			case FellhoundState.Idle:
 				_extension = 0f;
-				if (!IsHuman)
+				if (!IsHuman && AiEnabled)
 				{
 					RunAi(dt);
 				}

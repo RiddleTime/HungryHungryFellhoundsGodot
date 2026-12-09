@@ -36,22 +36,23 @@ graphics polish (custom shaders) comes after a working PoC.
 
 ### Phase 0 — Repo & plan setup
 - [x] PLAN.md + .gitignore committed
-- [ ] Repo hygiene: .gitignore for Godot `.godot/`, C# `bin/`, `obj/`
+- [x] Repo hygiene: .gitignore for Godot `.godot/`, C# `bin/`, `obj/`
 
 ### Phase 1 — Project scaffold (.NET)
-- [ ] `project.godot` (main scene, Compatibility renderer, C# feature flag)
-- [ ] `HungryHungryFellhounds.csproj` (Godot.NET.Sdk/4.7.2, net8.0) + `.sln`
-- [ ] Minimal `Main.tscn` + `Main.cs` that runs
-- [ ] Verify: `dotnet build` succeeds; `godot --headless --quit-after` runs clean
+- [x] `project.godot` (main scene, Compatibility renderer, C# feature flag)
+- [x] `HungryHungryFellhounds.csproj` (Godot.NET.Sdk/4.7.2, net8.0) + `.sln`
+- [x] Minimal `Main.tscn` + `Main.cs` that runs
+- [x] Verify: `dotnet build` succeeds; `godot --headless --quit-after` runs clean
 
 ### Phase 2 — PoC: physics & gameplay (no polish)
-- [ ] Arena walls + marble physics (friction/bounce tuning) — commit
-- [ ] Fellhound chomp mechanic (extend/grab/retract/score) — commit
-- [ ] Keyboard input for P1 — commit
-- [ ] AI opponents (P2–P4) — commit
-- [ ] Scoring, timer, win condition, game-over — commit
-- [ ] Menu/start screen + HUD — commit
-- [ ] Verify each step headless; add an automated gameplay smoke test script
+- [x] Arena walls + marble physics (friction/bounce tuning) — commit `75f33e9`
+- [x] Fellhound chomp mechanic (extend/sweep-grab/retract/score) — commit `6609d56`
+- [x] Keyboard input for P1 (`chomp_p1` = Space)
+- [x] AI opponents (P2–P4, cadence-limited state machine)
+- [x] Scoring, 90 s timer, win condition (first to 20 or highest at time-up), game-over
+- [x] Menu/start screen + HUD (score chips + countdown) + tap-to-start/restart
+- [x] Verify each step headless; automated checks: `--check-physics` (PASS 24/24) and
+      `--check-gameplay` (PASS, ~10 marbles/15 s all-AI autoplay)
 
 ### Phase 3 — Touch support (Chromebook / Android)
 - [ ] On-screen chomp pads (multi-touch), viewport/stretch settings — commit
@@ -64,8 +65,10 @@ graphics polish (custom shaders) comes after a working PoC.
       .NET 8 SDK + Godot 4.7.2 mono headless export; physics smoke test gates the build;
       per-system artifacts; tagged GitHub Release (`pr-<n>-<run_id>` / `manual-<run_id>`,
       prerelease) via `gh`
-- [ ] Repo reorg via API: PR `dev` → `main` merged; `release` branch deleted
-- [ ] Branch protection on `main`: PR required, CI checks required, no direct pushes/force-pushes
+- [x] Repo reorg via API: PR `dev` → `main` opened (#1); `release` branch deleted
+- [ ] Branch protection on `main`: PR required, CI checks required — **blocked**: classic
+      protection needs GitHub Pro on private repos (403); options: make repo public,
+      upgrade plan, or rulesets/convention instead
 - [ ] First PR CI run green (validates the whole export pipeline)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
@@ -91,3 +94,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | Plan created; environment verified (Godot 4.7.2 mono present, .NET SDK 10/11 local, nuget.org reachable, GodotSharp 4.7.2 = net8.0 only) |
 | 2026-12-09 | Scaffold committed (net8.0, Compatibility renderer); physics PoC: arena + 24 marbles, headless self-check PASS 24/24. Branch model chosen: dev + release + main |
 | 2026-12-09 | Fellhound chomp mechanic (sweep-grab lunge) + AI + gameplay self-check PASS (8 marbles/15s autoplay). Branch model final: dev → PR → protected main; release branch retired |
+| 2026-12-09 | Phase 2 complete: HUD, menu/game-over overlays, 90 s timer, win condition, tap-to-start, AI gating. Physics PASS 24/24, gameplay PASS. PR #1 (dev→main) opened, CI run started; release branch deleted; branch protection blocked (private repo → Pro needed) |
