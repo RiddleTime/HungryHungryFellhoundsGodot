@@ -28,7 +28,8 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 |---|---|
 | `WASD` / arrow keys | Move (P1) |
 | `Space` | Pass the felstone (when you carry it) / start / restart |
-| `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard |
+| `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard → Procedural |
+| `P` (menu) | Cycle contestant count: 4 → 8 |
 | `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle) |
 | Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
 | Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart |
@@ -68,7 +69,13 @@ difficulty:
 | Mix | default: rolls per round (Easy ≈ mostly Seek, Hard uses all three) |
 
 CLI: `--hound-mode seek|intercept|cutoff|mix`; the HUD shows the round's mode.
-The hound is also **elastic**: a spring-driven squash & stretch (underdamped —
+
+The hound's run was frame-burst-analyzed from the reference footage: **constant
+speed (~250–300 u/s) with the heading re-aimed every tick** at the carrier (WC3
+unit semantics — no acceleration curve, no velocity lag), committed medium-
+radius turns, and a **loop-around orbit** when closing in (tangential swing
+inside 140 u that fades inside 55 u bite range, direction alternating per
+round). It is also **elastic**: a spring-driven squash & stretch (underdamped —
 it wobbles and overshoots like jelly) purely visual, physics stay rigid-body
 correct, and a bite fires a squash impulse that rebounds.
 

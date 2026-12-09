@@ -28,7 +28,13 @@ public partial class Felhound : CharacterBody2D
 	public const float BaseSpeed = 290f;
 	private const float InRoundRampPerSecond = 3.5f; // "speed rises steadily as the round goes on"
 	private const float PerRoundGain = 22f;          // level progression between rounds
-	private const float TurnAccel = 3200f;           // px/s²: the hound carves instead of sliding on ice
+	// Frame-burst analysis of the reference video (0.3 s intervals): the hound
+	// covers a constant displacement per interval (~250-300 game units/s) with
+	// straight segments and per-frame re-aim at the carrier — a WC3 unit running
+	// its move order at constant speed. No acceleration curve, no hound-side
+	// dash (the video's KAMEHAMEHA beam/burst is a PLAYER skill, score pops on
+	// impact). The elastic squash & stretch carries the feel; the ramp is the
+	// documented per-round speed rise.
 
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
@@ -40,6 +46,14 @@ public partial class Felhound : CharacterBody2D
 	public bool SimEnabled { get; set; }
 
 	public float BaseRoundSpeed { get; private set; }
+
+	// Loop-around (reference video): while closing in, the hound biases its aim
+	// tangentially so it SWINGS AROUND the carrier instead of trailing it in a
+	// straight line; the bias fades inside bite range so it still converges.
+	private const float LoopRadius = 140f;
+	private const float BiteRange = 55f;
+	private const float LoopLead = 60f;
+	private float _orbitSign = 1f;
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
@@ -65,6 +79,8 @@ public partial class Felhound : CharacterBody2D
 	{
 		_roundTime = 0f;
 		BaseRoundSpeed = (BaseSpeed + Mathf.Max(0, roundIndex - 1) * PerRoundGain) * difficultySpeedMult;
+		// Alternate the orbit direction per round so loops read naturally.
+		_orbitSign = (float)GD.RandRange(0.0, 1.0) < 0.5 ? -1f : 1f;
 	}
 
 	/// Current chase speed (base for this round + the in-round ramp).
@@ -93,23 +109,34 @@ public partial class Felhound : CharacterBody2D
 		}
 
 		_roundTime += (float)delta;
+		float dt = (float)delta;
+		bool chasing = Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target);
 
-		if (Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target))
+		if (chasing)
 		{
-			Vector2 to = AimPoint(Target) - GlobalPosition;
-			// Acceleration-limited heading: the hound ARCS toward its aim with
-			// momentum instead of snapping (physics-correct; the elastic wobble
-			// reads on top of it). MoveToward also bounds |velocity| <= speed.
-			Velocity = Velocity.MoveToward(
-				to.LengthSquared() > 1f ? to.Normalized() * CurrentSpeed() : Vector2.Zero,
-				TurnAccel * (float)delta);
+			// Video-faithful run: constant speed at FULL velocity, re-aimed every
+			// tick at the current aim point (WC3 unit semantics: the unit runs its
+			// move order at move-speed; heading tracks the carrier frame to frame).
+			// No velocity lag, no acceleration curve — the elastic visual and the
+			// per-round ramp carry the feel.
+			Vector2 aim = AimPoint(Target) - GlobalPosition;
+			float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
+			if (dist < LoopRadius)
+			{
+				// Tangential swing-around, faded out inside bite range.
+				Vector2 to = Target.GlobalPosition - GlobalPosition;
+				Vector2 tangent = new Vector2(-to.Y, to.X).Normalized();
+				float fade = Mathf.Clamp((dist - BiteRange) / (LoopRadius - BiteRange), 0f, 1f);
+				aim += tangent * (_orbitSign * LoopLead * fade);
+			}
+			Velocity = aim.LengthSquared() > 1f ? aim.Normalized() * CurrentSpeed() : Vector2.Zero;
 		}
 		else
 		{
 			Velocity = Vector2.Zero;
 		}
 		MoveAndSlide();
-		UpdateElasticBody((float)delta);
+		UpdateElasticBody(dt);
 	}
 
 	/// Where this mode aims: straight at the carrier (Seek), ahead of where it
@@ -120,21 +147,22 @@ public partial class Felhound : CharacterBody2D
 		{
 			case HoundMode.Intercept:
 			{
-				// Lead the target by roughly the time it takes us to close in.
+				// Short lead: the video's hound cuts corners committed, it does
+				// not loiter ahead of a running carrier (long leads = lazy arcs).
 				float dist = GlobalPosition.DistanceTo(target.GlobalPosition);
-				float lead = Mathf.Clamp(dist / Mathf.Max(1f, CurrentSpeed()), 0f, 0.6f);
+				float lead = Mathf.Clamp(dist / Mathf.Max(1f, CurrentSpeed()), 0f, 0.25f);
 				return target.GlobalPosition + target.Velocity * lead;
 			}
 			case HoundMode.CutOff:
 			{
-				// Aim past the carrier on the far side from the arena centre:
-				// that steers the chase (and the carrier) toward the walls.
+				// Mild wall-side bias: steer the chase toward walls without the
+				// wide arc a big bias produces.
 				Vector2 away = Vector2.Right;
 				if (GetParent() is Arena arena)
 				{
 					away = (target.GlobalPosition - arena.Bounds.GetCenter()).Normalized();
 				}
-				return target.GlobalPosition + away * 90f + target.Velocity * 0.15f;
+				return target.GlobalPosition + away * 45f + target.Velocity * 0.1f;
 			}
 			default:
 				return target.GlobalPosition;
