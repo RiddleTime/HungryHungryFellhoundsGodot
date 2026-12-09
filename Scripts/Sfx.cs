@@ -39,6 +39,9 @@ public partial class Sfx : Node
 	private float _humPhase;
 	private float _humVib;
 
+	// False on the dummy (headless) driver — nothing is audible there.
+	private bool _audioEnabled = true;
+
 	// Charge feedback state (Felhound drives ChargeFeedback every tick).
 	private Vector2 _chargePos;
 	private float _chantTimer;
@@ -48,6 +51,10 @@ public partial class Sfx : Node
 	public override void _Ready()
 	{
 		Instance = this;
+		// The headless/CI dummy driver plays nothing: skip generating
+		// sounds there (the generator playback would linger as an ObjectDB
+		// leak at shutdown, and one-shot players would pile up).
+		_audioEnabled = AudioServer.GetDriverName() != "Dummy";
 		EnsureBus();
 		BakeAll();
 		if (ListenerCenter.LengthSquared() > 0f)
@@ -155,7 +162,7 @@ public partial class Sfx : Node
 
 	private void EnsureHum()
 	{
-		if (_humPlayer != null)
+		if (_humPlayer != null || !_audioEnabled)
 		{
 			return;
 		}
@@ -417,6 +424,10 @@ public partial class Sfx : Node
 
 	private void Play2D(AudioStreamWav stream, Vector2 at, float volumeDb, float pitchRandom)
 	{
+		if (!_audioEnabled)
+		{
+			return;
+		}
 		var p = new AudioStreamPlayer2D
 		{
 			Stream = stream,

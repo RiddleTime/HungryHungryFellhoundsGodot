@@ -479,7 +479,9 @@ public partial class Main : Node2D
 			return;
 		}
 
-		Player? target = ChoosePassTarget(from);
+		// Human passes aim with the cursor (user): the stone goes to the
+		// contestant closest to the mouse; AI keeps its calculated choice.
+		Player? target = from.IsHuman ? ChooseTargetAtMouse(from) : ChoosePassTarget(from);
 		if (target == null)
 		{
 			return;
@@ -533,6 +535,31 @@ public partial class Main : Node2D
 		{
 			_sfx.CatchOther(receiver.GlobalPosition);
 		}
+	}
+
+	/// The human's aim (user): the contestant closest to the mouse cursor —
+	/// the cursor is what you point with, so "click near who you want the
+	/// stone". The passer and the eliminated are excluded; if there is
+	/// nobody else, fall back to the calculated choice.
+	private Player? ChooseTargetAtMouse(Player from)
+	{
+		Vector2 mouse = from.GetGlobalMousePosition();
+		Player? best = null;
+		float bestDist = float.MaxValue;
+		foreach (Player candidate in _players)
+		{
+			if (candidate == from || candidate.Eliminated)
+			{
+				continue;
+			}
+			float d = candidate.GlobalPosition.DistanceTo(mouse);
+			if (d < bestDist)
+			{
+				bestDist = d;
+				best = candidate;
+			}
+		}
+		return best ?? ChoosePassTarget(from);
 	}
 
 	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest
