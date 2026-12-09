@@ -1,32 +1,55 @@
 # Hungry Hungry Fellhounds
 
-A lightweight clone of *Hungry Hungry Hippos*: four hungry fellhounds snap at
-marbles in a central arena — the hound that hauls back the most marbles wins.
+A Godot 4.7.2 (.NET/C#) clone of the Warcraft III custom map **"Hungry Hungry
+Felhounds"**: in Death's gladiator arena, contestants must keep **passing the
+felstone** — the ravenous felhound is drawn to its power and chases whoever
+carries it. Last one standing goes home; the rest spend eternity in hell.
 
-Built with **Godot 4.7.2 (.NET / C#)** using the **Compatibility (GL) renderer**,
-so it runs on old GPUs, ARM devices and Chromebooks, and plays with both
-**keyboard and multi-touch** input.
+Built with the **Compatibility (GL) renderer**, so it runs on old GPUs, ARM
+devices and Chromebooks, and plays with both **keyboard and touch** input.
 
 ## How to play
 
-- You vs 3 AI fellhounds in a top-down arena with 24 marbles.
-- **Chomp**: your fellhound lunges toward the arena centre and grabs any
-  marbles in its mouth, then hauls them back to score.
-- **Win**: first to **20 marbles**, or the highest score when the **90 s**
-  timer runs out.
+- 4 contestants in a top-down arena. One of them starts each round holding the
+  **felstone** (the glowing orange orb).
+- The **felhound chases the carrier** — and it is faster than any runner. You
+  cannot outrun it forever.
+- **Pass the stone** to another contestant: the moment the stone leaves a hand,
+  the hound retargets the new carrier. Pass at the exact right moment (hound at
+  your heels) and it must re-cross the arena — that's the *sling*.
+- The hound gets **faster during the round**, and every new round starts faster.
+- **Bitten** (or holding the stone too long — idling burns you): lose a life.
+  Three lives each. At zero lives you're eliminated.
+- **Last contestant standing wins the match.**
 
 ### Controls
 
 | Input | Action |
 |---|---|
-| `Space` (desktop) | Chomp / start / restart |
-| Tap the **CHOMP** pad (bottom-right, touch devices) | Chomp / start / restart |
+| `WASD` / arrow keys | Move (P1) |
+| `Space` | Pass the felstone (when you carry it) / start / restart |
+| `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard |
+| Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart |
+
+### Difficulty model
+
+The AI plays by the book — same rules as you — through a parameter profile:
+movement speed, reaction time, pass-timing threshold, hound prediction and
+pass-target smarts, plus the hound's own speed multiplier.
+
+| Profile | AI speed | Reaction | Pass trigger | Target smarts | Hound speed |
+|---|---|---|---|---|---|
+| Easy | 82% | 0.45 s | 150 px | 0.2 (near-safe handoffs) | ×0.8 |
+| Normal | 100% | 0.22 s | 220 px | 0.55 (blended) | ×1.0 |
+| Hard | 108% | 0.10 s | 300 px | 0.85 (best slings) | ×1.15 |
+
+Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
+Levels scale on top: each round the hound's base speed climbs.
 
 ## Download & run
 
 Grab the latest **Release** for your platform (Windows x64 / Linux x64).
-Each archive is self-contained — the .NET runtime ships inside it, so there
-is nothing else to install:
+Each archive is self-contained — the .NET runtime ships inside it:
 
 - **Windows**: unzip, run `HungryHungryFellhounds.exe`
 - **Linux** (also works on Chromebook Linux): unzip,
@@ -46,20 +69,17 @@ dotnet build
 
 # 2. Run the game (from the Godot install directory)
 Godot_v4.7.2-stable_mono_win64_console.exe --path .
-
-# 3. Or run headless smoke tests (no window)
-Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --quit-after 120
 ```
 
-Headless self-checks used to gate every build:
+Headless self-checks used to gate every build (they quit themselves after their
+game-time budget; `--quit-after` is only a safety net):
 
 ```powershell
-# Physics: 24 marbles settle, none escape the arena, most of them move
-... --headless --path . --check-physics --quit-after 400      # -> PHYSICS CHECK: PASS
+# Physics: contestants + hound stay in the arena, nobody NaNs, the stone tracks its carrier
+... --headless --path . --check-physics --quit-after 400                 # -> PHYSICS CHECK: PASS
 
-# Gameplay: 15 s all-AI autoplay, everyone scores
-... --headless --path . --check-gameplay --target-score 100 --time-limit 9999 --quit-after 1200
-                                                              # -> GAMEPLAY CHECK: PASS
+# Gameplay: all-AI autoplay for 22 s — passes happen, rounds resolve, lives are lost
+... --headless --path . --check-gameplay --round-time 8 --quit-after 20000  # -> GAMEPLAY CHECK: PASS
 ```
 
 To export desktop builds, the repo ships `export_presets.cfg` for
@@ -76,13 +96,14 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 - A proper release is cut by pushing a version tag:
 
   ```powershell
-  git tag v0.0.0.1 <commit-on-main>
-  git push origin v0.0.0.1
+  git tag v0.1.0.0 <commit-on-main>
+  git push origin v0.1.0.0
   ```
 
   `.github/workflows/release.yml` re-runs the same gated pipeline and creates
   a real (non-prerelease) GitHub Release on the tag, with release notes
-  generated from the commits since the previous tag.
+  generated from the commits since the previous tag. Release titles are the
+  tag itself.
 - The version lives in two places, kept in sync: `HungryHungryFellhounds.csproj`
   (`<Version>`) and `project.godot` (`application/config/version`).
 
@@ -91,13 +112,15 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 ```
 scenes/Main.tscn        Main scene (game root)
 Scripts/
-  Main.cs               Game root: state machine, spawning, HUD wiring, self-checks
+  Main.cs               Game root: state machine, rounds, passes, lives, self-checks
   Arena.cs              Table bounds, walls, floor
-  Marble.cs             RigidBody2D marble (CCD enabled, damped, bouncy)
-  Fellhound.cs          Chomp state machine (idle/extend/retract), sweep-grab, AI
-  Hud.cs                Score chips + countdown
+  Player.cs             Movable contestant: keyboard + AI steering, lives, carrier state
+  FelStone.cs           The hot-potato felstone: held / flying, pulse visuals
+  Felhound.cs           The chaser: seeks the carrier, speed ramps, bites
+  AiProfile.cs          Difficulty model (Easy/Normal/Hard parameter profiles)
+  Hud.cs                Life chips, carrier marker, round/difficulty, round timer
   Overlay.cs            Menu / game-over screens
-  TouchPads.cs          On-screen CHOMP pad (touch devices only)
+  TouchPads.cs          On-screen PASS pad (touch devices only)
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
   release.yml           Tag-triggered proper release with commit-based notes
@@ -108,8 +131,10 @@ Scripts/
 - **Renderer**: Compatibility (GL) — lightest footprint, works on old ARM GPUs.
 - **Stretch**: `canvas_items` + `aspect: expand`, landscape — the arena stays
   visible on phone/tablet/Chromebook aspect ratios.
-- **Physics**: top-down (no gravity), marbles use shape-cast CCD so pile-up
-  impulses can never tunnel them through the walls; the physics self-check
-  enforces containment on every build.
-- **Touch**: the CHOMP pad is a `TouchScreenButton` bound to the same
-  `chomp_p1` input action as the Space key — one code path for both.
+- **Movement**: `CharacterBody2D` + `MoveAndSlide` with circular collision
+  shapes (without a shape child, bodies would phase through the walls).
+- **AI**: reaction-cadence decisions — carriers flee the hound's *future*
+  position and pass on a profile-timed trigger; non-carriers hover near the
+  carrier at standoff distance, spread out, and dodge walls.
+- **Touch**: the PASS pad is a `TouchScreenButton` bound to the same `pass_p1`
+  input action as the Space key — one code path for both.

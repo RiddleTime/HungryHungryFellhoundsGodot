@@ -7,15 +7,16 @@ survive). See `PLAN.md` for the full plan and `README.md` for the player-facing 
 
 ## Release cadence — IMPORTANT (user rule)
 
-**GitHub Actions runner time is a limited resource. Do NOT over-release.**
+**GitHub Actions runner time is a limited resource.** The user wants regular but
+restrained releases: **roughly once every 15-60 minutes of work** — not per fix.
 
-- Cut a proper release (`v*` tag) only for **meaningful milestones** (finished
-  feature/phase, playable build) — batch work into one release instead of
-  tagging every fix.
-- One PR → one CI run → merge → tag, at most. Never push multiple tags in a
-  row; never re-tag the same version.
-- PR CI runs (`build.yml`) are fine per-PR, but don't spam commits that each
-  trigger a full run — batch related changes into fewer pushes.
+- Cut a proper release (`v*` tag) when a batch of related work reaches a
+  meaningful, verified milestone (finished feature/phase, playable build) —
+  batch it into one release instead of tagging every fix.
+- One PR → one CI run → merge → tag, at most, per batch. Never push multiple
+  tags in a row; never re-tag the same version.
+- PR CI runs (`build.yml`) are fine per-PR; don't spam pushes that each trigger
+  a full run — batch related changes into fewer pushes.
 - When in doubt, ask the user before cutting a release.
 
 ## Branch model (convention-enforced)
@@ -41,8 +42,10 @@ survive). See `PLAN.md` for the full plan and `README.md` for the player-facing 
 ```powershell
 dotnet build
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
-& $godot --headless --path . --check-physics --quit-after 400    # expect PHYSICS CHECK: PASS
-& $godot --headless --path . --check-gameplay --target-score 100 --time-limit 9999 --quit-after 1200   # expect GAMEPLAY CHECK: PASS
+& $godot --headless --path . --check-physics --quit-after 400   # expect PHYSICS CHECK: PASS
+& $godot --headless --path . --check-gameplay --round-time 8 --quit-after 20000   # expect GAMEPLAY CHECK: PASS
+# The checks quit themselves after their game-time budget (3 s / 22 s);
+# --quit-after is only a safety net (headless idle frames >> 60 fps).
 ```
 
 CI runs the same self-checks on fresh checkouts (it must `dotnet build` first —
