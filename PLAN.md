@@ -18,7 +18,8 @@ graphics polish (custom shaders) comes after a working PoC.
 | Graphics | Plain shapes first; custom shader effects later | PoC first, per user request |
 | Repo | `github.com/RiddleTime/HungryHungryFellhoundsGodot`, small commits | User request |
 | Branches | Develop on `dev`; `main` = protected default shipping branch (updated only via PRs from `dev`, CI must pass); `release` branch retired/deleted | User choice |
-| CI | Workflow on `main`; triggers ONLY on PRs `dev` → `main` (+ manual `workflow_dispatch`); never on plain pushes; builds Windows x64 + Linux x64; each run uploads artifacts and creates a tagged GitHub Release | User choice |
+| CI | PR workflow (`.github/workflows/build.yml`) on PRs `dev` → `main` (+ manual dispatch), never on plain pushes: Windows x64 + Linux x64 exports + artifacts only. Proper releases: push `v*` tag → `.github/workflows/release.yml` cuts a real (non-prerelease) GitHub Release with notes | User choice (releases page kept clean) |
+| Versioning | `0.0.0.0` four-part version; csproj `<Version>` + `project.godot config/version`; release tags `v<version>` | User choice 2026-12-09 |
 | Branch protection | **Convention only** (private repo on Free plan can't enforce it — GitHub 403): nobody pushes directly to `main`; `dev` → PR → merge is the only path; CI gates the PR | User choice 2026-12-09 |
 
 ## Game design (PoC scope)
@@ -56,16 +57,24 @@ graphics polish (custom shaders) comes after a working PoC.
       `--check-gameplay` (PASS, ~10 marbles/15 s all-AI autoplay)
 
 ### Phase 3 — Touch support (Chromebook / Android)
-- [ ] On-screen chomp pads (multi-touch), viewport/stretch settings — commit
-- [ ] Verify headless + manual test instructions for Chromebook (Linux build) & Android
+- [x] On-screen CHOMP pad (`Scripts/TouchPads.cs`: TouchScreenButton bound to
+      `chomp_p1`, touch devices only, bottom-right corner, viewport-hugging) —
+      replaces tap-anywhere; commit `4c7c59e`; headless checks still PASS
+- [ ] Manual test on Chromebook (Linux export artifact) & Android phone — needs the
+      user's devices; Android additionally needs an Android export preset (+ keystore)
+      if native APK is wanted; Chromebook can run the plain Linux build
 
 ### Phase 4 — CI: GitHub Actions desktop builds (main branch)
 - [x] `export_presets.cfg` (Windows x64 + Linux x64 release presets)
-- [x] Workflow `.github/workflows/build.yml` (on dev, lands on main via PR):
-      triggers `pull_request: branches: [main]` + `workflow_dispatch` only (never on push);
-      .NET 8 SDK + Godot 4.7.2 mono headless export; physics smoke test gates the build;
-      per-system artifacts; tagged GitHub Release (`pr-<n>-<run_id>` / `manual-<run_id>`,
-      prerelease) via `gh`
+- [x] PR workflow `.github/workflows/build.yml`: triggers `pull_request: branches: [main]`
+      + `workflow_dispatch` only (never on push); .NET 8 + Godot 4.7.2 mono headless
+      export; physics + gameplay self-checks gate the build; per-system artifacts
+      **only** (no release is cut from PRs)
+- [x] Proper release workflow `.github/workflows/release.yml`: pushing a `v*` tag runs
+      the same gated export pipeline and cuts a **real (non-prerelease) GitHub Release**
+      on the tag, with curated release notes + both zips
+- [x] Version metadata `0.0.0.0`: csproj `<Version>` + `project.godot config/version`
+- [x] Old `pr-*` prereleases + tags deleted (clean releases page going forward)
 - [x] Repo reorg via API: PR `dev` → `main` opened (#1); `release` branch deleted
 - [x] Branch protection on `main`: convention only (private Free plan can't enforce —
       GitHub 403); rule: never push to `main` directly, only via PR from `dev`
@@ -74,9 +83,8 @@ graphics polish (custom shaders) comes after a working PoC.
       no .NET prerequisite for players, good for Steam)
 - [x] Flaky physics check fixed: shape-cast CCD on marbles + 2px check tolerance
       (solver penetration during pile-ups, not tunnelling) — commit `4f73cd5`
-- [x] First PR CI run fully green incl. tagged release job — run `48230243761`
-      (release `pr-1-48230243761`, Windows 69.7 MB + Linux 59.8 MB zips);
-      PR #1 merged into `main` (`fd1a194`)
+- [x] First PR CI run fully green — run `48230243761`; PR #1 merged into `main` (`fd1a194`)
+- [ ] First proper release `v0.0.0.0` cut from `main` after the touchpad PR merges
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -105,3 +113,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | CI fixes: build C# before checks, zip full export dir, mono Linux editor binary (plain Linux build can't load C#), mono export templates. Branch protection decision: convention only |
 | 2026-12-09 | CI saga resolved layer by layer: runtime binary-name discovery; templates under `4.7.2.stable.mono`; `gh release create --repo`. Exports + artifacts green; flaky physics check fixed (CCD shape-cast + 2px tolerance). Cross-checked RiddleTime/HoldTheSpot workflow — same patterns, nothing to adopt |
 | 2026-12-09 | **CI fully green** (run `48230243761`): Windows + Linux exports, artifacts, tagged prerelease `pr-1-48230243761`. PR #1 merged → `main` = `fd1a194`. Phase 4 complete |
+| 2026-12-09 | Release process reworked per user: old `pr-*` prerelease + tag deleted; PR workflow now artifacts-only; new `release.yml` cuts proper `v*`-tagged releases with curated notes; version `0.0.0.0` set in csproj + project.godot. Touchpad (Phase 3) committed (`4c7c59e`) |
