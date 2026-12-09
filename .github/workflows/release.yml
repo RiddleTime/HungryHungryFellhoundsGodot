@@ -192,7 +192,9 @@ jobs:
             # One line per commit: subject + short sha + the #<PR> that
             # carried it (GitHub auto-links #refs on the release page).
             commit_lines() {
-              git log "$1" --no-merges --pretty=format:'%h' | while read -r sha; do
+              # tformat: (not format:) so the last line ends with a newline -
+              # otherwise `while read` silently drops the OLDEST commit.
+              git log "$1" --no-merges --pretty=tformat:'%h' | while read -r sha; do
                 subject=$(git log -1 --pretty=format:'%s' "$sha")
                 pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
                 if [ -n "$pr" ]; then
