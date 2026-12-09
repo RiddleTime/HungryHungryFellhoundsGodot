@@ -68,17 +68,20 @@ public partial class Felhound : CharacterBody2D
 	// rad/s floor: how fast the hound may change heading. Movement follows the
 	// heading (the hound runs where its body points), so changing direction is
 	// an ARC — a carve — never an instant strafe. This is the hound's actual
-	// move mechanic. Lowered per user ("drifts more"): wide, lazy arcs — the
-	// hound slides through turns instead of carving them tightly.
-	private const float MinTurnRate = 1.7f;
+	// move mechanic. Lowered per user ("drifts more", then "decrease the
+	// rotate rate to make kiting possible"): wide, lazy arcs — the hound
+	// slides through turns instead of carving them tightly, and circling
+	// contestants can orbit it.
+	private const float MinTurnRate = 1.25f;
 	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
 	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
 	// BIGGER than the arena — it drifted past the carrier forever, never got
 	// "quite close", and carriers held the stone until timeout (worst with 2
 	// players, where the whole match is endgame). Capping the radius at
-	// MaxTurnRadius keeps the drift at round-start speeds but lets the hound
-	// always converge on its quarry.
-	private const float MaxTurnRadius = 200f;
+	// MaxTurnRadius keeps the drift but lets the hound still converge — the
+	// cap stays under the arena's inscribed radius (280), so kiting is hard
+	// for the hound to break, not impossible.
+	private const float MaxTurnRadius = 250f;
 	// Kite offset (user): the heading target sits a few degrees OFF the ball
 	// direction — the hound never fully rotates onto the nose angle, so its
 	// approach always cuts slightly to one side and circling contestants can
