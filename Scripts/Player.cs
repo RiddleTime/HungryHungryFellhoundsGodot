@@ -37,8 +37,12 @@ public partial class Player : CharacterBody2D
 
 	private Vector2 _lastDir = Vector2.Right;
 	private float _aiThink;
+	private float _flash;
 	private Polygon2D _body = null!;
 	private Polygon2D _holderGlow = null!;
+
+	/// Bite feedback: brief red flash on the victim (visual only).
+	public void Flash() => _flash = 0.35f;
 
 	public void Setup(string name, Color color, bool isHuman, AiProfile profile)
 	{
@@ -113,6 +117,17 @@ public partial class Player : CharacterBody2D
 			// Smooth facing (wrap-safe exponential approach) instead of snapping.
 			float diff = Mathf.Wrap(direction.Angle() - _body.Rotation, -Mathf.Pi, Mathf.Pi);
 			_body.Rotation += diff * (1f - Mathf.Exp(-12f * dt));
+		}
+
+		// Bite flash decay (visual feedback on the victim).
+		if (_flash > 0f)
+		{
+			_flash -= dt;
+			_body.Modulate = Colors.White.Lerp(Colors.Red, Mathf.Clamp(_flash / 0.35f, 0f, 1f));
+		}
+		else
+		{
+			_body.Modulate = Colors.White;
 		}
 	}
 
