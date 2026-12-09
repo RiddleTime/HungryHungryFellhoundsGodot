@@ -33,6 +33,7 @@ public partial class Player : CharacterBody2D
 	private const float SafeDistance = 260f;   // non-holders flee the hound inside this
 	private const float StandoffDistance = 150f; // non-holders hover this far from the carrier
 	private const float SeparationDistance = 80f;
+	private const float Acceleration = 2600f;  // px/s²: velocity ramps toward the steer target
 
 	private Vector2 _lastDir = Vector2.Right;
 	private float _aiThink;
@@ -99,14 +100,19 @@ public partial class Player : CharacterBody2D
 
 		float dt = (float)delta;
 		Vector2 direction = IsHuman ? HumanInput() : RunAi(dt);
-		Velocity = direction * (BaseSpeed * Profile.SpeedMult);
+		// Acceleration-limited movement: velocity approaches the steer target
+		// (and decays to zero when idle) instead of snapping — momentum feel,
+		// and it keeps the per-frame speed cap a hard bound the checks assert.
+		Velocity = Velocity.MoveToward(direction * (BaseSpeed * Profile.SpeedMult), Acceleration * dt);
 		MoveAndSlide();
 		ContainmentWatchdog();
 
 		_holderGlow.Visible = IsHolder;
 		if (direction.LengthSquared() > 0.01f)
 		{
-			_body.Rotation = direction.Angle();
+			// Smooth facing (wrap-safe exponential approach) instead of snapping.
+			float diff = Mathf.Wrap(direction.Angle() - _body.Rotation, -Mathf.Pi, Mathf.Pi);
+			_body.Rotation += diff * (1f - Mathf.Exp(-12f * dt));
 		}
 	}
 

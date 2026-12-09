@@ -77,6 +77,8 @@ public partial class Main : Node2D
 	private float _demoRestart;
 	private int _demoChecks;
 	private int _demoViolations;
+	private int _speedViolations;
+	private int _overlapViolations;
 
 	public override void _Ready()
 	{
@@ -262,6 +264,8 @@ public partial class Main : Node2D
 		_round = 0;
 		_menuIdle = 0f;
 		_demoRestart = 0f;
+		_speedViolations = 0;
+		_overlapViolations = 0;
 		_state = demo ? GameState.Demo : GameState.Playing;
 		_menuOverlay.HideOverlay();
 		_gameOverOverlay.HideOverlay();
@@ -726,6 +730,53 @@ public partial class Main : Node2D
 		return passed;
 	}
 
+	public override void _PhysicsProcess(double delta)
+	{
+		// Per-frame physics-quality sampling (asserted by the physics check):
+		// speed caps must hold (accel-limited movement never overshoots) and
+		// contestant bodies must not interpenetrate beyond solver tolerance.
+		if (_state == GameState.Playing || _state == GameState.Demo)
+		{
+			SamplePhysicsQuality();
+		}
+	}
+
+	/// Speed-cap + interpenetration sampler. Cheap: 4 players = 6 pairs/frame.
+	private void SamplePhysicsQuality()
+	{
+		foreach (Player player in _players)
+		{
+			if (player.Eliminated)
+			{
+				continue;
+			}
+			float max = Player.BaseSpeed * player.Profile.SpeedMult * 1.02f + 1f;
+			if (player.Velocity.Length() > max)
+			{
+				_speedViolations++;
+			}
+		}
+		if (_hound.Velocity.Length() > _hound.CurrentSpeed() * 1.02f + 1f)
+		{
+			_speedViolations++;
+		}
+		for (int i = 0; i < _players.Count; i++)
+		{
+			for (int j = i + 1; j < _players.Count; j++)
+			{
+				if (_players[i].Eliminated || _players[j].Eliminated)
+				{
+					continue;
+				}
+				float dist = _players[i].GlobalPosition.DistanceTo(_players[j].GlobalPosition);
+				if (dist < Player.Radius * 2f - 4f)
+				{
+					_overlapViolations++;
+				}
+			}
+		}
+	}
+
 	private bool RunPhysicsCheck()
 	{
 		var errors = new List<string>();
@@ -783,12 +834,24 @@ public partial class Main : Node2D
 			errors.Add($"only {movedCount}/{PlayerCount} contestants moved");
 		}
 
+		// Per-frame quality samples accumulated while the check ran: momentum
+		// must respect the speed cap and bodies must not interpenetrate.
+		if (_speedViolations > 0)
+		{
+			errors.Add($"{_speedViolations} speed-cap violations (velocity overshoot)");
+		}
+		if (_overlapViolations > 0)
+		{
+			errors.Add($"{_overlapViolations} interpenetration violations (bodies overlapping >4px)");
+		}
+
 		foreach (string error in errors)
 		{
 			GD.PrintErr("PHYSICS CHECK FAIL: " + error);
 		}
 		GD.Print($"PHYSICS CHECK: {(errors.Count == 0 ? "PASS" : "FAIL")} " +
-			$"(players={PlayerCount}, moved={movedCount}/{PlayerCount}, errors={errors.Count})");
+			$"(players={PlayerCount}, moved={movedCount}/{PlayerCount}, errors={errors.Count}, " +
+			$"speedViolations={_speedViolations}, overlapViolations={_overlapViolations})");
 		return errors.Count == 0;
 	}
 
