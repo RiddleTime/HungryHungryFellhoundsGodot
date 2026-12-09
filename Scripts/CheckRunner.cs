@@ -1,0 +1,363 @@
+using Godot;
+using System.Collections.Generic;
+using System.Linq;
+
+/// Counters shared between the match (Main) and the checks (CheckRunner):
+/// one object, two readers/writers, no duplicated state.
+public sealed class MatchStats
+{
+    public int Passes;
+    public int Bites;
+    public int RoundsCompleted;
+    public int DemoChecks;
+    public int DemoViolations;
+}
+
+/// All headless self-checks (the CI gate) + the per-frame physics-quality
+/// sampler + the demo training watchdog, in one place. Growth rule: a new
+/// invariant or check gets a method here (and a budget const), not more
+/// sprawl in Main. Budgets are in GAME TIME (seconds): headless idle frames
+/// run much faster than 60 fps, so frame counts are not a reliable clock.
+public sealed class CheckRunner
+{
+    public const float PhysicsCheckSeconds = 3f;
+    public const float GameplayCheckSeconds = 22f;
+    public const float DemoCheckSeconds = 30f;
+
+    private readonly IReadOnlyList<Player> _players;
+    private readonly Felhound _hound;
+    private readonly Arena _arena;
+    private readonly FelStone _stone;
+    private readonly MatchConfig _config;
+    private readonly MatchStats _stats;
+    private readonly List<Vector2> _spawnPositions = new();
+
+    private readonly bool _checkPhysics;
+    private readonly bool _checkGameplay;
+    private readonly bool _demoCheck;
+
+    // Physics-quality sampler state (speed cap uses a sustained-overshoot
+    // streak; see SamplePhysicsQuality).
+    private int _speedViolations;
+    private int _speedOverStreak;
+    private int _speedPrints;
+    private int _overlapViolations;
+
+    public CheckRunner(
+        IReadOnlyList<Player> players,
+        Felhound hound,
+        Arena arena,
+        FelStone stone,
+        MatchConfig config,
+        MatchStats stats,
+        CliOptions cli)
+    {
+        _players = players;
+        _hound = hound;
+        _arena = arena;
+        _stone = stone;
+        _config = config;
+        _stats = stats;
+        _checkPhysics = cli.CheckPhysics;
+        _checkGameplay = cli.CheckGameplay;
+        _demoCheck = cli.DemoCheck;
+    }
+
+    /// Remember where everyone spawned (the physics check asserts movement).
+    public void RecordSpawnPositions()
+    {
+        _spawnPositions.Clear();
+        foreach (Player player in _players)
+        {
+            _spawnPositions.Add(player.GlobalPosition);
+        }
+    }
+
+    /// Quit code when a check's game-time budget elapsed, else null.
+    public int? TryFinish(float elapsedGameTime)
+    {
+        if (_checkPhysics && elapsedGameTime >= PhysicsCheckSeconds)
+        {
+            return RunPhysics() ? 0 : 1;
+        }
+        if (_checkGameplay && elapsedGameTime >= GameplayCheckSeconds)
+        {
+            return RunGameplay() ? 0 : 1;
+        }
+        if (_demoCheck && elapsedGameTime >= DemoCheckSeconds)
+        {
+            return RunDemo() ? 0 : 1;
+        }
+        return null;
+    }
+
+    // ---------- Per-frame physics quality ----------
+
+    /// Speed-cap + interpenetration sampler. Cheap: 4 players = 6 pairs/frame.
+    ///
+    /// NOTE: the speed cap only fails on SUSTAINED overshoot (>8 consecutive
+    /// ticks). Observed in the wild: rare engine-level transients inject a
+    /// spike into a body's velocity that decays back under the cap within
+    /// ~6 ticks (steering is fine, containment/overlap stay 0). A real
+    /// momentum regression (e.g. an uncapped velocity write) persists and
+    /// trips the guard; the spike self-heals and must not red the build.
+    public void SamplePhysicsQuality()
+    {
+        bool overCap = false;
+        foreach (Player player in _players)
+        {
+            if (player.Eliminated)
+            {
+                continue;
+            }
+            float max = Player.BaseSpeed * player.Profile.SpeedMult * 1.02f + 1f;
+            if (player.Velocity.Length() > max)
+            {
+                overCap = true;
+                if (_speedOverStreak <= 8 && _speedPrints < 5)
+                {
+                    _speedPrints++;
+                    GD.PrintErr($"[phys-quality] {player.PlayerName} speed {player.Velocity.Length():F1} > cap {max:F1} (streak {_speedOverStreak})");
+                }
+            }
+        }
+        if (_hound.Velocity.Length() > _hound.CurrentSpeed() * 1.02f + 1f)
+        {
+            overCap = true;
+            if (_speedOverStreak <= 8 && _speedPrints < 5)
+            {
+                _speedPrints++;
+                GD.PrintErr($"[phys-quality] hound speed {_hound.Velocity.Length():F1} > cap {_hound.CurrentSpeed() * 1.02f + 1f:F1} (streak {_speedOverStreak})");
+            }
+        }
+
+        if (overCap)
+        {
+            _speedOverStreak++;
+            if (_speedOverStreak > 8)
+            {
+                _speedViolations++;
+            }
+        }
+        else
+        {
+            _speedOverStreak = 0;
+        }
+
+        for (int i = 0; i < _players.Count; i++)
+        {
+            for (int j = i + 1; j < _players.Count; j++)
+            {
+                if (_players[i].Eliminated || _players[j].Eliminated)
+                {
+                    continue;
+                }
+                float dist = _players[i].GlobalPosition.DistanceTo(_players[j].GlobalPosition);
+                if (dist < Player.Radius * 2f - 4f)
+                {
+                    _overlapViolations++;
+                }
+            }
+        }
+    }
+
+    // ---------- Demo training watchdog ----------
+
+    /// Once per second: verify every living contestant (and the hound) is
+    /// present, visible, and inside the arena. Any escape/disappearance
+    /// counts as a violation instead of passing silently.
+    public void DemoWatchdogTick()
+    {
+        _stats.DemoChecks++;
+        foreach (Player player in _players)
+        {
+            if (player.Eliminated)
+            {
+                continue;
+            }
+            Vector2 pos = player.GlobalPosition;
+            if (float.IsNaN(pos.X) || float.IsNaN(pos.Y) ||
+                !_arena.Bounds.Grow(2f).HasPoint(pos) || !player.Visible)
+            {
+                _stats.DemoViolations++;
+                GD.PrintErr($"[demo watchdog] {player.PlayerName} invalid state: " +
+                    $"pos={pos}, visible={player.Visible}");
+            }
+        }
+
+        Vector2 houndPos = _hound.GlobalPosition;
+        if (float.IsNaN(houndPos.X) || float.IsNaN(houndPos.Y) ||
+            !_arena.Bounds.Grow(2f).HasPoint(houndPos))
+        {
+            _stats.DemoViolations++;
+            GD.PrintErr($"[demo watchdog] felhound invalid state: pos={houndPos}");
+        }
+
+        if (_stats.DemoChecks % 10 == 0)
+        {
+            GD.Print($"[demo {_stats.DemoChecks}s] checks={_stats.DemoChecks}, violations={_stats.DemoViolations}, " +
+                $"passes={_stats.Passes}, bites={_stats.Bites}, rounds={_stats.RoundsCompleted}, " +
+                $"survivors={Survivors()}");
+        }
+    }
+
+    // ---------- The checks ----------
+
+    private bool RunDemo()
+    {
+        var errors = new List<string>();
+
+        if (_stats.DemoViolations > 0)
+        {
+            errors.Add($"watchdog violations: {_stats.DemoViolations}");
+        }
+        if (_stats.DemoChecks < 5)
+        {
+            errors.Add($"too few watchdog ticks ({_stats.DemoChecks}) - demo never ran");
+        }
+        if (_stats.Passes < 1)
+        {
+            errors.Add("AI never passed the felstone in demo");
+        }
+        if (_stats.RoundsCompleted < 1)
+        {
+            errors.Add("no round completed in demo");
+        }
+        foreach (Player player in _players)
+        {
+            if (float.IsNaN(player.GlobalPosition.X) || float.IsNaN(player.GlobalPosition.Y))
+            {
+                errors.Add($"{player.PlayerName}: position is NaN");
+            }
+        }
+
+        bool passed = errors.Count == 0;
+        foreach (string error in errors)
+        {
+            GD.PrintErr("DEMO CHECK FAIL: " + error);
+        }
+        GD.Print($"DEMO CHECK: {(passed ? "PASS" : "FAIL")} " +
+            $"(watchdogTicks={_stats.DemoChecks}, violations={_stats.DemoViolations}, passes={_stats.Passes}, " +
+            $"lifeLosses={_stats.Bites}, rounds={_stats.RoundsCompleted}, survivors={Survivors()}, " +
+            $"difficulty={_config.Difficulty.Name})");
+        return passed;
+    }
+
+    private bool RunPhysics()
+    {
+        var errors = new List<string>();
+        int movedCount = 0;
+
+        foreach (Player player in _players)
+        {
+            if (player.Eliminated)
+            {
+                continue;
+            }
+            if (!player.Visible)
+            {
+                errors.Add($"{player.PlayerName} disappeared (invisible while alive)");
+            }
+            Vector2 pos = player.GlobalPosition;
+            if (float.IsNaN(pos.X) || float.IsNaN(pos.Y))
+            {
+                errors.Add($"{player.PlayerName}: position is NaN");
+                continue;
+            }
+            if (!_arena.Bounds.Grow(2f).HasPoint(pos))
+            {
+                errors.Add($"{player.PlayerName} left the arena at {pos}");
+            }
+        }
+
+        if (float.IsNaN(_hound.GlobalPosition.X) || float.IsNaN(_hound.GlobalPosition.Y))
+        {
+            errors.Add("felhound position is NaN");
+        }
+        if (!_arena.Bounds.Grow(2f).HasPoint(_hound.GlobalPosition))
+        {
+            errors.Add($"felhound left the arena at {_hound.GlobalPosition}");
+        }
+
+        if (_stone.State == FelStoneState.Held && _stone.Holder != null)
+        {
+            float gap = _stone.GlobalPosition.DistanceTo(_stone.Holder.GlobalPosition);
+            if (gap > 80f)
+            {
+                errors.Add($"felstone detached from carrier (gap {gap:F1})");
+            }
+        }
+
+        for (int i = 0; i < _players.Count; i++)
+        {
+            if (_players[i].GlobalPosition.DistanceTo(_spawnPositions[i]) > 5f)
+            {
+                movedCount++;
+            }
+        }
+        if (movedCount < _config.PlayerCount - 1)
+        {
+            errors.Add($"only {movedCount}/{_config.PlayerCount} contestants moved");
+        }
+
+        // Per-frame quality samples accumulated while the check ran: momentum
+        // must respect the speed cap and bodies must not interpenetrate.
+        if (_speedViolations > 0)
+        {
+            errors.Add($"{_speedViolations} speed-cap violations (velocity overshoot)");
+        }
+        if (_overlapViolations > 0)
+        {
+            errors.Add($"{_overlapViolations} interpenetration violations (bodies overlapping >4px)");
+        }
+
+        foreach (string error in errors)
+        {
+            GD.PrintErr("PHYSICS CHECK FAIL: " + error);
+        }
+        GD.Print($"PHYSICS CHECK: {(errors.Count == 0 ? "PASS" : "FAIL")} " +
+            $"(players={_config.PlayerCount}, moved={movedCount}/{_config.PlayerCount}, errors={errors.Count}, " +
+            $"speedViolations={_speedViolations}, overlapViolations={_overlapViolations})");
+        return errors.Count == 0;
+    }
+
+    private bool RunGameplay()
+    {
+        var errors = new List<string>();
+
+        foreach (Player player in _players)
+        {
+            if (float.IsNaN(player.GlobalPosition.X) || float.IsNaN(player.GlobalPosition.Y))
+            {
+                errors.Add($"{player.PlayerName}: position is NaN");
+            }
+        }
+
+        // The AI must actually play the map: pass the stone, resolve rounds,
+        // and lose lives (bites or timeout burns).
+        if (_stats.Passes < 1)
+        {
+            errors.Add($"AI never passed the felstone (passes={_stats.Passes})");
+        }
+        if (_stats.Bites < 2)
+        {
+            errors.Add($"rounds never resolved (life losses={_stats.Bites})");
+        }
+        if (_stats.RoundsCompleted < 2)
+        {
+            errors.Add($"too few completed rounds ({_stats.RoundsCompleted})");
+        }
+
+        bool passed = errors.Count == 0;
+        foreach (string error in errors)
+        {
+            GD.PrintErr("GAMEPLAY CHECK FAIL: " + error);
+        }
+        GD.Print($"GAMEPLAY CHECK: {(passed ? "PASS" : "FAIL")} " +
+            $"(passes={_stats.Passes}, lifeLosses={_stats.Bites}, rounds={_stats.RoundsCompleted}, " +
+            $"survivors={Survivors()}, difficulty={_config.Difficulty.Name})");
+        return passed;
+    }
+
+    private int Survivors() => _players.Count(p => !p.Eliminated);
+}

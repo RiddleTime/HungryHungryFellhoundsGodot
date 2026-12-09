@@ -95,10 +95,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.2.3.0`, this
-batch = hound turn carve + spike-tolerant speed-cap guard. PR from `dev` →
-merge → tag `v0.2.3.0` on main's merge commit.
-Next version to cut: bump both version fields to `0.2.4.0` (or `0.3.0.0` for a
+**Current state snapshot (update when it changes):** version `0.2.4.0`, this
+batch = refactor for growth (CliOptions / MatchConfig / CheckRunner seams
+extracted from Main.cs; behavior-identical). PR from `dev` → merge → tag
+`v0.2.4.0` on main's merge commit.
+Next version to cut: bump both version fields to `0.2.5.0` (or `0.3.0.0` for a
 feature batch) BEFORE opening the PR, so the release carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot

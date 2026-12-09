@@ -15,20 +15,12 @@ public enum GameState
 /// the felstone hot potato (the hound chases whoever carries it), passing to
 /// sling the hound onto the next carrier, lives, rounds with rising pressure,
 /// an AI difficulty model, and the headless self-checks that gate CI.
+///
+/// Growth seams (see PLAN.md "Architecture"): CLI parsing lives in CliOptions,
+/// per-match knobs in MatchConfig (the campaign will build one per level), and
+/// every self-check / watchdog / physics-quality invariant in CheckRunner.
 public partial class Main : Node2D
 {
-	private const int PlayerCount = 4;
-	private const int StartingLives = 3;
-	private const float RoundTimeLimit = 45f;
-	private const float RoundIntroDuration = 1.2f;
-
-	// Self-check budgets in GAME TIME (seconds). Headless idle frames run much
-	// faster than 60 fps, so frame counts are not a reliable clock - accumulate
-	// real delta instead. CI's --quit-after is only a safety net; the checks
-	// quit the app themselves with the right exit code.
-	private const float PhysicsCheckSeconds = 3f;
-	private const float GameplayCheckSeconds = 22f;
-	private const float DemoCheckSeconds = 30f;
 	private const float MenuAutoDemoSeconds = 25f;
 
 	private static readonly (string name, string color)[] PlayerTable =
@@ -39,10 +31,11 @@ public partial class Main : Node2D
 		("Rival 4", "#f1c40f"),
 	};
 
-	private AiProfile _difficulty = AiProfile.Normal;
-	private int _difficultyIndex = 1; // index into AiProfile.All (Normal)
-	private HoundMode _houndModeChoice = HoundMode.Mix;
-	private float _roundTimeLimit = RoundTimeLimit;
+	private CliOptions _cli = new();
+	private MatchConfig _config = new();
+	private CheckRunner _checks = null!;
+	private readonly MatchStats _stats = new();
+	private int _difficultyIndex = 1; // index into AiProfile.All (menu cycling)
 
 	private Arena _arena = null!;
 	private Hud _hud = null!;
@@ -60,64 +53,20 @@ public partial class Main : Node2D
 	private float _roundTime;
 	private float _roundIntro;
 
-	// Self-check state.
-	private bool _checkPhysics;
-	private bool _checkGameplay;
-	private bool _demoCheck;
+	// Frame clock for the check budgets (CheckRunner owns the budgets).
 	private float _checkElapsed;
-	private int _passCount;
-	private int _biteCount;
-	private int _roundsCompleted;
-	private readonly List<Vector2> _checkSpawnPositions = new();
 
-	// Demo mode (all-AI training/spectator): watchdog telemetry.
+	// Demo mode (all-AI training/spectator).
 	private bool _demo;
 	private float _menuIdle;
 	private float _demoWatch;
 	private float _demoRestart;
-	private int _demoChecks;
-	private int _demoViolations;
-	private int _speedViolations;
-	private int _speedOverStreak;
-	private int _speedPrints;
-	private int _overlapViolations;
 
 	public override void _Ready()
 	{
-		string[] args = OS.GetCmdlineArgs();
-		_checkPhysics = Array.IndexOf(args, "--check-physics") >= 0;
-		_checkGameplay = Array.IndexOf(args, "--check-gameplay") >= 0;
-		_demoCheck = Array.IndexOf(args, "--demo") >= 0;
-
-		int idx = Array.IndexOf(args, "--difficulty");
-		if (idx >= 0 && idx + 1 < args.Length)
-		{
-			AiProfile parsed = AiProfile.FromName(args[idx + 1]);
-			_difficulty = AiProfile.Materialize(parsed);
-			for (int i = 0; i < AiProfile.All.Count; i++)
-			{
-				if (ReferenceEquals(AiProfile.All[i], parsed))
-				{
-					_difficultyIndex = i;
-				}
-			}
-		}
-		idx = Array.IndexOf(args, "--round-time");
-		if (idx >= 0 && idx + 1 < args.Length && float.TryParse(args[idx + 1], out float limit))
-		{
-			_roundTimeLimit = limit;
-		}
-		idx = Array.IndexOf(args, "--hound-mode");
-		if (idx >= 0 && idx + 1 < args.Length)
-		{
-			_houndModeChoice = args[idx + 1].Trim().ToLowerInvariant() switch
-			{
-				"seek" => HoundMode.Seek,
-				"intercept" => HoundMode.Intercept,
-				"cutoff" => HoundMode.CutOff,
-				_ => HoundMode.Mix,
-			};
-		}
+		_cli = CliOptions.Parse(OS.GetCmdlineArgs());
+		_config = MatchConfig.FromCli(_cli);
+		_difficultyIndex = _cli.DifficultyIndex;
 
 		RegisterInput();
 
@@ -125,6 +74,8 @@ public partial class Main : Node2D
 		AddChild(_arena);
 
 		CreateActors();
+
+		_checks = new CheckRunner(_players, _hound, _arena, _stone, _config, _stats, _cli);
 
 		_hud = new Hud();
 		AddChild(_hud);
@@ -144,17 +95,16 @@ public partial class Main : Node2D
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
 
-		if (_checkPhysics || _checkGameplay || _demoCheck)
+		if (_cli.AnyCheck)
 		{
 			// Headless checks run the full simulation with every contestant on AI.
-			StartGame(demo: _demoCheck);
-			foreach (Vector2 pos in _players.Select(p => p.GlobalPosition))
-			{
-				_checkSpawnPositions.Add(pos);
-			}
-			string mode = _demoCheck ? "demo" : (_checkPhysics ? "physics" : "gameplay");
-			float budget = _demoCheck ? DemoCheckSeconds : (_checkPhysics ? PhysicsCheckSeconds : GameplayCheckSeconds);
-			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, difficulty {_difficulty.Name}, round time {_roundTimeLimit}s)");
+			StartGame(demo: _cli.DemoCheck);
+			_checks.RecordSpawnPositions();
+			string mode = _cli.DemoCheck ? "demo" : (_cli.CheckPhysics ? "physics" : "gameplay");
+			float budget = _cli.DemoCheck ? CheckRunner.DemoCheckSeconds
+				: (_cli.CheckPhysics ? CheckRunner.PhysicsCheckSeconds : CheckRunner.GameplayCheckSeconds);
+			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
+				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
 		else
 		{
@@ -179,8 +129,8 @@ public partial class Main : Node2D
 			new Vector2(1080f, 360f), // right
 		};
 
-		bool allAi = _checkPhysics || _checkGameplay || _demoCheck;
-		for (int i = 0; i < PlayerCount; i++)
+		bool allAi = _cli.AnyCheck;
+		for (int i = 0; i < _config.PlayerCount; i++)
 		{
 			var player = new Player { Name = PlayerTable[i].name };
 			_arena.AddChild(player);
@@ -188,7 +138,7 @@ public partial class Main : Node2D
 				PlayerTable[i].name,
 				Color.FromString(PlayerTable[i].color, Colors.White),
 				isHuman: i == 0 && !allAi,
-				profile: i == 0 ? AiProfile.Normal : _difficulty);
+				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
 			player.GlobalPosition = spots[i];
 			player.Hound = _hound;
 			_players.Add(player);
@@ -242,7 +192,7 @@ public partial class Main : Node2D
 		_menuOverlay.Setup(
 			"HUNGRY HUNGRY FELLHOUNDS",
 			$"Pass the felstone - the hound chases whoever carries it!\n" +
-			$"Difficulty: {_difficulty.Name} (Tab cycles)\n" +
+			$"Difficulty: {_config.Difficulty.Name} (Tab cycles)\n" +
 			$"Move: WASD/arrows (touch: stick) · Pass: SPACE or the pad · First survive, last one standing wins\n" +
 			$"Press SPACE or tap to start · ENTER for the all-AI demo (auto after {MenuAutoDemoSeconds:F0}s idle)");
 	}
@@ -254,22 +204,24 @@ public partial class Main : Node2D
 		_demo = demo;
 		foreach (Player player in _players)
 		{
-			player.Lives = StartingLives;
+			player.Lives = _config.StartingLives;
 			player.IsHolder = false;
 			player.Velocity = Vector2.Zero;
 			player.SimEnabled = false;
 			player.ResetForNewGame();
 		}
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
-		_players[0].IsHuman = !demo && !_checkPhysics && !_checkGameplay && !_demoCheck;
+		_players[0].IsHuman = !demo && !_cli.AnyCheck;
+
+		_stats.Passes = 0;
+		_stats.Bites = 0;
+		_stats.RoundsCompleted = 0;
+		_stats.DemoChecks = 0;
+		_stats.DemoViolations = 0;
 
 		_round = 0;
 		_menuIdle = 0f;
 		_demoRestart = 0f;
-		_speedViolations = 0;
-		_speedOverStreak = 0;
-		_speedPrints = 0;
-		_overlapViolations = 0;
 		_state = demo ? GameState.Demo : GameState.Playing;
 		_menuOverlay.HideOverlay();
 		_gameOverOverlay.HideOverlay();
@@ -281,8 +233,8 @@ public partial class Main : Node2D
 	private void StartRound()
 	{
 		_round++;
-		_roundTime = _roundTimeLimit;
-		_roundIntro = RoundIntroDuration;
+		_roundTime = _config.RoundTimeLimit;
+		_roundIntro = _config.RoundIntroDuration;
 		SetSimulation(false);
 
 		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
@@ -302,7 +254,7 @@ public partial class Main : Node2D
 
 		_hound.GlobalPosition = _houndSpawn;
 		_hound.Velocity = Vector2.Zero;
-		_hound.ResetForRound(_round, _difficulty.HoundSpeedMult);
+		_hound.ResetForRound(_round, _config.Difficulty.HoundSpeedMult);
 		_hound.Mode = ResolveHoundMode();
 		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
@@ -318,26 +270,26 @@ public partial class Main : Node2D
 		_hound.Target = holder;
 		_stone.AttachTo(holder);
 
-		_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
+		_hud.Update(_round, _roundTime, $"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
 		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
 	}
 
-	/// Per-round hound pursuit mode. Fixed choice from the CLI wins; Mix rolls
-	/// per round with weights by difficulty (Easy = mostly straight-line,
+	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
+	/// rolls per round with weights by difficulty (Easy = mostly straight-line,
 	/// Hard = all three modes in play).
 	private HoundMode ResolveHoundMode()
 	{
-		if (_houndModeChoice != HoundMode.Mix)
+		if (_config.HoundModeChoice != HoundMode.Mix)
 		{
-			return _houndModeChoice;
+			return _config.HoundModeChoice;
 		}
 
 		double roll = GD.RandRange(0.0, 1.0);
-		if (_difficulty.HoundSpeedMult < 0.9f)
+		if (_config.Difficulty.HoundSpeedMult < 0.9f)
 		{
 			return roll < 0.8 ? HoundMode.Seek : HoundMode.Intercept;
 		}
-		if (_difficulty.HoundSpeedMult > 1.05f)
+		if (_config.Difficulty.HoundSpeedMult > 1.05f)
 		{
 			return roll < 0.25 ? HoundMode.Seek : (roll < 0.65 ? HoundMode.Intercept : HoundMode.CutOff);
 		}
@@ -404,11 +356,11 @@ public partial class Main : Node2D
 		from.IsHolder = false;
 		_stone.FlyTo(target);
 		_hound.Target = target;
-		_passCount++;
+		_stats.Passes++;
 
-		if (_checkPhysics || _checkGameplay)
+		if (_cli.CheckPhysics || _cli.CheckGameplay)
 		{
-			GD.Print($"[pass #{_passCount}] {from.PlayerName} -> {target.PlayerName} (hound retargets)");
+			GD.Print($"[pass #{_stats.Passes}] {from.PlayerName} -> {target.PlayerName} (hound retargets)");
 		}
 	}
 
@@ -463,8 +415,8 @@ public partial class Main : Node2D
 	/// A bite (or the round-timeout "stone burn"): the carrier loses a life.
 	private void Bite(Player victim, string reason)
 	{
-		_biteCount++;
-		_roundsCompleted++;
+		_stats.Bites++;
+		_stats.RoundsCompleted++;
 		_hound.OnBite(); // elastic squash impulse on the hound
 		victim.Flash();  // red flash feedback on the victim
 		victim.Lives--;
@@ -492,9 +444,9 @@ public partial class Main : Node2D
 	/// Leave the demo: back to the menu, simulation frozen, stick released.
 	private void ExitDemo()
 	{
-		GD.Print($"[demo] stopped after {_demoChecks}s: watchdog checks={_demoChecks}, " +
-			$"violations={_demoViolations}, passes={_passCount}, bites={_biteCount}, " +
-			$"rounds={_roundsCompleted}, survivors={Survivors()}");
+		GD.Print($"[demo] stopped after {_stats.DemoChecks}s: watchdog checks={_stats.DemoChecks}, " +
+			$"violations={_stats.DemoViolations}, passes={_stats.Passes}, bites={_stats.Bites}, " +
+			$"rounds={_stats.RoundsCompleted}, survivors={Survivors()}");
 		_demo = false;
 		_state = GameState.Menu;
 		SetSimulation(false);
@@ -536,19 +488,11 @@ public partial class Main : Node2D
 		float dt = (float)delta;
 		_checkElapsed += dt;
 
-		if (_checkPhysics && _checkElapsed >= PhysicsCheckSeconds)
+		// Headless check budgets live in CheckRunner; it owns the exit codes.
+		int? exitCode = _checks.TryFinish(_checkElapsed);
+		if (exitCode.HasValue)
 		{
-			GetTree().Quit(RunPhysicsCheck() ? 0 : 1);
-			return;
-		}
-		if (_checkGameplay && _checkElapsed >= GameplayCheckSeconds)
-		{
-			GetTree().Quit(RunGameplayCheck() ? 0 : 1);
-			return;
-		}
-		if (_demoCheck && _checkElapsed >= DemoCheckSeconds)
-		{
-			GetTree().Quit(RunDemoCheck() ? 0 : 1);
+			GetTree().Quit(exitCode.Value);
 			return;
 		}
 
@@ -568,7 +512,7 @@ public partial class Main : Node2D
 					// Index-based cycling: landing on the Procedural slot re-rolls
 					// a fresh random profile every time.
 					_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
-					_difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
+					_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
 					UpdateMenuText();
 				}
 				if (Input.IsActionJustPressed("demo"))
@@ -597,7 +541,7 @@ public partial class Main : Node2D
 					if (_demoWatch <= 0f)
 					{
 						_demoWatch = 1f;
-						DemoWatchdogTick();
+						_checks.DemoWatchdogTick();
 					}
 				}
 
@@ -635,7 +579,7 @@ public partial class Main : Node2D
 					}
 				}
 
-				_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
+				_hud.Update(_round, _roundTime, $"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
 				break;
 
 			case GameState.GameOver:
@@ -656,277 +600,13 @@ public partial class Main : Node2D
 		}
 	}
 
-	// ---------- Self-checks (CI gate) ----------
-
-	/// Demo-mode training watchdog: once per second, verify every living
-	/// contestant (and the hound) is present, visible, and inside the arena.
-	/// Any escape/disappearance counts as a violation instead of passing silently.
-	private void DemoWatchdogTick()
-	{
-		_demoChecks++;
-		foreach (Player player in _players)
-		{
-			if (player.Eliminated)
-			{
-				continue;
-			}
-			Vector2 pos = player.GlobalPosition;
-			if (float.IsNaN(pos.X) || float.IsNaN(pos.Y) ||
-				!_arena.Bounds.Grow(2f).HasPoint(pos) || !player.Visible)
-			{
-				_demoViolations++;
-				GD.PrintErr($"[demo watchdog] {player.PlayerName} invalid state: " +
-					$"pos={pos}, visible={player.Visible}");
-			}
-		}
-
-		Vector2 houndPos = _hound.GlobalPosition;
-		if (float.IsNaN(houndPos.X) || float.IsNaN(houndPos.Y) ||
-			!_arena.Bounds.Grow(2f).HasPoint(houndPos))
-		{
-			_demoViolations++;
-			GD.PrintErr($"[demo watchdog] felhound invalid state: pos={houndPos}");
-		}
-
-		if (_demoChecks % 10 == 0)
-		{
-			GD.Print($"[demo {_demoChecks}s] checks={_demoChecks}, violations={_demoViolations}, " +
-				$"passes={_passCount}, bites={_biteCount}, rounds={_roundsCompleted}, " +
-				$"survivors={Survivors()}");
-		}
-	}
-
-	private bool RunDemoCheck()
-	{
-		var errors = new List<string>();
-
-		if (_demoViolations > 0)
-		{
-			errors.Add($"watchdog violations: {_demoViolations}");
-		}
-		if (_demoChecks < 5)
-		{
-			errors.Add($"too few watchdog ticks ({_demoChecks}) - demo never ran");
-		}
-		if (_passCount < 1)
-		{
-			errors.Add("AI never passed the felstone in demo");
-		}
-		if (_roundsCompleted < 1)
-		{
-			errors.Add("no round completed in demo");
-		}
-		foreach (Player player in _players)
-		{
-			if (float.IsNaN(player.GlobalPosition.X) || float.IsNaN(player.GlobalPosition.Y))
-			{
-				errors.Add($"{player.PlayerName}: position is NaN");
-			}
-		}
-
-		bool passed = errors.Count == 0;
-		foreach (string error in errors)
-		{
-			GD.PrintErr("DEMO CHECK FAIL: " + error);
-		}
-		GD.Print($"DEMO CHECK: {(passed ? "PASS" : "FAIL")} " +
-			$"(watchdogTicks={_demoChecks}, violations={_demoViolations}, passes={_passCount}, " +
-			$"lifeLosses={_biteCount}, rounds={_roundsCompleted}, survivors={Survivors()}, " +
-			$"difficulty={_difficulty.Name})");
-		return passed;
-	}
-
 	public override void _PhysicsProcess(double delta)
 	{
-		// Per-frame physics-quality sampling (asserted by the physics check):
-		// speed caps must hold (accel-limited movement never overshoots) and
-		// contestant bodies must not interpenetrate beyond solver tolerance.
+		// Per-frame physics-quality sampling lives in CheckRunner (speed caps
+		// + interpenetration); the physics check asserts its counters.
 		if (_state == GameState.Playing || _state == GameState.Demo)
 		{
-			SamplePhysicsQuality();
+			_checks.SamplePhysicsQuality();
 		}
-	}
-
-	/// Speed-cap + interpenetration sampler. Cheap: 4 players = 6 pairs/frame.
-	///
-	/// NOTE: the speed cap only fails on SUSTAINED overshoot (>8 consecutive
-	/// ticks). Observed in the wild: rare engine-level transients inject a
-	/// spike into a body's velocity that decays back under the cap within
-	/// ~6 ticks (steering is fine, containment/overlap stay 0). A real
-	/// momentum regression (e.g. an uncapped velocity write) persists and
-	/// trips the guard; the spike self-heals and must not red the build.
-	private void SamplePhysicsQuality()
-	{
-		bool overCap = false;
-		foreach (Player player in _players)
-		{
-			if (player.Eliminated)
-			{
-				continue;
-			}
-			float max = Player.BaseSpeed * player.Profile.SpeedMult * 1.02f + 1f;
-			if (player.Velocity.Length() > max)
-			{
-				overCap = true;
-				if (_speedOverStreak <= 8 && _speedPrints < 5)
-				{
-					_speedPrints++;
-					GD.PrintErr($"[phys-quality] {player.PlayerName} speed {player.Velocity.Length():F1} > cap {max:F1} (streak {_speedOverStreak})");
-				}
-			}
-		}
-		if (_hound.Velocity.Length() > _hound.CurrentSpeed() * 1.02f + 1f)
-		{
-			overCap = true;
-			if (_speedOverStreak <= 8 && _speedPrints < 5)
-			{
-				_speedPrints++;
-				GD.PrintErr($"[phys-quality] hound speed {_hound.Velocity.Length():F1} > cap {_hound.CurrentSpeed() * 1.02f + 1f:F1} (streak {_speedOverStreak})");
-			}
-		}
-
-		if (overCap)
-		{
-			_speedOverStreak++;
-			if (_speedOverStreak > 8)
-			{
-				_speedViolations++;
-			}
-		}
-		else
-		{
-			_speedOverStreak = 0;
-		}
-		for (int i = 0; i < _players.Count; i++)
-		{
-			for (int j = i + 1; j < _players.Count; j++)
-			{
-				if (_players[i].Eliminated || _players[j].Eliminated)
-				{
-					continue;
-				}
-				float dist = _players[i].GlobalPosition.DistanceTo(_players[j].GlobalPosition);
-				if (dist < Player.Radius * 2f - 4f)
-				{
-					_overlapViolations++;
-				}
-			}
-		}
-	}
-
-	private bool RunPhysicsCheck()
-	{
-		var errors = new List<string>();
-		int movedCount = 0;
-
-		foreach (Player player in _players)
-		{
-			if (player.Eliminated)
-			{
-				continue;
-			}
-			if (!player.Visible)
-			{
-				errors.Add($"{player.PlayerName} disappeared (invisible while alive)");
-			}
-			Vector2 pos = player.GlobalPosition;
-			if (float.IsNaN(pos.X) || float.IsNaN(pos.Y))
-			{
-				errors.Add($"{player.PlayerName}: position is NaN");
-				continue;
-			}
-			if (!_arena.Bounds.Grow(2f).HasPoint(pos))
-			{
-				errors.Add($"{player.PlayerName} left the arena at {pos}");
-			}
-		}
-
-		if (float.IsNaN(_hound.GlobalPosition.X) || float.IsNaN(_hound.GlobalPosition.Y))
-		{
-			errors.Add("felhound position is NaN");
-		}
-		if (!_arena.Bounds.Grow(2f).HasPoint(_hound.GlobalPosition))
-		{
-			errors.Add($"felhound left the arena at {_hound.GlobalPosition}");
-		}
-
-		if (_stone.State == FelStoneState.Held && _stone.Holder != null)
-		{
-			float gap = _stone.GlobalPosition.DistanceTo(_stone.Holder.GlobalPosition);
-			if (gap > 80f)
-			{
-				errors.Add($"felstone detached from carrier (gap {gap:F1})");
-			}
-		}
-
-		for (int i = 0; i < _players.Count; i++)
-		{
-			if (_players[i].GlobalPosition.DistanceTo(_checkSpawnPositions[i]) > 5f)
-			{
-				movedCount++;
-			}
-		}
-		if (movedCount < PlayerCount - 1)
-		{
-			errors.Add($"only {movedCount}/{PlayerCount} contestants moved");
-		}
-
-		// Per-frame quality samples accumulated while the check ran: momentum
-		// must respect the speed cap and bodies must not interpenetrate.
-		if (_speedViolations > 0)
-		{
-			errors.Add($"{_speedViolations} speed-cap violations (velocity overshoot)");
-		}
-		if (_overlapViolations > 0)
-		{
-			errors.Add($"{_overlapViolations} interpenetration violations (bodies overlapping >4px)");
-		}
-
-		foreach (string error in errors)
-		{
-			GD.PrintErr("PHYSICS CHECK FAIL: " + error);
-		}
-		GD.Print($"PHYSICS CHECK: {(errors.Count == 0 ? "PASS" : "FAIL")} " +
-			$"(players={PlayerCount}, moved={movedCount}/{PlayerCount}, errors={errors.Count}, " +
-			$"speedViolations={_speedViolations}, overlapViolations={_overlapViolations})");
-		return errors.Count == 0;
-	}
-
-	private bool RunGameplayCheck()
-	{
-		var errors = new List<string>();
-
-		foreach (Player player in _players)
-		{
-			if (float.IsNaN(player.GlobalPosition.X) || float.IsNaN(player.GlobalPosition.Y))
-			{
-				errors.Add($"{player.PlayerName}: position is NaN");
-			}
-		}
-
-		// The AI must actually play the map: pass the stone, resolve rounds,
-		// and lose lives (bites or timeout burns).
-		if (_passCount < 1)
-		{
-			errors.Add($"AI never passed the felstone (passes={_passCount})");
-		}
-		if (_biteCount < 2)
-		{
-			errors.Add($"rounds never resolved (life losses={_biteCount})");
-		}
-		if (_roundsCompleted < 2)
-		{
-			errors.Add($"too few completed rounds ({_roundsCompleted})");
-		}
-
-		bool passed = errors.Count == 0;
-		foreach (string error in errors)
-		{
-			GD.PrintErr("GAMEPLAY CHECK FAIL: " + error);
-		}
-		GD.Print($"GAMEPLAY CHECK: {(passed ? "PASS" : "FAIL")} " +
-			$"(passes={_passCount}, lifeLosses={_biteCount}, rounds={_roundsCompleted}, " +
-			$"survivors={Survivors()}, difficulty={_difficulty.Name})");
-		return passed;
 	}
 }
