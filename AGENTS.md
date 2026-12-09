@@ -13,6 +13,11 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
 - Cut a proper release (`v*` tag) when a batch of related work reaches a
   meaningful, verified milestone (finished feature/phase, playable build) —
   batch it into one release instead of tagging every fix.
+- **NO release per tweak** (user rule 2026-12-09): feel fixes and small changes
+  accumulate into the next milestone batch. A release is a snapshot of reached
+  work, not a receipt for each commit. If a release pipeline is already in
+  flight for a "little thing", abort it (kill the watcher before it merges) and
+  let the commits ride the next batch.
 - **Local-first, then batch**: test everything locally before pushing (build +
   all headless checks; for workflow changes also `bash -n` the run block via
   Git bash and preview notes lines with the same `git log --pretty` format).

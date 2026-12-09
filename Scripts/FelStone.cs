@@ -13,7 +13,9 @@ public enum FelStoneState
 public partial class FelStone : Node2D
 {
 	public const float Radius = 14f;
-	public const float FlySpeed = 800f;
+	// Passes zip: the stone is a hot potato, not a lob — ~2200 u/s crosses the
+	// arena in ~0.45 s so the hound (and the receiver) must react now.
+	public const float FlySpeed = 2200f;
 	private const float HoldOffset = 34f; // carried slightly ahead of the carrier
 
 	public FelStoneState State { get; private set; } = FelStoneState.Held;
