@@ -126,7 +126,7 @@ public partial class Hud : CanvasLayer
 			: (human.IsHolder ? "CARRYING THE FELSTONE" : "waiting for the stone");
 		string hint = _touch
 			? "stick = move · PASS pad = pass"
-			: "WASD/arrows = move · SPACE = pass";
+			: "mouse = move · click = pass";
 		_cardLabel.Text = $"{human.PlayerName} · lives {Mathf.Clamp(human.Lives, 0, MaxLivesShown)}/{MaxLivesShown} · {state}\n{hint}";
 		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_cardLabel.Position = new Vector2(size.X - 464f, size.Y - 84f);

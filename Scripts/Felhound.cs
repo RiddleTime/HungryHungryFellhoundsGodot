@@ -68,19 +68,35 @@ public partial class Felhound : CharacterBody2D
 	// rad/s floor: how fast the hound may change heading. Movement follows the
 	// heading (the hound runs where its body points), so changing direction is
 	// an ARC — a carve — never an instant strafe. This is the hound's actual
-	// move mechanic. Lowered per user ("drifts more"): wide, lazy arcs — the
-	// hound slides through turns instead of carving them tightly.
-	private const float MinTurnRate = 1.7f;
+	// move mechanic. Lowered per user ("drifts more", then "decrease the
+	// rotate rate to make kiting possible"): wide, lazy arcs — the hound
+	// slides through turns instead of carving them tightly, and circling
+	// contestants can orbit it.
+	private const float MinTurnRate = 1.25f;
 	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
 	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
 	// BIGGER than the arena — it drifted past the carrier forever, never got
 	// "quite close", and carriers held the stone until timeout (worst with 2
 	// players, where the whole match is endgame). Capping the radius at
-	// MaxTurnRadius keeps the drift at round-start speeds but lets the hound
-	// always converge on its quarry.
-	private const float MaxTurnRadius = 200f;
+	// MaxTurnRadius keeps the drift but lets the hound still converge — the
+	// cap stays under the arena's inscribed radius (280), so kiting is hard
+	// for the hound to break, not impossible.
+	private const float MaxTurnRadius = 250f;
+	// Kite offset (user): the heading target sits a few degrees OFF the ball
+	// direction — the hound never fully rotates onto the nose angle, so its
+	// approach always cuts slightly to one side and circling contestants can
+	// kite it. (The gaze still points straight at the ball.)
+	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
+	// Pass-recovery acceleration (user): after the sling snap the hound does
+	// NOT jump to full speed — it accelerates from an initial speed up to
+	// CurrentSpeed(). The charge built during the hold sets that initial
+	// speed: higher charge = higher initial speed = a quicker redirect.
+	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
+	private const float SnapStartMinFrac = 0.45f;  // no charge: 45% of full speed
+	private const float SnapStartMaxFrac = 0.9f;   // max charge: 90% of full speed
+	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
 	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
@@ -163,6 +179,10 @@ public partial class Felhound : CharacterBody2D
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
+		// The speed snaps to the (now uncharged) target — the recovery ramp
+		// only applies to the sling redirect, and snapping here keeps the
+		// speed within the cap the checks assert.
+		_currentSpeed = CurrentSpeed();
 	}
 
 	/// Current chase speed (base for this round + the in-round ramp, times
@@ -188,7 +208,11 @@ public partial class Felhound : CharacterBody2D
 	/// The sling redirect (user): the moment the stone leaves a hand, the
 	/// hound SNAPS its heading straight at its new target — an instant
 	/// direction change (no carve) — and runs at it. The rate-limited drift
-	/// resumes from the snapped heading on the following ticks.
+	/// resumes from the snapped heading on the following ticks. It does NOT
+	/// jump to full speed: it starts at a charge-scaled initial speed and
+	/// accelerates from there (see SnapAcceleration) — the higher the charge
+	/// built during the hold, the quicker the hound gets moving after the
+	/// pass.
 	public void SnapHeadingAtTarget()
 	{
 		Player? target = Target;
@@ -202,6 +226,8 @@ public partial class Felhound : CharacterBody2D
 			_heading = to.Angle();
 			_hasHeading = true;
 		}
+		float startFrac = Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, _chargeBonus / MaxChargeBonus);
+		_currentSpeed = CurrentSpeed() * startFrac;
 	}
 
 	public override void _PhysicsProcess(double delta)
@@ -242,7 +268,10 @@ public partial class Felhound : CharacterBody2D
 			// decoupled now: a carving hound still stares at the stone.
 			if (to.LengthSquared() > 1f)
 			{
-				float desired = to.Angle();
+				// A few degrees OFF the ball (user): the hound never fully
+				// rotates onto the nose angle — its approach always cuts
+				// slightly to one side, so circling contestants can kite it.
+				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
 				if (!_hasHeading)
 				{
 					_heading = desired; // first tick of the round: face the ball
@@ -258,11 +287,16 @@ public partial class Felhound : CharacterBody2D
 					_heading += Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
 				}
 			}
-			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * CurrentSpeed();
+			// The speed magnitude ramps toward the target: after a pass-snap
+			// it starts at the charge-scaled initial speed and ACCELERATES
+			// (user) — MoveToward never overshoots the cap on the way up.
+			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), SnapAcceleration * dt);
+			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * _currentSpeed;
 		}
 		else
 		{
 			Velocity = Vector2.Zero;
+			_currentSpeed = 0f;
 		}
 		MoveAndSlide();
 		UpdateElasticBody(dt);

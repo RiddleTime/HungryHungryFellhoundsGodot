@@ -32,7 +32,10 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
   tags in a row; never re-tag the same version.
 - PR CI runs (`build.yml`) are fine per-PR; don't spam pushes that each trigger
   a full run — batch related changes into fewer pushes.
-- When in doubt, ask the user before cutting a release.
+- **ALWAYS ask the user before cutting a release** (user rule 2026-12-09):
+  never tag/publish on your own initiative. When a batch is complete and
+  verified, commit it and ASK whether to release now — proceed only on an
+  explicit go-ahead. (No more "when in doubt" — always ask.)
 
 ## Branch model (convention-enforced)
 
@@ -100,17 +103,18 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.3.2.0`
-(**unreleased** — latest tag is `v0.3.1.0`). The in-flight batch on `dev` on top
-of that = **proper interactive main menu** (`MenuScreen.cs`: PLAY / WATCH DEMO /
-CAMPAIGN / Difficulty / Players / QUIT buttons, mouse + touch, keyboard aliases)
-+ **CLI demo flag** (`--demo` launches the all-AI attract mode, skipping the
-menu; the headless check flag is renamed `--check-demo`, `--demo-check` kept as
-an alias; `--cli-help` prints usage — `--help`/`-h` are engine-reserved) + the
-campaign-ladder groundwork. This is a **feature** batch.
-Next version to cut: bump both version fields to `0.3.3.0` (or `0.4.0.0` for a
-feature batch — which this is) BEFORE opening the PR, so the release carries the
-new version.
+**Current state snapshot (update when it changes):** version `0.4.0.0`
+(**released** — tag `v0.4.0.0` on main, cut 2026-12-09: main menu + CLI demo
+flag + the KAMEHAME-HAAA batch — regular-octagon arena with hound-only band,
+hound gaze/drift/sling, charge mechanic, kite-charge-release AI). `dev` = that
+merge + the next batch's commits so far: `097e8b7` (10° kite offset + ~12%
+bigger arena), pass-recovery acceleration after the sling snap, a lower hound
+turn rate (kiting), mouse controls (follow cursor + click to pass), player
+pass-through bodies, and the **circular arena** (a 48-segment circle replaces
+the octagon — walls/band/spawns are face-driven and adapted automatically).
+Next: commit small steps as they land, then **ask the user** before cutting
+the next release. Bump both version fields BEFORE opening the PR so the
+release carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.
@@ -161,7 +165,10 @@ whose head isn't CI-verified; don't run more than one full CI round per batch.
 
 ## Misc
 
-- Small, focused commits with clear messages.
+- **Commit small steps** (user rule 2026-12-09): small, focused commits with
+  clear messages — and commit each verified feature/fix IMMEDIATELY as its own
+  commit; never let a session's work pile up uncommitted in the working tree.
+  Local commits are free — pushes still follow the CI-batching rule above.
 - Keep the game lightweight: Compatibility (GL) renderer, no heavy assets,
   custom shaders only if needed.
 - Touch-playable is a goal (Chromebook ARM + Android): keyboard AND touch

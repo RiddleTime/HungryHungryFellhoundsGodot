@@ -9,9 +9,8 @@ public partial class Player : CharacterBody2D
 {
 	public const float Radius = 22f;
 	public const float BaseSpeed = 275f;
-	/// Collision layer bit: players mask the inner walls + each other — never
-	/// the hound (Felhound.HoundLayer): the hound runs THROUGH players by
-	/// design.
+	/// Collision layer bit: players. They mask the inner walls ONLY — players
+	/// move THROUGH each other (user) and the hound runs through players too.
 	public const uint PlayerLayer = 2;
 
 	public string PlayerName { get; private set; } = "";
@@ -71,12 +70,12 @@ public partial class Player : CharacterBody2D
 		Profile = profile;
 
 		// CharacterBody2D has no built-in shape: MoveAndSlide only collides
-		// (with the arena walls + other contestants) when a shape child exists.
-		// Layers: players block the INNER walls + each other, but NOT the
-		// hound — it runs through players and through the inner walls into the
-		// hound-only band (its bite is distance-based; see Felhound.Bites).
+		// (with the arena walls) when a shape child exists.
+		// Layers: players block the INNER walls ONLY — contestants move
+		// THROUGH each other when they want to (user), and the hound runs
+		// through players too (its bite is distance-based; see Felhound.Bites).
 		CollisionLayer = PlayerLayer;
-		CollisionMask = Arena.InnerWallLayer | PlayerLayer;
+		CollisionMask = Arena.InnerWallLayer;
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
 
 		BuildVisuals();
@@ -204,8 +203,8 @@ public partial class Player : CharacterBody2D
 
 		if (GetParent() is Arena table)
 		{
-			// The arena is a diamond: clamp to its 8 faces (stronger than the
-			// old rect clamp — the diamond sits inside Bounds).
+			// The arena is a circle: clamp to its wall faces (the circle sits
+			// inside Bounds).
 			Vector2 clamped = table.ClampInside(pos);
 			if (clamped.DistanceSquaredTo(pos) > 0.01f)
 			{
@@ -221,11 +220,30 @@ public partial class Player : CharacterBody2D
 		}
 	}
 
-	private static Vector2 HumanInput()
+	// Mouse-follow (user): on mouse devices the contestant RUNS TOWARDS the
+	// cursor and idles inside the dead zone. Keyboard stays as a fallback;
+	// touch devices keep the stick (a touch would otherwise read as a mouse
+	// position there). Gameplay only — the menu is untouched.
+	private const float MouseDeadZone = 40f;
+	private static readonly bool TouchDevice = DisplayServer.IsTouchscreenAvailable();
+
+	private Vector2 HumanInput()
 	{
-		// Keyboard wins when it is used; otherwise the touch joystick drives.
+		// Keyboard wins when it is used; then mouse-follow; stick last.
 		Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
-		return keyboard.LengthSquared() > 0.001f ? keyboard : TouchStick.Direction;
+		if (keyboard.LengthSquared() > 0.001f)
+		{
+			return keyboard;
+		}
+		if (!TouchDevice)
+		{
+			Vector2 toMouse = GetGlobalMousePosition() - GlobalPosition;
+			if (toMouse.LengthSquared() > MouseDeadZone * MouseDeadZone)
+			{
+				return toMouse.Normalized();
+			}
+		}
+		return TouchStick.Direction;
 	}
 
 	/// AI steering: decisions happen on a reaction-time cadence; movement
@@ -402,7 +420,7 @@ public partial class Player : CharacterBody2D
 		return null;
 	}
 
-	/// Steer back inside the arena when close to any of the 8 diamond faces.
+	/// Steer back inside the arena when close to any wall face.
 	private Vector2 WallAvoidance()
 	{
 		if (GetParent() is not Arena arena)
