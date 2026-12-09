@@ -35,6 +35,11 @@ public partial class Main : Node2D
 		("Rival 8", "#a3cb38"),
 	};
 
+	// Menu picks that must survive ReloadCurrentScene (player-count cycling
+	// reloads the scene to rebuild actors/HUD cleanly). 0 = use CLI default.
+	public static int MenuDifficultyIndex;
+	public static int MenuPlayerCount;
+
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
 	private CheckRunner _checks = null!;
@@ -70,7 +75,21 @@ public partial class Main : Node2D
 	{
 		_cli = CliOptions.Parse(OS.GetCmdlineArgs());
 		_config = MatchConfig.FromCli(_cli);
-		_difficultyIndex = _cli.DifficultyIndex;
+		// Menu picks survive a scene reload (player-count cycling reloads the
+		// scene to rebuild actors/HUD cleanly). 0 = use the CLI default.
+		if (MenuDifficultyIndex > 0)
+		{
+			_difficultyIndex = MenuDifficultyIndex;
+			_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
+		}
+		else
+		{
+			_difficultyIndex = _cli.DifficultyIndex;
+		}
+		if (MenuPlayerCount > 0)
+		{
+			_config.PlayerCount = MenuPlayerCount;
+		}
 
 		RegisterInput();
 
@@ -176,6 +195,10 @@ public partial class Main : Node2D
 		InputMap.AddAction("cycle_difficulty");
 		InputMap.ActionAddEvent("cycle_difficulty", new InputEventKey { PhysicalKeycode = Key.Tab });
 
+		// Menu: cycle the contestant count (4..8).
+		InputMap.AddAction("cycle_players");
+		InputMap.ActionAddEvent("cycle_players", new InputEventKey { PhysicalKeycode = Key.P });
+
 		// Demo mode: watch all-AI play (menu) / leave the demo (during play).
 		InputMap.AddAction("demo");
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.Enter });
@@ -194,7 +217,7 @@ public partial class Main : Node2D
 		_menuOverlay.Setup(
 			"HUNGRY HUNGRY FELLHOUNDS",
 			$"Pass the felstone - the hound chases whoever carries it!\n" +
-			$"Difficulty: {_config.Difficulty.Name} (Tab cycles)\n" +
+			$"Difficulty: {_config.Difficulty.Name} (Tab cycles) · Players: {_config.PlayerCount} (P cycles)\n" +
 			$"Move: WASD/arrows (touch: stick) · Pass: SPACE or the pad · First survive, last one standing wins\n" +
 			$"Press SPACE or tap to start · ENTER for the all-AI demo (auto after {MenuAutoDemoSeconds:F0}s idle)");
 	}
@@ -516,6 +539,15 @@ public partial class Main : Node2D
 					_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
 					_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
 					UpdateMenuText();
+				}
+				if (Input.IsActionJustPressed("cycle_players"))
+				{
+					_menuIdle = 0f;
+					// Reload the scene so actors/HUD rebuild for the new count.
+					MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
+						? 4
+						: _config.PlayerCount + 1;
+					GetTree().ReloadCurrentScene();
 				}
 				if (Input.IsActionJustPressed("demo"))
 				{
