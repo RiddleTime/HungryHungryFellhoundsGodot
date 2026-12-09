@@ -143,6 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read # the notes look up which PR carried each commit (#refs)
     steps:
       # Full history so the release job can list the commits since the
       # previous tag (commit-based release notes).
@@ -185,12 +186,25 @@ jobs:
             echo "- First to 20 marbles wins, or the highest score when the 90-second timer runs out."
             echo "- Desktop: press \`Space\` to chomp. Touch: tap the CHOMP pad in the bottom-right corner."
             echo ""
+            # One line per commit: subject + short sha + the #<PR> that
+            # carried it (GitHub auto-links #refs on the release page).
+            commit_lines() {
+              git log "$1" --no-merges --pretty=format:'%h' | while read -r sha; do
+                subject=$(git log -1 --pretty=format:'%s' "$sha")
+                pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
+                if [ -n "$pr" ]; then
+                  echo "- $subject ($sha) (#$pr)"
+                else
+                  echo "- $subject ($sha)"
+                fi
+              done
+            }
             if [ -n "$PREV_TAG" ]; then
               echo "### Changes since $PREV_TAG"
-              git log "$PREV_TAG..$TAG" --no-merges --pretty=format:"- %s (%h)"
+              commit_lines "$PREV_TAG..$TAG"
             else
               echo "### Changes (initial release)"
-              git log "$TAG" --no-merges --pretty=format:"- %s (%h)"
+              commit_lines "$TAG"
             fi
             echo ""
             echo ""
