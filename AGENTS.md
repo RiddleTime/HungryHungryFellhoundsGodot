@@ -85,11 +85,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.2.0.0`, this
-batch = containment watchdog + demo mode + elastic hound + pursuit modes +
-procedural difficulty + bottom-right status card (PR from `dev` → merge →
-tag `v0.2.0.0` on main's merge commit).
-Next version to cut: bump both version fields to `0.2.1.0` (or `0.3.0.0` for a
+**Current state snapshot (update when it changes):** version `0.2.1.0`, this
+batch = physics polish (accel-limited movement, turn-smoothed hound, speed-cap
++ interpenetration assertions in the physics check). PR from `dev` → merge →
+tag `v0.2.1.0` on main's merge commit.
+Next version to cut: bump both version fields to `0.2.2.0` (or `0.3.0.0` for a
 feature batch) BEFORE opening the PR, so the release carries the new version.
 
 **1. Verify locally (run before every push):**
