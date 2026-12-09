@@ -86,8 +86,10 @@ jobs:
         uses: actions/cache@v4
         id: templates-cache
         with:
-          path: ~/.local/share/godot/export_templates/4.7.2.stable
-          key: godot-templates-4.7.2-stable
+          # NOTE: the mono editor looks for templates under 4.7.2.stable.mono
+          # (not 4.7.2.stable like the standard editor).
+          path: ~/.local/share/godot/export_templates/4.7.2.stable.mono
+          key: godot-templates-4.7.2-stable-mono
 
       - name: Install export templates
         if: steps.templates-cache.outputs.cache-hit != 'true'
@@ -95,12 +97,12 @@ jobs:
           set -euo pipefail
           curl -fsSL -o templates.tpz \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${TEMPLATES_ZIP}"
-          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable.mono
           unzip -q templates.tpz -d templates-tmp
           if [ -d templates-tmp/templates ]; then
-            cp -r templates-tmp/templates/. ~/.local/share/godot/export_templates/4.7.2.stable/
+            cp -r templates-tmp/templates/. ~/.local/share/godot/export_templates/4.7.2.stable.mono/
           else
-            cp -r templates-tmp/. ~/.local/share/godot/export_templates/4.7.2.stable/
+            cp -r templates-tmp/. ~/.local/share/godot/export_templates/4.7.2.stable.mono/
           fi
 
       - name: Export ${{ matrix.preset }}
