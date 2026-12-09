@@ -181,9 +181,10 @@ public partial class Main : Node2D
 
 		bool allAi = _cli.AnyCheck;
 		// Contestants start spread evenly on a ring inside the arena — scales to
-		// any player count (1..8); 4 lands near the side mid-points.
+		// any player count (1..8). The radius derives from the diamond's
+		// inscribed circle, so every spawn is clear of all 8 wall faces.
 		Vector2 ringCenter = _arena.Bounds.GetCenter();
-		Vector2 ringRadii = _arena.Bounds.Size / 2f - new Vector2(90f, 90f);
+		float ringRadius = _arena.InscribedRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)
 		{
 			var player = new Player { Name = PlayerTable[i].name };
@@ -195,8 +196,8 @@ public partial class Main : Node2D
 				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
-				Mathf.Cos(angle) * ringRadii.X,
-				Mathf.Sin(angle) * ringRadii.Y);
+				Mathf.Cos(angle) * ringRadius,
+				Mathf.Sin(angle) * ringRadius);
 			player.Hound = _hound;
 			_players.Add(player);
 		}
@@ -358,6 +359,8 @@ public partial class Main : Node2D
 		SetSimulation(false);
 
 		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
+		// Sampling happens in the rect, but only diamond-interior points pass
+		// (SampleSpawnPoint rejects the rect corners the diamond cut away).
 		var spawnRect = _arena.Bounds.Grow(-90f);
 		var placed = new List<Vector2>();
 		foreach (Player player in _players)
@@ -424,7 +427,10 @@ public partial class Main : Node2D
 				(float)GD.RandRange(area.Position.X, area.End.X),
 				(float)GD.RandRange(area.Position.Y, area.End.Y));
 
-			bool tooClose = candidate.DistanceTo(houndSpawn) < minHoundDistance;
+			// The arena is a diamond inscribed in the sampling rect: reject
+			// candidates outside it (with body-radius clearance for the walls).
+			bool tooClose = !_arena.IsInside(candidate, 50f) ||
+				candidate.DistanceTo(houndSpawn) < minHoundDistance;
 			foreach (Vector2 other in placed)
 			{
 				if (candidate.DistanceTo(other) < minPlayerDistance)
@@ -476,6 +482,10 @@ public partial class Main : Node2D
 		from.IsHolder = false;
 		_stone.FlyTo(target);
 		_hound.Target = target;
+		// The sling (user): the moment the stone leaves a hand, the hound
+		// changes direction IMMEDIATELY and runs straight towards the new
+		// target (the drift/carve resumes from there on later ticks).
+		_hound.SnapHeadingAtTarget();
 		_stats.Passes++;
 
 		if (_cli.CheckPhysics || _cli.CheckGameplay)
@@ -504,6 +514,7 @@ public partial class Main : Node2D
 		receiver.IsHolder = true;
 		_stone.AttachTo(receiver);
 		_hound.Target = receiver;
+		_hound.ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
 	}
 
 	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest

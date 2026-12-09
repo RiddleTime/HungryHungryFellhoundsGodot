@@ -22,6 +22,10 @@ public enum HoundMode
 public partial class Felhound : CharacterBody2D
 {
 	public const float Radius = 26f;
+	/// Collision layer bit: the hound. Its mask is the OUTER walls ONLY (see
+	/// _Ready) — it runs through players and the inner walls, roaming the
+	/// hound-only band beyond the arena.
+	public const uint HoundLayer = 4;
 	// Faster than a runner (Player.BaseSpeed = 275): the hound IS the threat —
 	// you cannot outrun it forever, you must pass the stone. Easy difficulty
 	// scales it back down (AiProfile.HoundSpeedMult).
@@ -30,11 +34,17 @@ public partial class Felhound : CharacterBody2D
 	private const float PerRoundGain = 22f;          // level progression between rounds
 	// Frame-burst analysis of the reference video (0.3 s intervals): the hound
 	// covers a constant displacement per interval (~250-300 game units/s) with
-	// straight segments and per-frame re-aim at the carrier — a WC3 unit running
-	// its move order at constant speed. No acceleration curve, no hound-side
-	// dash (the video's KAMEHAMEHA beam/burst is a PLAYER skill, score pops on
-	// impact). The elastic squash & stretch carries the feel; the ramp is the
-	// documented per-round speed rise.
+	// straight segments — a WC3 unit running its move order at constant speed. No
+	// acceleration curve, no hound-side dash (the video's KAMEHAMEHA beam/burst
+	// is a PLAYER skill, score pops on impact). The elastic squash & stretch
+	// carries the feel; the ramp is the documented per-round speed rise.
+	//
+	// Move mechanic (user): the hound runs WHERE ITS BODY POINTS. It keeps a
+	// heading that turns toward the aim at a rate limit (TurnRate), and velocity
+	// always points along that heading — so changing direction is a carve/arc,
+	// never an instant strafe, and the body never slides sideways. The DRAWN
+	// hound is decoupled from that movement (user): the whole visual ALWAYS
+	// rotates toward the ball, wherever the body happens to be heading.
 
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
@@ -44,7 +54,10 @@ public partial class Felhound : CharacterBody2D
 	/// not the holder's body. Set by Main once at startup.
 	public FelStone? Stone { get; set; }
 
-	/// Pursuit mode for this round (Main sets it; Mix resolves per round).
+	/// Pursuit mode label for this round (Main sets it; Mix resolves per round).
+	/// The hound now ALWAYS locks onto the ball (see _PhysicsProcess), so this is
+	/// a HUD/CLI label only — the old per-mode aim offsets were removed to keep
+	/// the nose on the stone.
 	public HoundMode Mode { get; set; } = HoundMode.Seek;
 
 	/// Simulation freeze during menu / round intro.
@@ -52,19 +65,44 @@ public partial class Felhound : CharacterBody2D
 
 	public float BaseRoundSpeed { get; private set; }
 
-	// Loop-around (reference video): while closing in, the hound biases its aim
-	// tangentially so it SWINGS AROUND the carrier instead of trailing it in a
-	// straight line; the bias fades inside bite range so it still converges.
-	private const float LoopRadius = 140f;
-	private const float BiteRange = 55f;
-	private const float LoopLead = 60f;
-	private const float VisualTurnRate = 3f; // rad/s: organic body rotation
-	private float _orbitSign = 1f;
-	private float _visualAngle;
+	// rad/s floor: how fast the hound may change heading. Movement follows the
+	// heading (the hound runs where its body points), so changing direction is
+	// an ARC — a carve — never an instant strafe. This is the hound's actual
+	// move mechanic. Lowered per user ("drifts more"): wide, lazy arcs — the
+	// hound slides through turns instead of carving them tightly.
+	private const float MinTurnRate = 1.7f;
+	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
+	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
+	// BIGGER than the arena — it drifted past the carrier forever, never got
+	// "quite close", and carriers held the stone until timeout (worst with 2
+	// players, where the whole match is endgame). Capping the radius at
+	// MaxTurnRadius keeps the drift at round-start speeds but lets the hound
+	// always converge on its quarry.
+	private const float MaxTurnRadius = 200f;
+	private float _heading;
+	private bool _hasHeading;
+
+	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
+	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
+	// speed grows with it, capped at MaxChargeBonus. The longer a carrier
+	// holds, the faster the hound blitzes; the live multiplier counter floats
+	// above the hound. Reset on every catch (Main) and at round start.
+	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
+	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
+	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
+	private float _chargeDelay;
+	private float _chargeBonus;
+	private Label _chargeLabel = null!;
+
+	/// The KAMEHAME-HAAA speed multiplier (1.0 = no charge yet).
+	public float ChargeMultiplier => 1f + _chargeBonus;
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
 	private Polygon2D _body = null!;
+	// The visual's rotation: ALWAYS toward the ball (user: the hound visually
+	// looks at the ball), independent of the movement heading.
+	private float _lookAngle;
 
 	// Elastic squash & stretch (visual only — physics stay rigid-body correct):
 	// an underdamped spring makes the hound wobble/overshoot like jelly while
@@ -79,19 +117,59 @@ public partial class Felhound : CharacterBody2D
 		// CharacterBody2D has no built-in shape: without this the hound would
 		// run straight through the arena walls.
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
+		// Layers (user ideas): the hound runs THROUGH players and THROUGH the
+		// inner arena walls — its mask is the OUTER walls ONLY, the limit of
+		// the hound-only band beyond the arena (Arena.HoundBand). Its bite is
+		// distance-based (Bites), so passing through contestants changes
+		// nothing about the threat; bodies just never block it.
+		CollisionLayer = HoundLayer;
+		CollisionMask = Arena.OuterWallLayer;
 		BuildVisuals();
+		BuildChargeLabel();
+	}
+
+	private void BuildChargeLabel()
+	{
+		// KAMEHAME-HAAA live multiplier counter (user): centered above the
+		// hound, upright (the hound node itself never rotates — only its
+		// visual root does), hidden until the charge starts.
+		_chargeLabel = new Label
+		{
+			Name = "ChargeLabel",
+			Visible = false,
+			Size = new Vector2(260f, 0f),
+			Position = new Vector2(-130f, -Radius - 46f),
+			HorizontalAlignment = HorizontalAlignment.Center,
+		};
+		_chargeLabel.AddThemeFontSizeOverride("font_size", 22);
+		_chargeLabel.AddThemeColorOverride("font_color", Colors.White);
+		_chargeLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.75f));
+		AddChild(_chargeLabel);
 	}
 
 	public void ResetForRound(int roundIndex, float difficultySpeedMult)
 	{
 		_roundTime = 0f;
 		BaseRoundSpeed = (BaseSpeed + Mathf.Max(0, roundIndex - 1) * PerRoundGain) * difficultySpeedMult;
-		// Alternate the orbit direction per round so loops read naturally.
-		_orbitSign = (float)GD.RandRange(0.0, 1.0) < 0.5 ? -1f : 1f;
+		// Face the ball on the first active tick instead of arcing in from a
+		// stale heading.
+		_hasHeading = false;
+		ResetCharge();
 	}
 
-	/// Current chase speed (base for this round + the in-round ramp).
-	public float CurrentSpeed() => BaseRoundSpeed + _roundTime * InRoundRampPerSecond;
+	/// Reset the KAMEHAME-HAAA charge: a fresh calm before the next charge
+	/// (Main calls this on every catch; ResetForRound calls it per round).
+	public void ResetCharge()
+	{
+		_chargeDelay = ChargeDelay;
+		_chargeBonus = 0f;
+	}
+
+	/// Current chase speed (base for this round + the in-round ramp, times
+	/// the KAMEHAME-HAAA charge multiplier — the higher the charge, the
+	/// faster the hound runs towards the target).
+	public float CurrentSpeed() =>
+		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
 	/// True when this hound is biting the given contestant right now.
 	public bool Bites(Player contestant)
@@ -107,37 +185,80 @@ public partial class Felhound : CharacterBody2D
 		_stretchVel -= 7f;
 	}
 
+	/// The sling redirect (user): the moment the stone leaves a hand, the
+	/// hound SNAPS its heading straight at its new target — an instant
+	/// direction change (no carve) — and runs at it. The rate-limited drift
+	/// resumes from the snapped heading on the following ticks.
+	public void SnapHeadingAtTarget()
+	{
+		Player? target = Target;
+		Vector2 aim = target != null && GodotObject.IsInstanceValid(target) && !target.Eliminated
+			? target.GlobalPosition
+			: Stone != null ? Stone.GlobalPosition
+			: GlobalPosition;
+		Vector2 to = aim - GlobalPosition;
+		if (to.LengthSquared() > 1f)
+		{
+			_heading = to.Angle();
+			_hasHeading = true;
+		}
+	}
+
 	public override void _PhysicsProcess(double delta)
 	{
-		if (!SimEnabled)
-		{
-			Velocity = Vector2.Zero;
-			return;
-		}
-
-		_roundTime += (float)delta;
 		float dt = (float)delta;
 		bool chasing = Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target);
 
+		// The hound ALWAYS VISUALLY looks at the BALL: the drawn body rotates
+		// toward the stone's direction every tick (the carrier's body only as a
+		// fallback), even while the sim is frozen — during round intros too. This
+		// is gaze, not movement: the heading below is untouched.
+		Vector2 ball = Stone != null ? Stone.GlobalPosition
+			: chasing ? Target!.GlobalPosition // the bang keeps nullable analysis happy
+			: GlobalPosition;
+		Vector2 to = ball - GlobalPosition;
+		if (to.LengthSquared() > 1f)
+		{
+			_lookAngle = to.Angle();
+		}
+
+		if (!SimEnabled)
+		{
+			Velocity = Vector2.Zero;
+			_visualRoot.Rotation = _lookAngle;
+			_chargeLabel.Visible = false;
+			return;
+		}
+
+		_roundTime += dt;
+		UpdateCharge(dt);
+
 		if (chasing)
 		{
-			// Video-faithful run: constant speed at FULL velocity, re-aimed every
-			// tick at the current aim point (WC3 unit semantics: the unit runs its
-			// move order at move-speed; heading tracks the carrier frame to frame).
-			// No velocity lag, no acceleration curve — the elastic visual and the
-			// per-round ramp carry the feel.
-			Vector2 aim = AimPoint(Target) - GlobalPosition;
-			Vector2 ball = Stone != null ? Stone.GlobalPosition : Target.GlobalPosition;
-			float dist = GlobalPosition.DistanceTo(ball);
-			if (dist < LoopRadius)
+			// Movement is UNCHANGED (user): the body keeps its carve — the
+			// heading turns toward the ball at the TurnRate limit and the
+			// velocity runs along the heading, so direction changes are
+			// committed arcs, never strafes or snaps. Only the DRAWN rotation is
+			// decoupled now: a carving hound still stares at the stone.
+			if (to.LengthSquared() > 1f)
 			{
-				// Tangential swing-around, faded out inside bite range.
-				Vector2 to = ball - GlobalPosition;
-				Vector2 tangent = new Vector2(-to.Y, to.X).Normalized();
-				float fade = Mathf.Clamp((dist - BiteRange) / (LoopRadius - BiteRange), 0f, 1f);
-				aim += tangent * (_orbitSign * LoopLead * fade);
+				float desired = to.Angle();
+				if (!_hasHeading)
+				{
+					_heading = desired; // first tick of the round: face the ball
+					_hasHeading = true;
+				}
+				else
+				{
+					// Turn rate scales with speed so the turn radius stays
+					// capped (see MaxTurnRadius) — drift at low speeds,
+					// convergence at high ones.
+					float turnRate = Mathf.Max(MinTurnRate, CurrentSpeed() / MaxTurnRadius);
+					float diff = Mathf.Wrap(desired - _heading, -Mathf.Pi, Mathf.Pi);
+					_heading += Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
+				}
 			}
-			Velocity = aim.LengthSquared() > 1f ? aim.Normalized() * CurrentSpeed() : Vector2.Zero;
+			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * CurrentSpeed();
 		}
 		else
 		{
@@ -145,41 +266,47 @@ public partial class Felhound : CharacterBody2D
 		}
 		MoveAndSlide();
 		UpdateElasticBody(dt);
+		UpdateChargeLabel();
 	}
 
-	/// Where this mode aims: straight at the carrier (Seek), ahead of where it
-	/// is running (Intercept), or past it toward the walls (CutOff herding).
-	private Vector2 AimPoint(Player target)
+	/// KAMEHAME-HAAA wind-up: while the stone is HELD, wait out the calm
+	/// (>=1s, user), then grow the charge — and with it the speed multiplier
+	/// — up to the cap. In flight the charge holds its value; the next catch
+	/// resets it (Main -> ResetCharge).
+	private void UpdateCharge(float dt)
 	{
-		// Chase the BALL, not the holder: the stone's position is the attractor
-		// (held = holder position, flying = the lerp toward the receiver), which
-		// lets the hound intercept passes mid-flight like the WC3 map describes.
-		Vector2 ball = Stone != null ? Stone.GlobalPosition : target.GlobalPosition;
-
-		switch (Mode)
+		if (Stone == null || Stone.State != FelStoneState.Held)
 		{
-			case HoundMode.Intercept:
-			{
-				// Short lead: the video's hound cuts corners committed, it does
-				// not loiter ahead of a running carrier (long leads = lazy arcs).
-				float dist = GlobalPosition.DistanceTo(ball);
-				float lead = Mathf.Clamp(dist / Mathf.Max(1f, CurrentSpeed()), 0f, 0.25f);
-				return ball + target.Velocity * lead;
-			}
-			case HoundMode.CutOff:
-			{
-				// Mild wall-side bias: steer the chase toward walls without the
-				// wide arc a big bias produces.
-				Vector2 away = Vector2.Right;
-				if (GetParent() is Arena arena)
-				{
-					away = (ball - arena.Bounds.GetCenter()).Normalized();
-				}
-				return ball + away * 45f + target.Velocity * 0.1f;
-			}
-			default:
-				return ball;
+			return;
 		}
+		if (_chargeDelay > 0f)
+		{
+			_chargeDelay -= dt;
+			if (_chargeDelay > 0f)
+			{
+				return; // still in the calm
+			}
+		}
+		_chargeBonus = Mathf.Min(MaxChargeBonus, _chargeBonus + ChargeRate * dt);
+	}
+
+	/// The live multiplier counter (user): floats above the hound once the
+	/// charge starts; shouts KAMEHAME-HAAA at the cap.
+	private void UpdateChargeLabel()
+	{
+		if (_chargeBonus <= 0f)
+		{
+			_chargeLabel.Visible = false;
+			return;
+		}
+		bool maxed = _chargeBonus >= MaxChargeBonus - 0.001f;
+		_chargeLabel.Visible = true;
+		_chargeLabel.Text = maxed
+			? $"KAMEHAME-HAAA! x{ChargeMultiplier:0.00}"
+			: $"x{ChargeMultiplier:0.00}";
+		// Yellow -> angry red as the charge builds.
+		_chargeLabel.Modulate = new Color(1f, 0.95f, 0.4f)
+			.Lerp(new Color(1f, 0.25f, 0.15f), _chargeBonus / MaxChargeBonus);
 	}
 
 	/// Spring-driven squash & stretch along the heading: faster = more stretch,
@@ -191,22 +318,19 @@ public partial class Felhound : CharacterBody2D
 		_stretch += _stretchVel * dt;
 		_stretch = Mathf.Clamp(_stretch, -0.35f, 0.7f);
 
-		if (Velocity.LengthSquared() > 1f)
-		{
-			// Organic sprite rotation: rate-limited toward the velocity heading.
-			// The movement re-aims instantly (video-faithful tracking); the BODY
-			// turns like a creature instead of snapping every tick.
-			float diff = Mathf.Wrap(Velocity.Angle() - _visualAngle, -Mathf.Pi, Mathf.Pi);
-			_visualAngle += Mathf.Clamp(diff, -VisualTurnRate * dt, VisualTurnRate * dt);
-			_visualRoot.Rotation = _visualAngle;
-		}
+		// The DRAWN hound always rotates toward the ball (user), wherever the
+		// movement heading happens to point; the heading itself stays rate-limited
+		// (TurnRate) in _PhysicsProcess, so the movement carves exactly as before.
+		// The elastic squash rides along the visual's rotation.
+		_visualRoot.Rotation = _lookAngle;
 		_visualRoot.Scale = new Vector2(1f + _stretch, 1f - _stretch * 0.55f);
 	}
 
 	private void BuildVisuals()
 	{
 		// Placeholder visuals: dark hound blob + snout + eyes, all under one
-		// root that gets the elastic scale/rotation. Sprites/shaders later.
+		// root that gets the elastic scale + the always-ball-facing rotation
+		// (see UpdateElasticBody). Sprites/shaders later.
 		_visualRoot = new Node2D { Name = "VisualRoot" };
 		AddChild(_visualRoot);
 
