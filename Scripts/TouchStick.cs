@@ -152,6 +152,12 @@ public partial class TouchStick : CanvasLayer
 
 	private void RecenterKnob()
 	{
+		// Non-touch devices free this node in _Ready (no stick is built), so
+		// knob/base stay null and the Active setter must not dereference them.
+		if (_knob == null || _base == null)
+		{
+			return;
+		}
 		_knob.Position = _base.Size / 2f - new Vector2(KnobRadius, KnobRadius);
 	}
 

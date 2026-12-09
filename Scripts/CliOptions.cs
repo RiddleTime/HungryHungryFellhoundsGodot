@@ -15,6 +15,8 @@ public sealed class CliOptions
     public int DifficultyIndex { get; private set; } = 1;
     public float RoundTimeLimit { get; private set; } = 45f;
     public HoundMode HoundModeChoice { get; private set; } = HoundMode.Mix;
+    /// Contestant count (--players, clamped to MatchConfig.MaxPlayers).
+    public int PlayerCount { get; private set; } = 4;
 
     /// Any headless self-check mode active (checks run the sim all-AI).
     public bool AnyCheck => CheckPhysics || CheckGameplay || DemoCheck;
@@ -46,6 +48,12 @@ public sealed class CliOptions
         if (idx >= 0 && idx + 1 < args.Length && float.TryParse(args[idx + 1], out float limit))
         {
             options.RoundTimeLimit = limit;
+        }
+
+        idx = Array.IndexOf(args, "--players");
+        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int players))
+        {
+            options.PlayerCount = Mathf.Clamp(players, 1, MatchConfig.MaxPlayers);
         }
 
         idx = Array.IndexOf(args, "--hound-mode");

@@ -195,6 +195,12 @@ arena variants are already data (`Arena.Variants`).
 - [x] Minimal bottom-right status card (`Hud.cs`): local player's lives + stone
       state + one-line control hint (keyboard or touch); hidden in demo —
       the essentials of the video's unit panel, without the WC3 UI
+- [x] Up to 8 contestants: `--players 1..8` (CliOptions → MatchConfig.PlayerCount,
+      clamped to MatchConfig.MaxPlayers); ring spawn layout scales to any count;
+      8-entry player table; HUD chips/physics checks scale automatically
+- [x] Crash fix found in live play: `TouchStick.RecenterKnob` NullReference on
+      game-over for non-touch devices (knob never built; Active setter now
+      null-safe) — reproduced from the user's session log
 - [x] Physics polish: acceleration-limited contestant movement (ramp + coast
       instead of snapping), turn-rate-limited hound (arcs, no instant 180s),
       wrap-safe smoothed facing; physics check now samples speed caps +
@@ -272,3 +278,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.2.2.0 (polish)**: arena palette rotates per round (grass/ice/lava/dirt, like the reference footage; visual only), bite flash feedback on the victim, release-notes tformat fix (oldest commit line no longer dropped by the notes loop). Local: physics/gameplay/demo-hard/demo-procedural all PASS (speedViolations=0, overlapViolations=0) |
 | 2026-12-09 | **Batch v0.2.3.0**: hound turn carve (TurnAccel 3200 — user-reported "runs on ice" feel fixed) + spike-tolerant speed-cap guard after reproducing a flaky CI failure 3/30 locally: instrumented proof that over-cap velocity arrives at tick start with dirLen=1 and decays under the cap (engine-level transient, self-heals ≤6 ticks); guard now fails only on sustained >8-tick overshoot. Build 0 errors before commit |
 | 2026-12-09 | **Batch v0.2.4.0 (refactor for growth)**: Main.cs god-object split into CliOptions / MatchConfig / CheckRunner(+MatchStats) seams; behavior identical; PLAN gains an Architecture section documenting the growth roadmap (campaign = MatchConfig per level, new checks in CheckRunner, arena variants as data). Build 0 errors; suite re-verified before commit |
+| 2026-12-09 | **Batch v0.3.0.0**: up to 8 contestants (`--players 1..8` via CliOptions→MatchConfig, ring spawn layout scales to any count, 8-entry player table); fixed TouchStick NullReference on game-over for non-touch devices (found in the user's live session log — knob never built there). The refactor seams made the player-count change a 3-file edit |
