@@ -21,9 +21,8 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.7.2-stable"
-  # Linux mono editor binary (C# requires the _mono_ build; the plain Linux
-  # build cannot load C# scripts at all).
-  GODOT_BIN: "Godot_v4.7.2-stable_mono_linux.x86_64"
+  # C# requires the _mono_ editor build (the plain Linux build cannot load C#
+  # scripts); the executable name inside the zip is discovered at runtime.
   GODOT_ZIP: "Godot_v4.7.2-stable_mono_linux_x86_64.zip"
   # C# exports need the mono export templates, not the standard ones.
   TEMPLATES_ZIP: "Godot_v4.7.2-stable_mono_export_templates.tpz"
@@ -69,14 +68,18 @@ jobs:
           curl -fsSL -o godot.zip \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_ZIP}"
           unzip -q godot.zip -d godot-bin
-          chmod +x "godot-bin/${GODOT_BIN}"
+          ls -la godot-bin
+          GODOT_EXEC=$(find godot-bin -type f -name 'Godot_*' | head -n1)
+          test -n "$GODOT_EXEC"
+          chmod +x "$GODOT_EXEC"
+          echo "GODOT_EXEC=$GODOT_EXEC" >> "$GITHUB_ENV"
 
       - name: Headless self-checks (physics + gameplay)
         run: |
           set -euo pipefail
-          "godot-bin/${GODOT_BIN}" --headless --path . --check-physics --quit-after 400 2>&1 | tee physics.log
+          "${GODOT_EXEC}" --headless --path . --check-physics --quit-after 400 2>&1 | tee physics.log
           grep -q "PHYSICS CHECK: PASS" physics.log
-          "godot-bin/${GODOT_BIN}" --headless --path . --check-gameplay --target-score 100 --time-limit 9999 --quit-after 1200 2>&1 | tee gameplay.log
+          "${GODOT_EXEC}" --headless --path . --check-gameplay --target-score 100 --time-limit 9999 --quit-after 1200 2>&1 | tee gameplay.log
           grep -q "GAMEPLAY CHECK: PASS" gameplay.log
 
       - name: Cache export templates
@@ -107,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname '${{ matrix.output }}')"
-          "godot-bin/${GODOT_BIN}" --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          "${GODOT_EXEC}" --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
           test -s "${{ matrix.output }}"
           # A C# export must carry the .NET assemblies in a data_* folder beside the binary.
           ls -la "$(dirname '${{ matrix.output }}')"
