@@ -24,3 +24,7 @@ export/
 .DS_Store
 Thumbs.db
 *.tmp
+
+# Reference video sources (not committed)
+*.mp4
+video-src/

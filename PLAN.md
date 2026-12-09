@@ -20,13 +20,16 @@ graphics polish (custom shaders) comes after a working PoC.
 | Branches | Develop on `dev`; `main` = protected default shipping branch (updated only via PRs from `dev`, CI must pass); `release` branch retired/deleted | User choice |
 | CI | PR workflow (`.github/workflows/build.yml`) on PRs `dev` → `main` (+ manual dispatch), never on plain pushes: Windows x64 + Linux x64 exports + artifacts only. Proper releases: push `v*` tag → `.github/workflows/release.yml` cuts a real (non-prerelease) GitHub Release with notes | User choice (releases page kept clean) |
 | Versioning | `0.0.0.0` four-part version; csproj `<Version>` + `project.godot config/version`; release tags `v<version>` | User choice 2026-12-09 |
-| Branch protection | **Convention only** (private repo on Free plan can't enforce it — GitHub 403): nobody pushes directly to `main`; `dev` → PR → merge is the only path; CI gates the PR | User choice 2026-12-09 |
+| Branch protection | **Convention only** (private repo on Free plan can't enforce — GitHub 403): nobody pushes directly to `main`; `dev` → PR → merge is the only path; CI gates the PR | User choice 2026-12-09 |
+| UI | **No WC3 UI replication** — only the essentials that convey the control scheme (a minimal bottom-right status card, like the video's unit panel) | User choice 2026-12-09 |
 
 ## Game design — CONFIRMED identity: WC3 "Hungry Hungry Felhounds"
 
 The target is the Warcraft III custom map **Hungry Hungry Felhounds** (original
 by TheZizz, many remixes). Mechanics verified against map archives
-(w3reforged.com, wc3map.com, epicwar.com):
+(w3reforged.com, wc3map.com, epicwar.com) **and the user-provided reference
+MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
+"KAMEHAMEHA" charge in chat log, right-click-to-pass loading screen):
 
 - "Keep passing the felstone, for the ravenous felhounds of the Burning Legion
   are drawn to its dark energy!" — the **felstone** is the attracting item.
@@ -147,8 +150,33 @@ by TheZizz, many remixes). Mechanics verified against map archives
 - [x] ONE PR → CI → merge → ONE release (v0.1.0.0) per the AGENTS.md cadence rule —
       PR #4 (head `60d2d2d`, CI green `48237754796`) merged `d07c9dc`; tag `v0.1.0.0`
       cut on main via API; release workflow built both exports
-- [ ] Later: touch move joystick, sprint/blink + charge ("Kamehameha") from
-      later WC3 map versions, graphics polish (Phase 5), Steam (Phase 6)
+- [x] Containment watchdog (`Player.ContainmentWatchdog`, per physics frame):
+      NaN reset to arena centre, clamp-to-bounds, visibility restore for living
+      contestants; every correction logged — **nobody escapes or disappears**;
+      demo watchdog + headless checks assert the same invariants (violations=0)
+- [x] Demo mode (all-AI attract/training): `Enter` from menu, auto-start after
+      25 s idle, loops after game over; 1 Hz watchdog + 10 s telemetry lines;
+      headless `--demo` runs a 30 s `DEMO CHECK` (violations must be 0, passes +
+      rounds must happen) — the 2D scene is the validation stand-in for the
+      (future) 2D-coordinate game
+- [x] Elastic felhound: underdamped-spring squash & stretch, **visual only**
+      (physics stay rigid-body correct), bite fires a squash impulse that
+      rebounds — the WC3 map's bouncy look (reference MP4)
+- [x] Hound pursuit modes: Seek (straight line at the carrier, the WC3
+      behaviour) / Intercept (predictive lead) / CutOff (wall-herding) / Mix
+      (per-round, difficulty-weighted); CLI `--hound-mode`; HUD shows the
+      round's mode
+- [x] Procedural difficulty: menu slot re-rolls every profile parameter between
+      the Easy and Hard bounds (seeded; seed in the name); CLI
+      `--difficulty procedural`
+- [x] Reference video watched (user-provided MP4): octagonal arena variants
+      (ice/lava/dirt/grass), "KAMEHAMEHA" charge, right-click-to-pass; UI
+      policy locked in (no WC3 chrome)
+- [x] Minimal bottom-right status card (`Hud.cs`): local player's lives + stone
+      state + one-line control hint (keyboard or touch); hidden in demo —
+      the essentials of the video's unit panel, without the WC3 UI
+- [ ] Later: sprint/blink + charge ("Kamehameha") from later WC3 map versions,
+      arena variants, graphics polish (Phase 5), Steam (Phase 6)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -159,6 +187,14 @@ by TheZizz, many remixes). Mechanics verified against map archives
 - [ ] Linux build for Steam Deck (same project, Compatibility renderer)
 - [ ] Store assets, achievements-ready hooks (later)
 
+### Phase 8 — Campaign (PLANNED, not started)
+- [ ] Campaign = ladder of seeded procedural levels: one seed per level → one
+      AiProfile + arena variant + lives/round budget; the player climbs the ladder
+- [ ] Level-select overlay; progress saved in `user://`; win/lose per level
+- [ ] Later-map mechanics as campaign twists: extra hounds, hazards,
+      KAMEHAMEHA charge, sprint/blink
+- [ ] Arena theming (ice/lava/dirt/grass like the reference video) per level
+
 ## Verification commands (run from repo root)
 
 ```powershell
@@ -166,7 +202,8 @@ dotnet build   # C# compiles
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000                    # -> PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
-# Checks quit themselves after their game-time budget (3 s / 22 s); --quit-after
+& $godot --headless --path . --demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
+# Checks quit themselves after their game-time budgets (3 s / 22 s / 30 s); --quit-after
 # is a safety net only — keep it far above the budget (idle fps varies per machine).
 ```
 
@@ -189,3 +226,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | CI lesson (PR #4 first run): `--quit-after` safety net raced the game-time check budget — CI idle ~141 fps hit 400 frames at 2.84 s, before the 3 s physics check completed (exit 1, no summary). Net raised to 5000/60000 in both workflows + docs |
 | 2026-12-09 | **Release `v0.1.0.0` cut**: PR #4 merged (`d07c9dc`, CI green on `60d2d2d`), lightweight tag created on main via API → release.yml builds Win+Linux exports. AGENTS.md gained a Fast-run playbook (copy-paste verify/merge/tag/release commands, state snapshot, don't-redo list) so future agent prompts run faster |
 | 2026-12-09 | Touch move joystick (`TouchStick.cs`): analog bottom-left stick, gated to play-time only, keyboard wins when used — touch play complete (move + pass). Local: build clean, physics PASS 4/4 moved, gameplay PASS (27 passes / 3 life losses / 3 rounds). Version → 0.1.0.1, docs synced |
+| 2026-12-09 | **Batch v0.2.0.0**: containment watchdog (per-frame NaN/clamp/visibility restore — nobody escapes or disappears), all-AI demo mode (Enter / 25 s idle / loop; headless `--demo` DEMO CHECK), elastic felhound (visual-only squash & stretch), pursuit modes Seek/Intercept/CutOff/Mix (`--hound-mode`, difficulty-weighted Mix), procedural difficulty slot, minimal bottom-right status card (user: no WC3 UI, just the control-scheme essentials). Reference MP4 watched (arena variants, KAMEHAMEHA, right-click-pass). Local: physics/gameplay/demo-hard/demo-cutoff/demo-intercept-easy all PASS, violations=0 everywhere |
