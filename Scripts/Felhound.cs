@@ -39,6 +39,11 @@ public partial class Felhound : CharacterBody2D
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
 
+	/// The felstone itself: the hound is drawn to the BALL (its dark energy),
+	/// so the aim point follows the stone — held position, or mid-flight lerp —
+	/// not the holder's body. Set by Main once at startup.
+	public FelStone? Stone { get; set; }
+
 	/// Pursuit mode for this round (Main sets it; Mix resolves per round).
 	public HoundMode Mode { get; set; } = HoundMode.Seek;
 
@@ -53,7 +58,9 @@ public partial class Felhound : CharacterBody2D
 	private const float LoopRadius = 140f;
 	private const float BiteRange = 55f;
 	private const float LoopLead = 60f;
+	private const float VisualTurnRate = 3f; // rad/s: organic body rotation
 	private float _orbitSign = 1f;
+	private float _visualAngle;
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
@@ -120,11 +127,12 @@ public partial class Felhound : CharacterBody2D
 			// No velocity lag, no acceleration curve — the elastic visual and the
 			// per-round ramp carry the feel.
 			Vector2 aim = AimPoint(Target) - GlobalPosition;
-			float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
+			Vector2 ball = Stone != null ? Stone.GlobalPosition : Target.GlobalPosition;
+			float dist = GlobalPosition.DistanceTo(ball);
 			if (dist < LoopRadius)
 			{
 				// Tangential swing-around, faded out inside bite range.
-				Vector2 to = Target.GlobalPosition - GlobalPosition;
+				Vector2 to = ball - GlobalPosition;
 				Vector2 tangent = new Vector2(-to.Y, to.X).Normalized();
 				float fade = Mathf.Clamp((dist - BiteRange) / (LoopRadius - BiteRange), 0f, 1f);
 				aim += tangent * (_orbitSign * LoopLead * fade);
@@ -143,15 +151,20 @@ public partial class Felhound : CharacterBody2D
 	/// is running (Intercept), or past it toward the walls (CutOff herding).
 	private Vector2 AimPoint(Player target)
 	{
+		// Chase the BALL, not the holder: the stone's position is the attractor
+		// (held = holder position, flying = the lerp toward the receiver), which
+		// lets the hound intercept passes mid-flight like the WC3 map describes.
+		Vector2 ball = Stone != null ? Stone.GlobalPosition : target.GlobalPosition;
+
 		switch (Mode)
 		{
 			case HoundMode.Intercept:
 			{
 				// Short lead: the video's hound cuts corners committed, it does
 				// not loiter ahead of a running carrier (long leads = lazy arcs).
-				float dist = GlobalPosition.DistanceTo(target.GlobalPosition);
+				float dist = GlobalPosition.DistanceTo(ball);
 				float lead = Mathf.Clamp(dist / Mathf.Max(1f, CurrentSpeed()), 0f, 0.25f);
-				return target.GlobalPosition + target.Velocity * lead;
+				return ball + target.Velocity * lead;
 			}
 			case HoundMode.CutOff:
 			{
@@ -160,12 +173,12 @@ public partial class Felhound : CharacterBody2D
 				Vector2 away = Vector2.Right;
 				if (GetParent() is Arena arena)
 				{
-					away = (target.GlobalPosition - arena.Bounds.GetCenter()).Normalized();
+					away = (ball - arena.Bounds.GetCenter()).Normalized();
 				}
-				return target.GlobalPosition + away * 45f + target.Velocity * 0.1f;
+				return ball + away * 45f + target.Velocity * 0.1f;
 			}
 			default:
-				return target.GlobalPosition;
+				return ball;
 		}
 	}
 
@@ -180,7 +193,12 @@ public partial class Felhound : CharacterBody2D
 
 		if (Velocity.LengthSquared() > 1f)
 		{
-			_visualRoot.Rotation = Velocity.Angle();
+			// Organic sprite rotation: rate-limited toward the velocity heading.
+			// The movement re-aims instantly (video-faithful tracking); the BODY
+			// turns like a creature instead of snapping every tick.
+			float diff = Mathf.Wrap(Velocity.Angle() - _visualAngle, -Mathf.Pi, Mathf.Pi);
+			_visualAngle += Mathf.Clamp(diff, -VisualTurnRate * dt, VisualTurnRate * dt);
+			_visualRoot.Rotation = _visualAngle;
 		}
 		_visualRoot.Scale = new Vector2(1f + _stretch, 1f - _stretch * 0.55f);
 	}

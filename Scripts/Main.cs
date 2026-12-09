@@ -174,6 +174,8 @@ public partial class Main : Node2D
 		_stone = new FelStone { Name = "FelStone" };
 		_arena.AddChild(_stone);
 		_stone.Arrived += OnStoneArrived;
+		// The hound chases the BALL (drawn to its energy), not the holder's body.
+		_hound.Stone = _stone;
 	}
 
 	private void RegisterInput()
