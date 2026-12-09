@@ -74,7 +74,9 @@ graphics polish (custom shaders) comes after a working PoC.
       no .NET prerequisite for players, good for Steam)
 - [x] Flaky physics check fixed: shape-cast CCD on marbles + 2px check tolerance
       (solver penetration during pile-ups, not tunnelling) — commit `4f73cd5`
-- [ ] First PR CI run fully green incl. tagged release job (`--repo` fix, run pending)
+- [x] First PR CI run fully green incl. tagged release job — run `48230243761`
+      (release `pr-1-48230243761`, Windows 69.7 MB + Linux 59.8 MB zips);
+      PR #1 merged into `main` (`fd1a194`)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -102,3 +104,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | Phase 2 complete: HUD, menu/game-over overlays, 90 s timer, win condition, tap-to-start, AI gating. Physics PASS 24/24, gameplay PASS. PR #1 (dev→main) opened, CI run started; release branch deleted; branch protection blocked (private repo → Pro needed) |
 | 2026-12-09 | CI fixes: build C# before checks, zip full export dir, mono Linux editor binary (plain Linux build can't load C#), mono export templates. Branch protection decision: convention only |
 | 2026-12-09 | CI saga resolved layer by layer: runtime binary-name discovery; templates under `4.7.2.stable.mono`; `gh release create --repo`. Exports + artifacts green; flaky physics check fixed (CCD shape-cast + 2px tolerance). Cross-checked RiddleTime/HoldTheSpot workflow — same patterns, nothing to adopt |
+| 2026-12-09 | **CI fully green** (run `48230243761`): Windows + Linux exports, artifacts, tagged prerelease `pr-1-48230243761`. PR #1 merged → `main` = `fd1a194`. Phase 4 complete |
