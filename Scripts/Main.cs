@@ -58,6 +58,7 @@ public partial class Main : Node2D
 	private readonly List<Player> _players = new();
 	private Felhound _hound = null!;
 	private FelStone _stone = null!;
+	private Sfx _sfx = null!;
 	private Vector2 _houndSpawn;
 
 	private GameState _state = GameState.Menu;
@@ -115,6 +116,11 @@ public partial class Main : Node2D
 
 		_arena = new Arena();
 		AddChild(_arena);
+
+		// Procedural SFX (user): the audio listener is pinned to the arena
+		// centre (there is no camera in this game).
+		_sfx = new Sfx { ListenerCenter = _arena.Bounds.GetCenter() };
+		AddChild(_sfx);
 
 		CreateActors();
 
@@ -481,6 +487,7 @@ public partial class Main : Node2D
 
 		from.IsHolder = false;
 		_stone.FlyTo(target);
+		_sfx.Throw(from.GlobalPosition); // the sling's whoosh (user)
 		_hound.Target = target;
 		// The sling (user): the moment the stone leaves a hand, the hound
 		// changes direction IMMEDIATELY and runs straight towards the new
@@ -515,6 +522,17 @@ public partial class Main : Node2D
 		_stone.AttachTo(receiver);
 		_hound.Target = receiver;
 		_hound.ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
+
+		// Catch feedback (user): a distinct chime when YOU receive the
+		// stone — a soft thud for everyone else.
+		if (receiver.IsHuman)
+		{
+			_sfx.CatchYou(receiver.GlobalPosition);
+		}
+		else
+		{
+			_sfx.CatchOther(receiver.GlobalPosition);
+		}
 	}
 
 	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest

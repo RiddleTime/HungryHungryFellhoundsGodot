@@ -108,6 +108,7 @@ public partial class Felhound : CharacterBody2D
 	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
 	private float _chargeDelay;
 	private float _chargeBonus;
+	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
 	private Label _chargeLabel = null!;
 
 	/// The KAMEHAME-HAAA speed multiplier (1.0 = no charge yet).
@@ -179,6 +180,9 @@ public partial class Felhound : CharacterBody2D
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
+		_blastFired = false;
+		// KAMEHAME-HAAA audio: the hum + chant stop with the charge.
+		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
 		// The speed snaps to the (now uncharged) target — the recovery ramp
 		// only applies to the sling redirect, and snapping here keeps the
 		// speed within the cap the checks assert.
@@ -322,6 +326,16 @@ public partial class Felhound : CharacterBody2D
 			}
 		}
 		_chargeBonus = Mathf.Min(MaxChargeBonus, _chargeBonus + ChargeRate * dt);
+
+		// KAMEHAME-HAAA audio (user): the hum + chant ride the charge; the
+		// "HAAA" blast fires once when it peaks.
+		float charge01 = _chargeBonus / MaxChargeBonus;
+		Sfx.Instance?.ChargeFeedback(true, charge01, GlobalPosition);
+		if (_chargeBonus >= MaxChargeBonus - 0.001f && !_blastFired)
+		{
+			_blastFired = true;
+			Sfx.Instance?.KameBlast(GlobalPosition);
+		}
 	}
 
 	/// The live multiplier counter (user): floats above the hound once the
