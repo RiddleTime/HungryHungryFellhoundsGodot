@@ -86,6 +86,14 @@ public partial class Felhound : CharacterBody2D
 	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
+	// Pass-recovery acceleration (user): after the sling snap the hound does
+	// NOT jump to full speed — it accelerates from an initial speed up to
+	// CurrentSpeed(). The charge built during the hold sets that initial
+	// speed: higher charge = higher initial speed = a quicker redirect.
+	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
+	private const float SnapStartMinFrac = 0.45f;  // no charge: 45% of full speed
+	private const float SnapStartMaxFrac = 0.9f;   // max charge: 90% of full speed
+	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
 	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
@@ -168,6 +176,10 @@ public partial class Felhound : CharacterBody2D
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
+		// The speed snaps to the (now uncharged) target — the recovery ramp
+		// only applies to the sling redirect, and snapping here keeps the
+		// speed within the cap the checks assert.
+		_currentSpeed = CurrentSpeed();
 	}
 
 	/// Current chase speed (base for this round + the in-round ramp, times
@@ -193,7 +205,11 @@ public partial class Felhound : CharacterBody2D
 	/// The sling redirect (user): the moment the stone leaves a hand, the
 	/// hound SNAPS its heading straight at its new target — an instant
 	/// direction change (no carve) — and runs at it. The rate-limited drift
-	/// resumes from the snapped heading on the following ticks.
+	/// resumes from the snapped heading on the following ticks. It does NOT
+	/// jump to full speed: it starts at a charge-scaled initial speed and
+	/// accelerates from there (see SnapAcceleration) — the higher the charge
+	/// built during the hold, the quicker the hound gets moving after the
+	/// pass.
 	public void SnapHeadingAtTarget()
 	{
 		Player? target = Target;
@@ -207,6 +223,8 @@ public partial class Felhound : CharacterBody2D
 			_heading = to.Angle();
 			_hasHeading = true;
 		}
+		float startFrac = Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, _chargeBonus / MaxChargeBonus);
+		_currentSpeed = CurrentSpeed() * startFrac;
 	}
 
 	public override void _PhysicsProcess(double delta)
@@ -266,11 +284,16 @@ public partial class Felhound : CharacterBody2D
 					_heading += Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
 				}
 			}
-			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * CurrentSpeed();
+			// The speed magnitude ramps toward the target: after a pass-snap
+			// it starts at the charge-scaled initial speed and ACCELERATES
+			// (user) — MoveToward never overshoots the cap on the way up.
+			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), SnapAcceleration * dt);
+			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * _currentSpeed;
 		}
 		else
 		{
 			Velocity = Vector2.Zero;
+			_currentSpeed = 0f;
 		}
 		MoveAndSlide();
 		UpdateElasticBody(dt);
