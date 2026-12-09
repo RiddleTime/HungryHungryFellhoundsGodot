@@ -38,6 +38,7 @@ public partial class Player : CharacterBody2D
 	private Vector2 _lastDir = Vector2.Right;
 	private float _aiThink;
 	private float _flash;
+	private int _dbgPrints;
 	private Polygon2D _body = null!;
 	private Polygon2D _holderGlow = null!;
 
@@ -107,7 +108,18 @@ public partial class Player : CharacterBody2D
 		// Acceleration-limited movement: velocity approaches the steer target
 		// (and decays to zero when idle) instead of snapping — momentum feel,
 		// and it keeps the per-frame speed cap a hard bound the checks assert.
+		Vector2 vBefore = Velocity;
 		Velocity = Velocity.MoveToward(direction * (BaseSpeed * Profile.SpeedMult), Acceleration * dt);
+		// Bounded diagnostic: an over-cap velocity at tick START (vBefore) with
+		// dirLen=1 means an external/engine transient, not our steering; the
+		// sampler's sustained-overshoot guard covers it without flaking.
+		float dbgCap = BaseSpeed * Profile.SpeedMult * 1.001f + 0.5f;
+		if (vBefore.Length() > dbgCap && _dbgPrints < 3)
+		{
+			_dbgPrints++;
+			GD.PrintErr($"[player-dbg] {PlayerName} vBefore={vBefore.Length():F1} " +
+				$"dirLen={direction.Length():F3} dt={dt:F4}");
+		}
 		MoveAndSlide();
 		ContainmentWatchdog();
 
