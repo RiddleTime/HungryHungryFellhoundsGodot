@@ -205,7 +205,8 @@ jobs:
 
           # The tag already exists (it triggered this workflow): attach the
           # release to it. NOT a prerelease - this is a proper release.
+          # Title is the tag itself (no project full name).
           gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Hungry Hungry Fellhounds $TAG" \
+            --title "$TAG" \
             --notes-file RELEASE_NOTES.md
