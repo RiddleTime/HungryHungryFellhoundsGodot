@@ -236,9 +236,11 @@ public partial class Arena : Node2D
 	private void BuildWalls()
 	{
 		var body = new StaticBody2D { Name = "Walls" };
-		// INNER walls: the players' boundary — they block players (+ each
-		// other). The hound's mask excludes this layer: it passes through
-		// into the band beyond.
+		// INNER walls: the players' boundary — they block players. Players
+		// move through each other (user), so PlayerLayer in this mask exists
+		// only as the walls' side of the player-vs-wall collision check.
+		// The hound's mask excludes this layer: it passes through into the
+		// band beyond.
 		body.CollisionLayer = InnerWallLayer;
 		body.CollisionMask = InnerWallLayer | Player.PlayerLayer;
 		AddChild(body);

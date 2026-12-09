@@ -9,9 +9,8 @@ public partial class Player : CharacterBody2D
 {
 	public const float Radius = 22f;
 	public const float BaseSpeed = 275f;
-	/// Collision layer bit: players mask the inner walls + each other — never
-	/// the hound (Felhound.HoundLayer): the hound runs THROUGH players by
-	/// design.
+	/// Collision layer bit: players. They mask the inner walls ONLY — players
+	/// move THROUGH each other (user) and the hound runs through players too.
 	public const uint PlayerLayer = 2;
 
 	public string PlayerName { get; private set; } = "";
@@ -71,12 +70,12 @@ public partial class Player : CharacterBody2D
 		Profile = profile;
 
 		// CharacterBody2D has no built-in shape: MoveAndSlide only collides
-		// (with the arena walls + other contestants) when a shape child exists.
-		// Layers: players block the INNER walls + each other, but NOT the
-		// hound — it runs through players and through the inner walls into the
-		// hound-only band (its bite is distance-based; see Felhound.Bites).
+		// (with the arena walls) when a shape child exists.
+		// Layers: players block the INNER walls ONLY — contestants move
+		// THROUGH each other when they want to (user), and the hound runs
+		// through players too (its bite is distance-based; see Felhound.Bites).
 		CollisionLayer = PlayerLayer;
-		CollisionMask = Arena.InnerWallLayer | PlayerLayer;
+		CollisionMask = Arena.InnerWallLayer;
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
 
 		BuildVisuals();

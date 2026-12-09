@@ -41,7 +41,6 @@ public sealed class CheckRunner
     private int _speedViolations;
     private int _speedOverStreak;
     private int _speedPrints;
-    private int _overlapViolations;
 
     public CheckRunner(
         IReadOnlyList<Player> players,
@@ -93,7 +92,8 @@ public sealed class CheckRunner
 
     // ---------- Per-frame physics quality ----------
 
-    /// Speed-cap + interpenetration sampler. Cheap: 4 players = 6 pairs/frame.
+    /// Speed-cap sampler. (The interpenetration check is gone: contestants
+    /// move THROUGH each other by design now, so overlap is not a violation.)
     ///
     /// NOTE: the speed cap only fails on SUSTAINED overshoot (>8 consecutive
     /// ticks). Observed in the wild: rare engine-level transients inject a
@@ -142,22 +142,6 @@ public sealed class CheckRunner
         else
         {
             _speedOverStreak = 0;
-        }
-
-        for (int i = 0; i < _players.Count; i++)
-        {
-            for (int j = i + 1; j < _players.Count; j++)
-            {
-                if (_players[i].Eliminated || _players[j].Eliminated)
-                {
-                    continue;
-                }
-                float dist = _players[i].GlobalPosition.DistanceTo(_players[j].GlobalPosition);
-                if (dist < Player.Radius * 2f - 4f)
-                {
-                    _overlapViolations++;
-                }
-            }
         }
     }
 
@@ -303,14 +287,11 @@ public sealed class CheckRunner
         }
 
         // Per-frame quality samples accumulated while the check ran: momentum
-        // must respect the speed cap and bodies must not interpenetrate.
+        // must respect the speed cap. (No interpenetration assertion: players
+        // move through each other by design now.)
         if (_speedViolations > 0)
         {
             errors.Add($"{_speedViolations} speed-cap violations (velocity overshoot)");
-        }
-        if (_overlapViolations > 0)
-        {
-            errors.Add($"{_overlapViolations} interpenetration violations (bodies overlapping >4px)");
         }
 
         foreach (string error in errors)
@@ -319,7 +300,7 @@ public sealed class CheckRunner
         }
         GD.Print($"PHYSICS CHECK: {(errors.Count == 0 ? "PASS" : "FAIL")} " +
             $"(players={_config.PlayerCount}, moved={movedCount}/{_config.PlayerCount}, errors={errors.Count}, " +
-            $"speedViolations={_speedViolations}, overlapViolations={_overlapViolations})");
+            $"speedViolations={_speedViolations})");
         return errors.Count == 0;
     }
 
