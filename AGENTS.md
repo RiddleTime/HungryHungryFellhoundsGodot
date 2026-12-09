@@ -65,6 +65,10 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first â€
   `DOTNET_CLI_USE_MSBUILD_SERVER=false` to avoid the known build-server hang.
 - `TouchScreenButton` texture properties are `TextureNormal`/`TexturePressed`
   (not `NormalTexture`/`PressedTexture`).
+- GodotSharp 4.7 `Vector2` has NO single-float constructor â€” always
+  `new Vector2(x, y)` (Godot 3's implicit float conversion is gone).
+- `InputEventScreenTouch` has `Pressed` (true=press, false=release) and
+  `Canceled` â€” there is no `Released` property.
 - RigidBody CCD is `ContinuousCd = RigidBody2D.CcdMode.CastShape` (no `CcdEnabled`).
 - YAML gotcha: in workflow `run: |` blocks, multi-line strings must be indented
   to the block base indentation or they break the YAML document.
@@ -81,9 +85,9 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first â€
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.1.0.0`, last
-release `v0.1.0.0` (tag on merge commit `d07c9dc`), `dev` == `main` history.
-Next version to cut: bump both version fields to `0.1.0.1` (or `0.2.0.0` for a
+**Current state snapshot (update when it changes):** version `0.1.0.1`, last
+release `v0.1.0.1` (tag on merge commit `2ef7367`), `dev` == `main` history.
+Next version to cut: bump both version fields to `0.1.0.2` (or `0.2.0.0` for a
 feature batch) BEFORE opening the PR, so the release carries the new version.
 
 **1. Verify locally (run before every push):**
