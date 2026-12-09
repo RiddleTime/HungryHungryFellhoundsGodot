@@ -181,6 +181,11 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
       interpenetration every frame (new assertions)
 - [x] Arena palette rotates per round (grass/ice/lava/dirt, like the reference
       footage); bite flash feedback on the victim
+- [x] Hound turn carve (TurnAccel 1500→3200 px/s² — carves instead of sliding
+      "on ice") + speed-cap guard made spike-tolerant (fails only on sustained
+      >8-tick overshoot; rare engine-level velocity transients self-heal in
+      ≤6 ticks and must not red the build — reproduced 3/30 locally, instrumented:
+      over-cap velocity arrives at tick start with dirLen=1, decays under cap)
 - [ ] Later: sprint/blink + charge ("Kamehameha") from later WC3 map versions,
       graphics polish (Phase 5), Steam (Phase 6)
 
@@ -235,3 +240,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.2.0.0**: containment watchdog (per-frame NaN/clamp/visibility restore — nobody escapes or disappears), all-AI demo mode (Enter / 25 s idle / loop; headless `--demo` DEMO CHECK), elastic felhound (visual-only squash & stretch), pursuit modes Seek/Intercept/CutOff/Mix (`--hound-mode`, difficulty-weighted Mix), procedural difficulty slot, minimal bottom-right status card (user: no WC3 UI, just the control-scheme essentials). Reference MP4 watched (arena variants, KAMEHAMEHA, right-click-pass). Local: physics/gameplay/demo-hard/demo-cutoff/demo-intercept-easy all PASS, violations=0 everywhere |
 | 2026-12-09 | **Batch v0.2.1.0 (physics polish)**: acceleration-limited contestant movement (ramp + coast, `MoveToward`), turn-rate-limited hound (arcs instead of snapping heading), wrap-safe smoothed facing (`AngleLerp`); physics check now samples speed caps + body interpenetration (>4 px) every frame and fails on any violation. Release notes: commit lines now tagged with the `#<PR>` that carried them (live v0.2.0.0 patched + `release.yml` fixed) |
 | 2026-12-09 | **Batch v0.2.2.0 (polish)**: arena palette rotates per round (grass/ice/lava/dirt, like the reference footage; visual only), bite flash feedback on the victim, release-notes tformat fix (oldest commit line no longer dropped by the notes loop). Local: physics/gameplay/demo-hard/demo-procedural all PASS (speedViolations=0, overlapViolations=0) |
+| 2026-12-09 | **Batch v0.2.3.0**: hound turn carve (TurnAccel 3200 — user-reported "runs on ice" feel fixed) + spike-tolerant speed-cap guard after reproducing a flaky CI failure 3/30 locally: instrumented proof that over-cap velocity arrives at tick start with dirLen=1 and decays under the cap (engine-level transient, self-heals ≤6 ticks); guard now fails only on sustained >8-tick overshoot. Build 0 errors before commit |

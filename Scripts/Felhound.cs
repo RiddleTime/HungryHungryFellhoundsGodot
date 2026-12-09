@@ -28,7 +28,7 @@ public partial class Felhound : CharacterBody2D
 	public const float BaseSpeed = 290f;
 	private const float InRoundRampPerSecond = 3.5f; // "speed rises steadily as the round goes on"
 	private const float PerRoundGain = 22f;          // level progression between rounds
-	private const float TurnAccel = 1500f;           // px/s²: the hound arcs instead of snapping heading
+	private const float TurnAccel = 3200f;           // px/s²: the hound carves instead of sliding on ice
 
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
