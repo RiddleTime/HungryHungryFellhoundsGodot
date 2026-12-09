@@ -6,9 +6,37 @@ using System;
 /// one consistent, validated options object.
 public sealed class CliOptions
 {
+    /// Usage text printed by --cli-help (kept here so the flag list lives in
+    /// one place, next to the parser).
+    public const string Usage = """
+        Hungry Hungry Fellhounds - command line options
+
+        Modes:
+          --demo               start straight in the all-AI demo (attract) mode,
+                               skipping the menu
+          --check-physics      headless physics self-check (3 s game-time budget)
+          --check-gameplay     headless all-AI gameplay self-check (22 s budget)
+          --check-demo         headless demo self-check with containment watchdog
+                               (30 s budget); aliases: --demo-check
+          --cli-help           show this help (NOT --help/-h: the engine grabs
+                               those first, so they never reach the game)
+
+        Match options:
+          --difficulty NAME    easy | normal | hard | procedural (default: normal)
+          --players N          contestant count 1..8 (default: 4)
+          --round-time SECS    round time limit (default: 45)
+          --hound-mode MODE    seek | intercept | cutoff | mix (default: mix)
+        """;
+
     public bool CheckPhysics { get; private set; }
     public bool CheckGameplay { get; private set; }
+    /// Headless DEMO CHECK (--check-demo): the all-AI demo with the containment
+    /// watchdog, a 30 s game-time budget and a PASS/FAIL exit code (CI gate).
     public bool DemoCheck { get; private set; }
+    /// Launch straight into demo (attract) mode, skipping the menu (--demo).
+    public bool DemoLaunch { get; private set; }
+    /// Print the usage text and quit (--cli-help; --help/-h are engine-reserved).
+    public bool Help { get; private set; }
 
     public AiProfile Difficulty { get; private set; } = AiProfile.Normal;
     /// Index into AiProfile.All (so the menu can cycle away from the CLI pick).
@@ -25,9 +53,15 @@ public sealed class CliOptions
     {
         var options = new CliOptions
         {
-            CheckPhysics = Array.IndexOf(args, "--check-physics") >= 0,
-            CheckGameplay = Array.IndexOf(args, "--check-gameplay") >= 0,
-            DemoCheck = Array.IndexOf(args, "--demo") >= 0,
+            CheckPhysics = HasFlag(args, "--check-physics"),
+            CheckGameplay = HasFlag(args, "--check-gameplay"),
+            // The demo check keeps its historical alias; --demo itself now
+            // means "launch demo mode" (DemoLaunch below).
+            DemoCheck = HasFlag(args, "--check-demo") || HasFlag(args, "--demo-check"),
+            DemoLaunch = HasFlag(args, "--demo"),
+            // --cli-help, NOT --help/-h: the engine consumes those before the
+            // game starts, so they would never reach OS.GetCmdlineArgs().
+            Help = HasFlag(args, "--cli-help"),
         };
 
         int idx = Array.IndexOf(args, "--difficulty");
@@ -70,4 +104,7 @@ public sealed class CliOptions
 
         return options;
     }
+
+    private static bool HasFlag(string[] args, string flag) =>
+        Array.IndexOf(args, flag) >= 0;
 }

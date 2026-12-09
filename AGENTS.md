@@ -100,12 +100,17 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.3.2.0`, this
-batch = hound chases the **felstone** (aim = stone position, mid-flight passes
-interceptable) + organic rate-limited body rotation. PR from `dev` → merge →
-tag `v0.3.2.0` on main's merge commit.
+**Current state snapshot (update when it changes):** version `0.3.2.0`
+(**unreleased** — latest tag is `v0.3.1.0`). The in-flight batch on `dev` on top
+of that = **proper interactive main menu** (`MenuScreen.cs`: PLAY / WATCH DEMO /
+CAMPAIGN / Difficulty / Players / QUIT buttons, mouse + touch, keyboard aliases)
++ **CLI demo flag** (`--demo` launches the all-AI attract mode, skipping the
+menu; the headless check flag is renamed `--check-demo`, `--demo-check` kept as
+an alias; `--cli-help` prints usage — `--help`/`-h` are engine-reserved) + the
+campaign-ladder groundwork. This is a **feature** batch.
 Next version to cut: bump both version fields to `0.3.3.0` (or `0.4.0.0` for a
-feature batch) BEFORE opening the PR, so the release carries the new version.
+feature batch — which this is) BEFORE opening the PR, so the release carries the
+new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.
