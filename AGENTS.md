@@ -13,6 +13,12 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
 - Cut a proper release (`v*` tag) when a batch of related work reaches a
   meaningful, verified milestone (finished feature/phase, playable build) —
   batch it into one release instead of tagging every fix.
+- **Local-first, then batch**: test everything locally before pushing (build +
+  all headless checks; for workflow changes also `bash -n` the run block via
+  Git bash and preview notes lines with the same `git log --pretty` format).
+  Workflow-only fixes (`.github/workflows/*`) get NO PR of their own — bundle
+  them into the next batch PR. A PR is not a test machine; every extra push
+  costs a CI run.
 - One PR → one CI run → merge → tag, at most, per batch. Never push multiple
   tags in a row; never re-tag the same version.
 - PR CI runs (`build.yml`) are fine per-PR; don't spam pushes that each trigger
@@ -85,11 +91,10 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.2.1.0`, this
-batch = physics polish (accel-limited movement, turn-smoothed hound, speed-cap
-+ interpenetration assertions in the physics check). PR from `dev` → merge →
-tag `v0.2.1.0` on main's merge commit.
-Next version to cut: bump both version fields to `0.2.2.0` (or `0.3.0.0` for a
+**Current state snapshot (update when it changes):** version `0.2.2.0`, this
+batch = polish (arena palette per round, bite flash) + release-notes tformat
+fix. PR from `dev` → merge → tag `v0.2.2.0` on main's merge commit.
+Next version to cut: bump both version fields to `0.2.3.0` (or `0.3.0.0` for a
 feature batch) BEFORE opening the PR, so the release carries the new version.
 
 **1. Verify locally (run before every push):**

@@ -169,6 +169,9 @@ Scripts/
   instead of making instant 180s), wrap-safe smoothed facing; the physics
   check samples speed caps and body interpenetration (>4 px overlap) every
   frame, so momentum regressions fail the build.
+- **Arena variants**: the floor/wall palette rotates per round (grass / ice /
+  lava / dirt), mirroring the reference footage's arena variety — visual only,
+  physics unchanged. Bites flash the victim red as feedback.
 - **AI**: reaction-cadence decisions — carriers flee the hound's *future*
   position and pass on a profile-timed trigger; non-carriers hover near the
   carrier at standoff distance, spread out, and dodge walls.
