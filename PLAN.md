@@ -90,6 +90,10 @@ by TheZizz, many remixes). Mechanics verified against map archives
 - [ ] Manual test on Chromebook (Linux export artifact) & Android phone — needs the
       user's devices; Android additionally needs an Android export preset (+ keystore)
       if native APK is wanted; Chromebook can run the plain Linux build
+- [x] Touch move joystick (`Scripts/TouchStick.cs`: bottom-left, analog
+      deflection = speed, only listens during play so menu taps reach the
+      overlay; keyboard wins when used) — touch play is now complete: move +
+      pass, no keyboard required
 
 ### Phase 4 — CI: GitHub Actions desktop builds (main branch)
 - [x] `export_presets.cfg` (Windows x64 + Linux x64 release presets)
@@ -184,3 +188,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Phase 7 rework complete + verified**: movable contestants (WASD/arrows), felstone hot potato with pass-sling (hound retargets on every pass), hound faster than runners (290 vs 275) with per-round ramp, lives + rounds + last-standing win, Easy/Normal/Hard AI profiles incl. panic fumbles (Easy bites, Hard rarely does). Fixed: missing CharacterBody2D shapes (wall phasing), frame-vs-game-time check budgets. Local: physics 2/2 PASS, gameplay easy/normal/hard all PASS. Docs: README rewritten, AGENTS cadence 15-60 min, version 0.1.0.0. Old Marble/Fellhound scripts removed |
 | 2026-12-09 | CI lesson (PR #4 first run): `--quit-after` safety net raced the game-time check budget — CI idle ~141 fps hit 400 frames at 2.84 s, before the 3 s physics check completed (exit 1, no summary). Net raised to 5000/60000 in both workflows + docs |
 | 2026-12-09 | **Release `v0.1.0.0` cut**: PR #4 merged (`d07c9dc`, CI green on `60d2d2d`), lightweight tag created on main via API → release.yml builds Win+Linux exports. AGENTS.md gained a Fast-run playbook (copy-paste verify/merge/tag/release commands, state snapshot, don't-redo list) so future agent prompts run faster |
+| 2026-12-09 | Touch move joystick (`TouchStick.cs`): analog bottom-left stick, gated to play-time only, keyboard wins when used — touch play complete (move + pass). Local: build clean, physics PASS 4/4 moved, gameplay PASS (27 passes / 3 life losses / 3 rounds). Version → 0.1.0.1, docs synced |

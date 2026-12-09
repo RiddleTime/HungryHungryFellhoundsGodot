@@ -29,6 +29,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 | `WASD` / arrow keys | Move (P1) |
 | `Space` | Pass the felstone (when you carry it) / start / restart |
 | `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard |
+| Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
 | Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart |
 
 ### Difficulty model
@@ -123,6 +124,7 @@ Scripts/
   Hud.cs                Life chips, carrier marker, round/difficulty, round timer
   Overlay.cs            Menu / game-over screens
   TouchPads.cs          On-screen PASS pad (touch devices only)
+  TouchStick.cs         On-screen move joystick (touch devices only)
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
   release.yml           Tag-triggered proper release with commit-based notes
@@ -139,4 +141,8 @@ Scripts/
   position and pass on a profile-timed trigger; non-carriers hover near the
   carrier at standoff distance, spread out, and dodge walls.
 - **Touch**: the PASS pad is a `TouchScreenButton` bound to the same `pass_p1`
-  input action as the Space key — one code path for both.
+  input action as the Space key — one code path for both. The move joystick
+  (`TouchStick.cs`) is analog (deflection magnitude = speed) and feeds the same
+  human-input path as the keyboard; it only listens for touches during play, so
+  menu taps always reach the overlay. Both controls are created only on touch
+  devices and hug the viewport corners at any aspect ratio.
