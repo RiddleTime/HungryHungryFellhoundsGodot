@@ -69,7 +69,12 @@ graphics polish (custom shaders) comes after a working PoC.
 - [x] Repo reorg via API: PR `dev` → `main` opened (#1); `release` branch deleted
 - [x] Branch protection on `main`: convention only (private Free plan can't enforce —
       GitHub 403); rule: never push to `main` directly, only via PR from `dev`
-- [ ] First PR CI run green (validates the whole export pipeline)
+- [x] Export pipeline validated on CI: both Windows + Linux exports succeed, artifacts
+      verified complete (exe + pck + `data_*` folder with bundled .NET runtime →
+      no .NET prerequisite for players, good for Steam)
+- [x] Flaky physics check fixed: shape-cast CCD on marbles + 2px check tolerance
+      (solver penetration during pile-ups, not tunnelling) — commit `4f73cd5`
+- [ ] First PR CI run fully green incl. tagged release job (`--repo` fix, run pending)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -96,3 +101,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | Fellhound chomp mechanic (sweep-grab lunge) + AI + gameplay self-check PASS (8 marbles/15s autoplay). Branch model final: dev → PR → protected main; release branch retired |
 | 2026-12-09 | Phase 2 complete: HUD, menu/game-over overlays, 90 s timer, win condition, tap-to-start, AI gating. Physics PASS 24/24, gameplay PASS. PR #1 (dev→main) opened, CI run started; release branch deleted; branch protection blocked (private repo → Pro needed) |
 | 2026-12-09 | CI fixes: build C# before checks, zip full export dir, mono Linux editor binary (plain Linux build can't load C#), mono export templates. Branch protection decision: convention only |
+| 2026-12-09 | CI saga resolved layer by layer: runtime binary-name discovery; templates under `4.7.2.stable.mono`; `gh release create --repo`. Exports + artifacts green; flaky physics check fixed (CCD shape-cast + 2px tolerance). Cross-checked RiddleTime/HoldTheSpot workflow — same patterns, nothing to adopt |
