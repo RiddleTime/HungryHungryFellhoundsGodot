@@ -4,6 +4,9 @@
 /// per-match knob means adding a property here, not touching game flow.
 public sealed class MatchConfig
 {
+    /// Hard cap on contestants (HUD chips + ring layout are tuned for this).
+    public const int MaxPlayers = 8;
+
     public AiProfile Difficulty { get; set; } = AiProfile.Normal;
     public HoundMode HoundModeChoice { get; set; } = HoundMode.Mix;
     public float RoundTimeLimit { get; set; } = 45f;
@@ -17,5 +20,6 @@ public sealed class MatchConfig
         Difficulty = cli.Difficulty,
         HoundModeChoice = cli.HoundModeChoice,
         RoundTimeLimit = cli.RoundTimeLimit,
+        PlayerCount = cli.PlayerCount,
     };
 }

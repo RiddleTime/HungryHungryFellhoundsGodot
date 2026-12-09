@@ -29,6 +29,10 @@ public partial class Main : Node2D
 		("Rival 2", "#3498db"),
 		("Rival 3", "#2ecc71"),
 		("Rival 4", "#f1c40f"),
+		("Rival 5", "#9b59b6"),
+		("Rival 6", "#16a085"),
+		("Rival 7", "#fd79a8"),
+		("Rival 8", "#a3cb38"),
 	};
 
 	private CliOptions _cli = new();
@@ -120,16 +124,11 @@ public partial class Main : Node2D
 		_arena.AddChild(_hound);
 		_hound.GlobalPosition = _houndSpawn;
 
-		// Contestants start at the mid-points of the four sides.
-		Vector2[] spots =
-		{
-			new Vector2(640f, 560f),  // bottom (P1)
-			new Vector2(640f, 160f),  // top
-			new Vector2(200f, 360f),  // left
-			new Vector2(1080f, 360f), // right
-		};
-
 		bool allAi = _cli.AnyCheck;
+		// Contestants start spread evenly on a ring inside the arena — scales to
+		// any player count (1..8); 4 lands near the side mid-points.
+		Vector2 ringCenter = _arena.Bounds.GetCenter();
+		Vector2 ringRadii = _arena.Bounds.Size / 2f - new Vector2(90f, 90f);
 		for (int i = 0; i < _config.PlayerCount; i++)
 		{
 			var player = new Player { Name = PlayerTable[i].name };
@@ -139,7 +138,10 @@ public partial class Main : Node2D
 				Color.FromString(PlayerTable[i].color, Colors.White),
 				isHuman: i == 0 && !allAi,
 				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
-			player.GlobalPosition = spots[i];
+			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
+			player.GlobalPosition = ringCenter + new Vector2(
+				Mathf.Cos(angle) * ringRadii.X,
+				Mathf.Sin(angle) * ringRadii.Y);
 			player.Hound = _hound;
 			_players.Add(player);
 		}
