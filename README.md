@@ -47,6 +47,8 @@ pass-target smarts, plus the hound's own speed multiplier.
 
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
 Levels scale on top: each round the hound's base speed climbs.
+Contestant count: 4 by default; `--players 1..8` scales the ring layout,
+player table and HUD chips (headless checks accept it too).
 
 A fourth menu slot — **Procedural** — re-rolls every parameter randomly between
 the Easy and Hard bounds (seeded; the rolled seed is in the name), so no two
