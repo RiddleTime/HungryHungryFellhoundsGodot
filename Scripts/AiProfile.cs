@@ -76,11 +76,13 @@ public sealed class AiProfile
 
 	/// Procedural difficulty: every parameter is randomized between the Easy
 	/// and Hard bounds, so no two rolls play the same. Seeded (the seed is in
-	/// the name) so a run can be reproduced — the campaign ladder will build
-	/// on this: one seed per level -> one difficulty per level.
-	public static AiProfile MakeProcedural()
+	/// the name) so a run can be reproduced — the campaign ladder builds on
+	/// this: one seed per level -> one difficulty per level.
+	public static AiProfile MakeProcedural() => MakeProcedural((int)GD.RandRange(0, 999999));
+
+	/// Seeded overload: the campaign's per-level determinism lives here.
+	public static AiProfile MakeProcedural(int seed)
 	{
-		int seed = (int)GD.RandRange(0, 999999);
 		var rng = new System.Random(seed);
 
 		float Between(float easyValue, float hardValue) =>

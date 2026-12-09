@@ -9,6 +9,10 @@ public partial class Player : CharacterBody2D
 {
 	public const float Radius = 22f;
 	public const float BaseSpeed = 275f;
+	/// Collision layer bit: players mask the inner walls + each other — never
+	/// the hound (Felhound.HoundLayer): the hound runs THROUGH players by
+	/// design.
+	public const uint PlayerLayer = 2;
 
 	public string PlayerName { get; private set; } = "";
 	public Color PlayerColor { get; private set; } = Colors.White;
@@ -35,10 +39,24 @@ public partial class Player : CharacterBody2D
 	private const float SeparationDistance = 80f;
 	private const float Acceleration = 2600f;  // px/s²: velocity ramps toward the steer target
 
+	// Kite-charge-release loop (user): the carrier KITES the hound in
+	// circles while its KAMEHAME-HAAA charge builds, then RELEASES at the
+	// right time: the charge climbing to ReleaseCharge, or the hound's
+	// time-to-bite dropping to ReleaseMargin — whichever comes first.
+	private const float ReleaseCharge = 1.25f; // release once the hound's charge hits this
+	private const float ReleaseMargin = 0.35f; // s of time-to-bite that forces a release
+	private const float FumbleTime = 0.4f;     // s a panicked carrier hesitates (≈ lethal)
+	private const float KiteRadius = 340f;     // hound closer than this -> kite it
+	private const float KiteWeight = 1.3f;     // tangential (circling) pull strength
+
 	private Vector2 _lastDir = Vector2.Right;
 	private float _aiThink;
 	private float _flash;
 	private int _dbgPrints;
+	private float _kiteSign = 1f; // circle direction, fixed per hold
+	private bool _wasHolder;      // catch detection (kite direction per hold)
+	private bool _releaseRolled;  // panic rolled for the current release window
+	private float _fumble;        // s left of a panicked hesitation
 	private Polygon2D _body = null!;
 	private Polygon2D _holderGlow = null!;
 
@@ -53,7 +71,12 @@ public partial class Player : CharacterBody2D
 		Profile = profile;
 
 		// CharacterBody2D has no built-in shape: MoveAndSlide only collides
-		// (with the arena walls) when a shape child exists.
+		// (with the arena walls + other contestants) when a shape child exists.
+		// Layers: players block the INNER walls + each other, but NOT the
+		// hound — it runs through players and through the inner walls into the
+		// hound-only band (its bite is distance-based; see Felhound.Bites).
+		CollisionLayer = PlayerLayer;
+		CollisionMask = Arena.InnerWallLayer | PlayerLayer;
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
 
 		BuildVisuals();
@@ -104,6 +127,23 @@ public partial class Player : CharacterBody2D
 		}
 
 		float dt = (float)delta;
+
+		// Catch detection (user: kite-charge-release loop): pick the circle
+		// direction for this hold; clear the release state on stone changes.
+		if (IsHolder && !_wasHolder)
+		{
+			_wasHolder = true;
+			_releaseRolled = false;
+			_fumble = 0f;
+			PickKiteDirection();
+		}
+		else if (!IsHolder)
+		{
+			_wasHolder = false;
+			_releaseRolled = false;
+			_fumble = 0f;
+		}
+
 		Vector2 direction = IsHuman ? HumanInput() : RunAi(dt);
 		// Acceleration-limited movement: velocity approaches the steer target
 		// (and decays to zero when idle) instead of snapping — momentum feel,
@@ -164,16 +204,12 @@ public partial class Player : CharacterBody2D
 
 		if (GetParent() is Arena table)
 		{
-			Rect2 bounds = table.Bounds;
-			Vector2 clamped = pos;
-			bool escaped = false;
-			if (clamped.X < bounds.Position.X) { clamped.X = bounds.Position.X; escaped = true; }
-			if (clamped.X > bounds.End.X) { clamped.X = bounds.End.X; escaped = true; }
-			if (clamped.Y < bounds.Position.Y) { clamped.Y = bounds.Position.Y; escaped = true; }
-			if (clamped.Y > bounds.End.Y) { clamped.Y = bounds.End.Y; escaped = true; }
-			if (escaped)
+			// The arena is a diamond: clamp to its 8 faces (stronger than the
+			// old rect clamp — the diamond sits inside Bounds).
+			Vector2 clamped = table.ClampInside(pos);
+			if (clamped.DistanceSquaredTo(pos) > 0.01f)
 			{
-				GD.PrintErr($"[watchdog] {PlayerName}: escaped to {pos} — clamped back to {clamped}");
+				GD.PrintErr($"[watchdog] {PlayerName}: escaped to {pos} — pulled back to {clamped}");
 				GlobalPosition = clamped;
 			}
 		}
@@ -196,6 +232,11 @@ public partial class Player : CharacterBody2D
 	/// persists between decisions so the contestant keeps running.
 	private Vector2 RunAi(float dt)
 	{
+		// The pass decision is evaluated EVERY tick, outside the reaction
+		// gate (user: the throw must be calculated and prompt): the carrier
+		// kites, the charge builds, and the release fires at the right time.
+		TryPass(dt);
+
 		_aiThink -= dt;
 		if (_aiThink > 0f)
 		{
@@ -212,22 +253,63 @@ public partial class Player : CharacterBody2D
 
 		_lastDir = dir.LengthSquared() > 0.001f ? dir.Normalized() : _lastDir;
 
-		// The carrier's skill moment: pass when the hound is close enough.
-		// Panic check: weak AI sometimes freezes and skips the pass — that
-		// fumble is how contestants get bitten.
-		if (IsHolder && Hound != null &&
-			GlobalPosition.DistanceTo(Hound.GlobalPosition) <= Profile.PassThreshold)
-		{
-			if ((float)GD.RandRange(0.0, 1.0) >= Profile.PanicChance)
-			{
-				PassRequested?.Invoke(this);
-			}
-		}
-
 		return _lastDir;
 	}
 
+	/// The carrier's skill moment, calculated (user): HOLD while kiting the
+	/// hound — let its KAMEHAME-HAAA charge build — then RELEASE at the
+	/// right time: the charge climbing to ReleaseCharge, or the hound's
+	/// estimated time-to-bite dropping to ReleaseMargin (adapts to the
+	/// charge: a faster hound forces an earlier sling), whichever comes
+	/// first. The panic roll happens ONCE per release window (per-tick
+	/// rolls would be meaningless at 60 Hz): a fumble freezes the carrier
+	/// for FumbleTime — with the hound at margin distance, that is a bite.
+	private void TryPass(float dt)
+	{
+		if (!IsHolder || Hound == null)
+		{
+			return;
+		}
+		// Panicked hesitation: the release was fumbled — frozen while the
+		// hound eats the distance (this is how contestants get bitten).
+		if (_fumble > 0f)
+		{
+			_fumble -= dt;
+			return;
+		}
+
+		bool chargeReady = Hound.ChargeMultiplier >= ReleaseCharge;
+
+		// Calculated release: how long until the hound reaches us at its
+		// CURRENT (charged) closing speed?
+		float biteRange = Felhound.Radius + Radius;
+		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - BaseSpeed * Profile.SpeedMult);
+		float timeToBite = (GlobalPosition.DistanceTo(Hound.GlobalPosition) - biteRange) / closing;
+		bool danger = timeToBite <= ReleaseMargin;
+
+		if (!chargeReady && !danger)
+		{
+			_releaseRolled = false; // window closed — re-roll next time
+			return;
+		}
+		if (!_releaseRolled)
+		{
+			_releaseRolled = true;
+			if ((float)GD.RandRange(0.0, 1.0) < Profile.PanicChance)
+			{
+				_fumble = FumbleTime;
+				return;
+			}
+		}
+		PassRequested?.Invoke(this);
+	}
+
 	/// Carrier: run away from the hound, off the walls, and clear of rivals.
+	/// While the hound closes in, KITE it (user): a tangential component
+	/// makes the carrier run an ARC around the hound instead of a straight
+	/// line — with the hound's drift, the chase becomes a loop around the
+	/// carrier, letting the stone's charge build. The circle direction is
+	/// fixed per hold (picked toward the arena centre) so it never jitters.
 	private Vector2 FleeDirection()
 	{
 		Vector2 dir = Vector2.Zero;
@@ -236,12 +318,46 @@ public partial class Player : CharacterBody2D
 		{
 			// Flee from where the hound is heading (it seeks us), not just where it is.
 			Vector2 houndFuture = Hound.GlobalPosition + Hound.Velocity * 0.35f;
-			dir += (GlobalPosition - houndFuture).Normalized() * 2f;
+			Vector2 away = (GlobalPosition - houndFuture).Normalized();
+			dir += away * 2f;
+
+			if (GlobalPosition.DistanceTo(Hound.GlobalPosition) < KiteRadius)
+			{
+				// Tangential: perpendicular to the away-vector in our fixed
+				// circle direction — the circling component.
+				dir += new Vector2(-away.Y, away.X) * (_kiteSign * KiteWeight);
+			}
 		}
 
 		dir += WallAvoidance() * 1.5f;
 		dir += Separation() * 0.8f;
 		return dir;
+	}
+
+	/// Choose the kite circle direction: the tangent (perpendicular to the
+	/// hound) that heads more toward the arena centre, so the circling stays
+	/// off the walls. Fixed for the whole hold.
+	private void PickKiteDirection()
+	{
+		_kiteSign = 1f;
+		if (Hound == null)
+		{
+			return;
+		}
+		Vector2 away = GlobalPosition - Hound.GlobalPosition;
+		if (away.LengthSquared() < 1f)
+		{
+			return;
+		}
+		Vector2 tangent = new Vector2(-away.Y, away.X).Normalized();
+		if (GetParent() is Arena arena)
+		{
+			Vector2 toCenter = arena.Bounds.GetCenter() - GlobalPosition;
+			if (toCenter.LengthSquared() > 1f)
+			{
+				_kiteSign = tangent.Dot(toCenter) >= 0f ? 1f : -1f;
+			}
+		}
 	}
 
 	/// Non-carrier: stay safe, but hover near the carrier so we remain a
@@ -286,19 +402,22 @@ public partial class Player : CharacterBody2D
 		return null;
 	}
 
-	/// Steer back inside the arena when close to a wall.
+	/// Steer back inside the arena when close to any of the 8 diamond faces.
 	private Vector2 WallAvoidance()
 	{
 		if (GetParent() is not Arena arena)
 		{
 			return Vector2.Zero;
 		}
-		Rect2 bounds = arena.Bounds;
 		Vector2 dir = Vector2.Zero;
-		if (GlobalPosition.X < bounds.Position.X + WallMargin) dir.X += 1f;
-		if (GlobalPosition.X > bounds.End.X - WallMargin) dir.X -= 1f;
-		if (GlobalPosition.Y < bounds.Position.Y + WallMargin) dir.Y += 1f;
-		if (GlobalPosition.Y > bounds.End.Y - WallMargin) dir.Y -= 1f;
+		foreach (Arena.Face face in arena.Faces)
+		{
+			float d = (GlobalPosition - face.A).Dot(face.InwardNormal);
+			if (d < WallMargin)
+			{
+				dir += face.InwardNormal * (1f - Mathf.Clamp(d, 0f, WallMargin) / WallMargin);
+			}
+		}
 		return dir;
 	}
 

@@ -203,8 +203,10 @@ arena variants are already data (`Arena.Variants`).
 - [x] Video-faithful hound run (frame-burst analysis of the reference MP4:
       constant speed ~250-300 u/s, straight segments, per-frame re-aim; the
       KAMEHAMEHA burst is a PLAYER skill, not the hound) + loop-around orbit
-      bias inside 170 u fading inside 55 u bite range — staged uncommitted
-      pending the user's gate
+      bias fading inside bite range — shipped in v0.3.1.0
+- [x] Hound chases the **felstone** (aim = stone position, held or mid-flight
+      → passes interceptable) + rate-limited organic body rotation (~3 rad/s)
+      while movement tracks instantly (user feedback rounds)
 - [x] Crash fix found in live play: `TouchStick.RecenterKnob` NullReference on
       game-over for non-touch devices (knob never built; Active setter now
       null-safe) — reproduced from the user's session log
@@ -219,6 +221,15 @@ arena variants are already data (`Arena.Variants`).
       >8-tick overshoot; rare engine-level velocity transients self-heal in
       ≤6 ticks and must not red the build — reproduced 3/30 locally, instrumented:
       over-cap velocity arrives at tick start with dirLen=1, decays under cap)
+- [x] **Proper main menu** (`MenuScreen.cs`): real buttons for mouse + touch
+      (PLAY / WATCH DEMO / CAMPAIGN / Difficulty / Players / QUIT) with the
+      keyboard shortcuts kept as on-label aliases; live difficulty/players/
+      campaign-level labels; the PASS pad hides while the menu is up. Replaces
+      the old text-only overlay (Overlay.cs now = game-over only).
+      **CLI demo flag**: `--demo` launches straight into the all-AI demo
+      (attract) mode, skipping the menu; the headless check flag is renamed
+      `--check-demo` (old `--demo-check` kept as an alias); `--cli-help` prints
+      usage (`--help`/`-h` are engine-reserved and never reach the game)
 - [ ] Later: sprint/blink + charge ("Kamehameha") from later WC3 map versions,
       graphics polish (Phase 5), Steam (Phase 6)
 
@@ -256,7 +267,9 @@ dotnet build   # C# compiles
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000                    # -> PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
-& $godot --headless --path . --demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
+& $godot --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
+# The demo-check flag is --check-demo (old --demo-check alias kept). To LAUNCH the
+# demo (attract mode, skips the menu, loops forever) use --demo; --cli-help prints usage.
 # Checks quit themselves after their game-time budgets (3 s / 22 s / 30 s); --quit-after
 # is a safety net only — keep it far above the budget (idle fps varies per machine).
 ```
@@ -288,3 +301,5 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.3.0.0**: up to 8 contestants (`--players 1..8` via CliOptions→MatchConfig, ring spawn layout scales to any count, 8-entry player table); fixed TouchStick NullReference on game-over for non-touch devices (found in the user's live session log — knob never built there). The refactor seams made the player-count change a 3-file edit |
 | 2026-12-09 | **Map forensics (user-provided w3x)**: the v3.02 copy is a repack/protected archive (invalid MPQ header at 512; tables unparseable). A standard epicwar v0.99 copy has valid headers but protected/obfuscated tables; wc3maps/w3reforged are bot-walled; archive.org has nothing; no WC3/storm.dll on this PC. Built a StormLib-faithful MPQ-V1 reader (encryption table, HashString, block cipher) in temp for the attempt. **Blocked**: need `war3map.j` extracted with a WC3-side tool, or go-ahead for feel-based hound tuning from video + description. Charge-dash preview stays uncommitted pending the user's gate |
 | 2026-12-09 | **Hound run from frame-burst video analysis** (8 frames @ 0.3 s): constant speed ~250-300 u/s, straight segments, per-frame re-aim; KAMEHAMEHA = player skill (score pops on impact), NOT a hound dash → dash removed, constant-speed re-aim implemented + loop-around orbit bias (tangential swing inside 170 u, fade inside 55 u bite range). Menu `P` cycles players 4→8. All staged uncommitted pending the user's gate |
+| 2026-12-09 | **Batch v0.3.1.0 shipped** (PR #14, tag on `1ede9dd`): video-faithful hound + orbit + tightened turns + menu P cycle. Then user feedback: hound must chase the **ball** (aim = FelStone position, held or mid-flight → passes interceptable) and the **body rotation** must be organic (rate-limited ~3 rad/s while movement tracks instantly) — batch v0.3.2.0 |
+| 2026-12-09 | **Proper main menu + CLI demo flag**: replaced the text-only menu overlay with `MenuScreen.cs` — real buttons (PLAY / WATCH DEMO / CAMPAIGN / Difficulty / Players / QUIT) for mouse + touch, keyboard shortcuts kept as on-label aliases, live pick labels, PASS pad hidden while the menu is up. CLI: `--demo` now **launches** the all-AI demo (skips the menu); the headless check flag is renamed `--check-demo` (`--demo-check` kept as an alias); `--cli-help` prints usage (`--help`/`-h` are engine-reserved). Fixed a latent bug: menu difficulty pick now survives the player-count scene reload (stored +1 so index 0 is valid). Verified: build 0 errors; physics/gameplay/demo-hard checks all PASS; `--demo` launch + `--cli-help` + `--demo-check` alias all confirmed headless |

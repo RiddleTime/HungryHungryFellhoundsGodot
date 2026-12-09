@@ -22,6 +22,13 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
   Three lives each. At zero lives you're eliminated.
 - **Last contestant standing wins the match.**
 
+### Main menu
+
+The game opens on a proper **main menu** with big buttons for mouse *and*
+touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, plus live **Difficulty**
+and **Players** cycle buttons and **QUIT**. Each button also has a keyboard
+alias (shown on its label). The demo additionally auto-starts after 25 s idle.
+
 ### Controls
 
 | Input | Action |
@@ -30,9 +37,27 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 | `Space` | Pass the felstone (when you carry it) / start / restart |
 | `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard → Procedural |
 | `P` (menu) | Cycle contestant count: 4 → 8 |
+| `C` (menu) | Start the campaign at the next unlocked level |
 | `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle) |
 | Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
-| Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart |
+| Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart (hidden while the menu is up) |
+
+### Command line
+
+Run `--cli-help` for the full list. The headline flags:
+
+| Flag | Effect |
+|---|---|
+| `--demo` | Launch **straight into the all-AI demo** (attract) mode, skipping the menu |
+| `--difficulty easy\|normal\|hard\|procedural` | AI difficulty (default `normal`) |
+| `--players 1..8` | Contestant count (default `4`) |
+| `--round-time SECS` | Round time limit (default `45`) |
+| `--hound-mode seek\|intercept\|cutoff\|mix` | Hound pursuit mode (default `mix`) |
+| `--check-physics` / `--check-gameplay` / `--check-demo` | Headless self-checks (CI gates; see below) |
+| `--cli-help` | Print usage and quit |
+
+> `--cli-help`, not `--help`/`-h`: the Godot engine consumes `--help`/`-h`
+> before the game starts, so they never reach the game's argument parser.
 
 ### Difficulty model
 
@@ -71,13 +96,16 @@ difficulty:
 CLI: `--hound-mode seek|intercept|cutoff|mix`; the HUD shows the round's mode.
 
 The hound's run was frame-burst-analyzed from the reference footage: **constant
-speed (~250–300 u/s) with the heading re-aimed every tick** at the carrier (WC3
-unit semantics — no acceleration curve, no velocity lag), committed medium-
-radius turns, and a **loop-around orbit** when closing in (tangential swing
-inside 140 u that fades inside 55 u bite range, direction alternating per
-round). It is also **elastic**: a spring-driven squash & stretch (underdamped —
-it wobbles and overshoots like jelly) purely visual, physics stay rigid-body
-correct, and a bite fires a squash impulse that rebounds.
+speed (~250–300 u/s) with the heading re-aimed every tick** at the **felstone
+itself** (drawn to its dark energy — the aim follows the ball, held or mid-
+flight, so passes can be intercepted), WC3 unit semantics with no acceleration
+curve or velocity lag, committed medium-radius turns, and a **loop-around
+orbit** when closing in (tangential swing inside 140 u that fades inside 55 u
+bite range, direction alternating per round). The **body rotates organically**
+(rate-limited ~3 rad/s) while the movement tracks instantly. It is also
+**elastic**: a spring-driven squash & stretch (underdamped — it wobbles and
+overshoots like jelly) purely visual, physics stay rigid-body correct, and a
+bite fires a squash impulse that rebounds.
 
 ## Download & run
 
@@ -118,8 +146,11 @@ too-small net kills the app before the check ever completes:
 
 # Demo training: all-AI demo mode for 30 s with the containment watchdog —
 # nobody escapes/disappears (violations must be 0), AI keeps passing + resolving rounds
-... --headless --path . --demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
+... --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
 ```
+
+To watch the demo yourself (no check, no budget — it loops forever until you
+close it): `--demo`.
 
 To export desktop builds, the repo ships `export_presets.cfg` for
 **Windows Desktop** and **Linux** (C# exports produce
@@ -152,7 +183,7 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 scenes/Main.tscn        Main scene (game root)
 Scripts/
   Main.cs               Game root: state machine, rounds, passes, lives
-  CliOptions.cs         Typed command-line parsing (--difficulty/--round-time/--hound-mode/checks)
+  CliOptions.cs         Typed command-line parsing (--demo/--difficulty/--players/--round-time/--hound-mode/checks/--cli-help)
   MatchConfig.cs        Per-match knobs (difficulty, lives, round time) — campaign builds one per level
   CheckRunner.cs        Self-checks (physics/gameplay/demo), demo watchdog, physics-quality sampler
   Arena.cs              Table bounds, walls, floor
@@ -161,7 +192,8 @@ Scripts/
   Felhound.cs           The chaser: seeks the carrier, speed ramps, bites
   AiProfile.cs          Difficulty model (Easy/Normal/Hard parameter profiles)
   Hud.cs                Life chips, carrier marker, round/difficulty, round timer
-  Overlay.cs            Menu / game-over screens
+  MenuScreen.cs         Main menu: Play/Demo/Campaign/difficulty/players/quit buttons
+  Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
   TouchPads.cs          On-screen PASS pad (touch devices only)
   TouchStick.cs         On-screen move joystick (touch devices only)
 .github/workflows/
@@ -201,10 +233,12 @@ Scripts/
   living contestant that somehow goes invisible is restored; each correction is
   logged. The demo-mode watchdog and the headless checks assert the same
   invariants continuously.
-- **Demo mode (AI training)**: an all-AI spectator mode (`Enter` in the menu,
-  or auto-start after 25 s idle; loops after game over). A once-per-second
-  watchdog verifies every living contestant and the hound is present, visible
-  and inside the arena, logging a telemetry line every 10 s. Headless:
-  `--demo` runs it for a 30 s game-time budget and exits `DEMO CHECK: PASS/FAIL`
-  — the 2D scene is the validation stand-in for the (future) 2D-coordinate
-  game, so the same AI + watchdog harness trains and gates it.
+- **Demo mode (AI training)**: an all-AI spectator mode (the menu's **WATCH
+  DEMO** button / `Enter`, or auto-start after 25 s idle; loops after game
+  over). Launch it directly from the command line with `--demo`. A
+  once-per-second watchdog verifies every living contestant and the hound is
+  present, visible and inside the arena, logging a telemetry line every 10 s.
+  Headless: `--check-demo` runs it for a 30 s game-time budget and exits
+  `DEMO CHECK: PASS/FAIL` — the 2D scene is the validation stand-in for the
+  (future) 2D-coordinate game, so the same AI + watchdog harness trains and
+  gates it.

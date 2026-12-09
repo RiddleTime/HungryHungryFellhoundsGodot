@@ -13,6 +13,11 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
 - Cut a proper release (`v*` tag) when a batch of related work reaches a
   meaningful, verified milestone (finished feature/phase, playable build) —
   batch it into one release instead of tagging every fix.
+- **NO release per tweak** (user rule 2026-12-09): feel fixes and small changes
+  accumulate into the next milestone batch. A release is a snapshot of reached
+  work, not a receipt for each commit. If a release pipeline is already in
+  flight for a "little thing", abort it (kill the watcher before it merges) and
+  let the commits ride the next batch.
 - **Local-first, then batch**: test everything locally before pushing (build +
   all headless checks; for workflow changes also `bash -n` the run block via
   Git bash and preview notes lines with the same `git log --pretty` format).
@@ -95,13 +100,17 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.3.1.0`, this
-batch = video-faithful hound run (frame-burst analysis: constant speed,
-per-tick re-aim, loop-around orbit, tightened turn profile) + menu `P`
-contestant cycle. PR from `dev` → merge → tag `v0.3.1.0` on main's merge
-commit.
-Next version to cut: bump both version fields to `0.3.2.0` (or `0.4.0.0` for a
-feature batch) BEFORE opening the PR, so the release carries the new version.
+**Current state snapshot (update when it changes):** version `0.3.2.0`
+(**unreleased** — latest tag is `v0.3.1.0`). The in-flight batch on `dev` on top
+of that = **proper interactive main menu** (`MenuScreen.cs`: PLAY / WATCH DEMO /
+CAMPAIGN / Difficulty / Players / QUIT buttons, mouse + touch, keyboard aliases)
++ **CLI demo flag** (`--demo` launches the all-AI attract mode, skipping the
+menu; the headless check flag is renamed `--check-demo`, `--demo-check` kept as
+an alias; `--cli-help` prints usage — `--help`/`-h` are engine-reserved) + the
+campaign-ladder groundwork. This is a **feature** batch.
+Next version to cut: bump both version fields to `0.3.3.0` (or `0.4.0.0` for a
+feature batch — which this is) BEFORE opening the PR, so the release carries the
+new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.

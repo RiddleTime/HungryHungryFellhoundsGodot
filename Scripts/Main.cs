@@ -36,7 +36,9 @@ public partial class Main : Node2D
 	};
 
 	// Menu picks that must survive ReloadCurrentScene (player-count cycling
-	// reloads the scene to rebuild actors/HUD cleanly). 0 = use CLI default.
+	// reloads the scene to rebuild actors/HUD cleanly). 0 = use CLI default;
+	// MenuDifficultyIndex stores the difficulty index shifted by +1, so index 0
+	// (Easy) is a valid pick.
 	public static int MenuDifficultyIndex;
 	public static int MenuPlayerCount;
 
@@ -48,8 +50,9 @@ public partial class Main : Node2D
 
 	private Arena _arena = null!;
 	private Hud _hud = null!;
-	private Overlay _menuOverlay = null!;
+	private MenuScreen _menu = null!;
 	private Overlay _gameOverOverlay = null!;
+	private TouchPads _touchPads = null!;
 	private TouchStick _touchStick = null!;
 
 	private readonly List<Player> _players = new();
@@ -71,15 +74,32 @@ public partial class Main : Node2D
 	private float _demoWatch;
 	private float _demoRestart;
 
+	/// Campaign rung being played (null = normal play). See Campaign.cs.
+	private int? _campaignLevel;
+
+	/// Set when --cli-help prints usage and asks to quit; guards the frame
+	/// callbacks so they don't run against a half-built Main (Quit() in _Ready
+	/// does not stop _Process this same frame).
+	private bool _quitForHelp;
+
 	public override void _Ready()
 	{
 		_cli = CliOptions.Parse(OS.GetCmdlineArgs());
+		if (_cli.Help)
+		{
+			GD.Print(CliOptions.Usage);
+			_quitForHelp = true;
+			GetTree().Quit(0);
+			return;
+		}
+
 		_config = MatchConfig.FromCli(_cli);
 		// Menu picks survive a scene reload (player-count cycling reloads the
-		// scene to rebuild actors/HUD cleanly). 0 = use the CLI default.
+		// scene to rebuild actors/HUD cleanly). 0 = use the CLI default; the
+		// stored value is shifted by +1 so index 0 (Easy) is a valid pick.
 		if (MenuDifficultyIndex > 0)
 		{
-			_difficultyIndex = MenuDifficultyIndex;
+			_difficultyIndex = MenuDifficultyIndex - 1;
 			_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
 		}
 		else
@@ -104,17 +124,26 @@ public partial class Main : Node2D
 		AddChild(_hud);
 		_hud.Setup(_players);
 
-		_menuOverlay = new Overlay();
-		AddChild(_menuOverlay);
-		UpdateMenuText();
+		_menu = new MenuScreen();
+		AddChild(_menu);
+		_menu.PlayRequested += () => StartGame();
+		_menu.DemoRequested += () => StartGame(demo: true);
+		_menu.CampaignRequested += StartCampaign;
+		_menu.DifficultyRequested += CycleDifficulty;
+		_menu.PlayersRequested += CyclePlayers;
+		_menu.QuitRequested += () => GetTree().Quit();
+		_menu.SetAutoDemoHint(MenuAutoDemoSeconds);
+		SyncMenuLabels();
 
 		_gameOverOverlay = new Overlay();
 		AddChild(_gameOverOverlay);
 		_gameOverOverlay.HideOverlay();
 
 		// Touch controls (touch devices only): PASS pad + move joystick, both
-		// gated — the stick only eats touches during play (Active).
-		AddChild(new TouchPads());
+		// gated — the stick only eats touches during play (Active), and the
+		// pad hides while the menu is up (SetTouchPadsVisible).
+		_touchPads = new TouchPads();
+		AddChild(_touchPads);
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
 
@@ -129,9 +158,16 @@ public partial class Main : Node2D
 			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
+		else if (_cli.DemoLaunch)
+		{
+			// --demo: skip the menu and go straight into the all-AI demo
+			// (attract) mode — same mode the menu's DEMO button starts.
+			GD.Print("[demo] launched from the command line (--demo)");
+			StartGame(demo: true);
+		}
 		else
 		{
-			_menuOverlay.ShowOverlay();
+			ShowMenu();
 		}
 	}
 
@@ -145,9 +181,10 @@ public partial class Main : Node2D
 
 		bool allAi = _cli.AnyCheck;
 		// Contestants start spread evenly on a ring inside the arena — scales to
-		// any player count (1..8); 4 lands near the side mid-points.
+		// any player count (1..8). The radius derives from the diamond's
+		// inscribed circle, so every spawn is clear of all 8 wall faces.
 		Vector2 ringCenter = _arena.Bounds.GetCenter();
-		Vector2 ringRadii = _arena.Bounds.Size / 2f - new Vector2(90f, 90f);
+		float ringRadius = _arena.InscribedRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)
 		{
 			var player = new Player { Name = PlayerTable[i].name };
@@ -159,8 +196,8 @@ public partial class Main : Node2D
 				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
-				Mathf.Cos(angle) * ringRadii.X,
-				Mathf.Sin(angle) * ringRadii.Y);
+				Mathf.Cos(angle) * ringRadius,
+				Mathf.Sin(angle) * ringRadius);
 			player.Hound = _hound;
 			_players.Add(player);
 		}
@@ -174,6 +211,8 @@ public partial class Main : Node2D
 		_stone = new FelStone { Name = "FelStone" };
 		_arena.AddChild(_stone);
 		_stone.Arrived += OnStoneArrived;
+		// The hound chases the BALL (drawn to its energy), not the holder's body.
+		_hound.Stone = _stone;
 	}
 
 	private void RegisterInput()
@@ -199,6 +238,10 @@ public partial class Main : Node2D
 		InputMap.AddAction("cycle_players");
 		InputMap.ActionAddEvent("cycle_players", new InputEventKey { PhysicalKeycode = Key.P });
 
+		// Menu: play the campaign ladder at the next unlocked level.
+		InputMap.AddAction("campaign");
+		InputMap.ActionAddEvent("campaign", new InputEventKey { PhysicalKeycode = Key.C });
+
 		// Demo mode: watch all-AI play (menu) / leave the demo (during play).
 		InputMap.AddAction("demo");
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.Enter });
@@ -212,14 +255,67 @@ public partial class Main : Node2D
 		InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = alternative });
 	}
 
-	private void UpdateMenuText()
+	// ---------- Menu ----------
+
+	private void ShowMenu()
 	{
-		_menuOverlay.Setup(
-			"HUNGRY HUNGRY FELLHOUNDS",
-			$"Pass the felstone - the hound chases whoever carries it!\n" +
-			$"Difficulty: {_config.Difficulty.Name} (Tab cycles) · Players: {_config.PlayerCount} (P cycles)\n" +
-			$"Move: WASD/arrows (touch: stick) · Pass: SPACE or the pad · First survive, last one standing wins\n" +
-			$"Press SPACE or tap to start · ENTER for the all-AI demo (auto after {MenuAutoDemoSeconds:F0}s idle)");
+		_menu.Visible = true;
+		SetTouchPadsVisible(false);
+	}
+
+	private void HideMenu()
+	{
+		_menu.Visible = false;
+		SetTouchPadsVisible(true);
+	}
+
+	/// The PASS pad frees itself on non-touch devices; guard the reference.
+	private void SetTouchPadsVisible(bool visible)
+	{
+		if (GodotObject.IsInstanceValid(_touchPads))
+		{
+			_touchPads.Visible = visible;
+		}
+	}
+
+	private void SyncMenuLabels()
+	{
+		_menu.SetDifficulty(_config.Difficulty.Name);
+		_menu.SetPlayers(_config.PlayerCount);
+		_menu.SetCampaignLevel(Campaign.UnlockedLevel);
+	}
+
+	/// Menu actions — shared by the buttons (MenuScreen events) and the
+	/// keyboard aliases (Tab / P / C handled in _Process).
+
+	private void CycleDifficulty()
+	{
+		_menuIdle = 0f;
+		// Index-based cycling: landing on the Procedural slot re-rolls
+		// a fresh random profile every time.
+		_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
+		_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
+		// Persist the pick so it survives the player-count scene reload
+		// (stored shifted +1; 0 still means "use the CLI default").
+		MenuDifficultyIndex = _difficultyIndex + 1;
+		SyncMenuLabels();
+	}
+
+	private void CyclePlayers()
+	{
+		_menuIdle = 0f;
+		// Reload the scene so actors/HUD rebuild for the new count.
+		MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
+			? 4
+			: _config.PlayerCount + 1;
+		GetTree().ReloadCurrentScene();
+	}
+
+	private void StartCampaign()
+	{
+		_menuIdle = 0f;
+		_campaignLevel = Campaign.UnlockedLevel;
+		StartGame();
 	}
 
 	// ---------- Game flow ----------
@@ -248,7 +344,7 @@ public partial class Main : Node2D
 		_menuIdle = 0f;
 		_demoRestart = 0f;
 		_state = demo ? GameState.Demo : GameState.Playing;
-		_menuOverlay.HideOverlay();
+		HideMenu();
 		_gameOverOverlay.HideOverlay();
 		_hud.SetDemo(demo);
 		_touchStick.Active = true;
@@ -263,6 +359,8 @@ public partial class Main : Node2D
 		SetSimulation(false);
 
 		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
+		// Sampling happens in the rect, but only diamond-interior points pass
+		// (SampleSpawnPoint rejects the rect corners the diamond cut away).
 		var spawnRect = _arena.Bounds.Grow(-90f);
 		var placed = new List<Vector2>();
 		foreach (Player player in _players)
@@ -329,7 +427,10 @@ public partial class Main : Node2D
 				(float)GD.RandRange(area.Position.X, area.End.X),
 				(float)GD.RandRange(area.Position.Y, area.End.Y));
 
-			bool tooClose = candidate.DistanceTo(houndSpawn) < minHoundDistance;
+			// The arena is a diamond inscribed in the sampling rect: reject
+			// candidates outside it (with body-radius clearance for the walls).
+			bool tooClose = !_arena.IsInside(candidate, 50f) ||
+				candidate.DistanceTo(houndSpawn) < minHoundDistance;
 			foreach (Vector2 other in placed)
 			{
 				if (candidate.DistanceTo(other) < minPlayerDistance)
@@ -381,6 +482,10 @@ public partial class Main : Node2D
 		from.IsHolder = false;
 		_stone.FlyTo(target);
 		_hound.Target = target;
+		// The sling (user): the moment the stone leaves a hand, the hound
+		// changes direction IMMEDIATELY and runs straight towards the new
+		// target (the drift/carve resumes from there on later ticks).
+		_hound.SnapHeadingAtTarget();
 		_stats.Passes++;
 
 		if (_cli.CheckPhysics || _cli.CheckGameplay)
@@ -409,6 +514,7 @@ public partial class Main : Node2D
 		receiver.IsHolder = true;
 		_stone.AttachTo(receiver);
 		_hound.Target = receiver;
+		_hound.ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
 	}
 
 	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest
@@ -476,7 +582,7 @@ public partial class Main : Node2D
 		_state = GameState.Menu;
 		SetSimulation(false);
 		_menuIdle = 0f;
-		_menuOverlay.ShowOverlay();
+		ShowMenu();
 		_hud.SetDemo(false);
 		_touchStick.Active = false;
 	}
@@ -488,8 +594,8 @@ public partial class Main : Node2D
 		if (_demo)
 		{
 			// Demo/training loop: restart the all-AI game after a short beat so
-			// the watchdog keeps running (headless --demo) or the attract mode
-			// keeps playing (in-game demo).
+			// the watchdog keeps running (headless --check-demo) or the attract
+			// mode keeps playing (in-game demo / --demo launch).
 			_demoRestart = 3f;
 		}
 		_touchStick.Active = false;
@@ -510,6 +616,10 @@ public partial class Main : Node2D
 
 	public override void _Process(double delta)
 	{
+		if (_quitForHelp)
+		{
+			return;
+		}
 		float dt = (float)delta;
 		_checkElapsed += dt;
 
@@ -533,21 +643,15 @@ public partial class Main : Node2D
 				}
 				if (Input.IsActionJustPressed("cycle_difficulty"))
 				{
-					_menuIdle = 0f;
-					// Index-based cycling: landing on the Procedural slot re-rolls
-					// a fresh random profile every time.
-					_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
-					_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
-					UpdateMenuText();
+					CycleDifficulty();
 				}
 				if (Input.IsActionJustPressed("cycle_players"))
 				{
-					_menuIdle = 0f;
-					// Reload the scene so actors/HUD rebuild for the new count.
-					MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
-						? 4
-						: _config.PlayerCount + 1;
-					GetTree().ReloadCurrentScene();
+					CyclePlayers();
+				}
+				if (Input.IsActionJustPressed("campaign"))
+				{
+					StartCampaign();
 				}
 				if (Input.IsActionJustPressed("demo"))
 				{
@@ -636,6 +740,10 @@ public partial class Main : Node2D
 
 	public override void _PhysicsProcess(double delta)
 	{
+		if (_quitForHelp)
+		{
+			return;
+		}
 		// Per-frame physics-quality sampling lives in CheckRunner (speed caps
 		// + interpenetration); the physics check asserts its counters.
 		if (_state == GameState.Playing || _state == GameState.Demo)
