@@ -1,11 +1,12 @@
-name: Release build
+name: PR build
 
 # CI runs ONLY when a pull request targets `main` (or a human dispatches it
 # manually). It never runs on plain pushes.
 #
 # Flow: develop on `dev` -> open a PR `dev` -> `main` -> this workflow builds
-# Windows x64 + Linux x64, uploads per-system artifacts and creates a tagged
-# GitHub Release. `main` is the protected shipping branch (PRs only).
+# Windows x64 + Linux x64 and uploads per-system artifacts (no release is cut
+# here). Proper versioned releases are cut from `main` by `release.yml` when a
+# `v*` tag is pushed. `main` is the protected shipping branch (PRs only).
 
 on:
   pull_request:
@@ -133,48 +134,3 @@ jobs:
         with:
           name: fellhounds-${{ matrix.name }}
           path: fellhounds-${{ matrix.name }}.zip
-
-  release:
-    name: Tagged GitHub Release
-    needs: export
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-
-      - name: Create release with new tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_ID: ${{ github.run_id }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            TAG="pr-${PR_NUMBER}-${RUN_ID}"
-            TITLE="Desktop build - PR #${PR_NUMBER}"
-            TARGET="$PR_HEAD_SHA"
-          else
-            TAG="manual-${RUN_ID}"
-            TITLE="Desktop build - manual dispatch"
-            TARGET="$SHA"
-          fi
-          mapfile -t files < <(find dist -type f -name '*.zip' | sort)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "::error::no artifact zips found"
-            exit 1
-          fi
-          gh release create "$TAG" "${files[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$TARGET" \
-            --title "$TITLE" \
-            --prerelease \
-            --notes "Automated Windows x64 + Linux x64 build.
-          Commit: ${SHA}
-          Trigger: ${EVENT_NAME} (run ${RUN_ID})"

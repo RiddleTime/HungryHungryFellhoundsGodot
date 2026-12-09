@@ -90,6 +90,9 @@ public partial class Main : Node2D
 		AddChild(_gameOverOverlay);
 		_gameOverOverlay.HideOverlay();
 
+		// On-screen CHOMP pad (touch devices only; binds to "chomp_p1").
+		AddChild(new TouchPads());
+
 		_timeRemaining = _timeLimit;
 
 		if (_checkPhysics)
@@ -127,7 +130,8 @@ public partial class Main : Node2D
 
 		InputMap.AddAction("chomp_p1");
 		InputMap.ActionAddEvent("chomp_p1", new InputEventKey { PhysicalKeycode = Key.Space });
-		// Touch pads (Phase 3) will bind to the same action via TouchScreenButton.Action.
+		// The on-screen CHOMP pad (TouchPads) binds to this same action via
+		// TouchScreenButton.Action, so touch and keyboard share one code path.
 	}
 
 	private void SpawnMarbles(int count)
@@ -335,30 +339,9 @@ public partial class Main : Node2D
 		}
 	}
 
-	/// Touch support: tap anywhere to start/restart, or to chomp while playing.
-	/// (Per-player touch pads arrive in Phase 3.)
-	public override void _UnhandledInput(InputEvent @event)
-	{
-		if (@event is not InputEventScreenTouch touch || !touch.Pressed)
-		{
-			return;
-		}
-
-		switch (_state)
-		{
-			case GameState.Menu:
-				StartGame();
-				break;
-			case GameState.Playing:
-				_fellhounds[0].TryChomp();
-				break;
-			case GameState.GameOver:
-				StartGame();
-				break;
-		}
-
-		GetViewport().SetInputAsHandled();
-	}
+	/// Touch input flows through the CHOMP pad (TouchPads): its TouchScreenButton
+	/// fires the "chomp_p1" action, which _Process above already handles for every
+	/// game state (start / chomp / restart).
 
 	private void RunPhysicsCheck()
 	{
