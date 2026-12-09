@@ -164,6 +164,11 @@ Scripts/
   visible on phone/tablet/Chromebook aspect ratios.
 - **Movement**: `CharacterBody2D` + `MoveAndSlide` with circular collision
   shapes (without a shape child, bodies would phase through the walls).
+- **Polished physics**: acceleration-limited velocity (contestants ramp up and
+  coast to a stop instead of snapping), turn-rate-limited hound (it arcs
+  instead of making instant 180s), wrap-safe smoothed facing; the physics
+  check samples speed caps and body interpenetration (>4 px overlap) every
+  frame, so momentum regressions fail the build.
 - **AI**: reaction-cadence decisions — carriers flee the hound's *future*
   position and pass on a profile-timed trigger; non-carriers hover near the
   carrier at standoff distance, spread out, and dodge walls.

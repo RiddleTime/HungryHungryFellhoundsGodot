@@ -175,6 +175,10 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
 - [x] Minimal bottom-right status card (`Hud.cs`): local player's lives + stone
       state + one-line control hint (keyboard or touch); hidden in demo —
       the essentials of the video's unit panel, without the WC3 UI
+- [x] Physics polish: acceleration-limited contestant movement (ramp + coast
+      instead of snapping), turn-rate-limited hound (arcs, no instant 180s),
+      wrap-safe smoothed facing; physics check now samples speed caps +
+      interpenetration every frame (new assertions)
 - [ ] Later: sprint/blink + charge ("Kamehameha") from later WC3 map versions,
       arena variants, graphics polish (Phase 5), Steam (Phase 6)
 
@@ -227,3 +231,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Release `v0.1.0.0` cut**: PR #4 merged (`d07c9dc`, CI green on `60d2d2d`), lightweight tag created on main via API → release.yml builds Win+Linux exports. AGENTS.md gained a Fast-run playbook (copy-paste verify/merge/tag/release commands, state snapshot, don't-redo list) so future agent prompts run faster |
 | 2026-12-09 | Touch move joystick (`TouchStick.cs`): analog bottom-left stick, gated to play-time only, keyboard wins when used — touch play complete (move + pass). Local: build clean, physics PASS 4/4 moved, gameplay PASS (27 passes / 3 life losses / 3 rounds). Version → 0.1.0.1, docs synced |
 | 2026-12-09 | **Batch v0.2.0.0**: containment watchdog (per-frame NaN/clamp/visibility restore — nobody escapes or disappears), all-AI demo mode (Enter / 25 s idle / loop; headless `--demo` DEMO CHECK), elastic felhound (visual-only squash & stretch), pursuit modes Seek/Intercept/CutOff/Mix (`--hound-mode`, difficulty-weighted Mix), procedural difficulty slot, minimal bottom-right status card (user: no WC3 UI, just the control-scheme essentials). Reference MP4 watched (arena variants, KAMEHAMEHA, right-click-pass). Local: physics/gameplay/demo-hard/demo-cutoff/demo-intercept-easy all PASS, violations=0 everywhere |
+| 2026-12-09 | **Batch v0.2.1.0 (physics polish)**: acceleration-limited contestant movement (ramp + coast, `MoveToward`), turn-rate-limited hound (arcs instead of snapping heading), wrap-safe smoothed facing (`AngleLerp`); physics check now samples speed caps + body interpenetration (>4 px) every frame and fails on any violation. Release notes: commit lines now tagged with the `#<PR>` that carried them (live v0.2.0.0 patched + `release.yml` fixed) |
