@@ -17,7 +17,8 @@ graphics polish (custom shaders) comes after a working PoC.
 | Input | Keyboard (desktop) + multi-touch corner pads (mobile) | Touch-playable without extra UI framework |
 | Graphics | Plain shapes first; custom shader effects later | PoC first, per user request |
 | Repo | `github.com/RiddleTime/HungryHungryFellhoundsGodot`, small commits | User request |
-| CI | GitHub Actions on separate branch `ci/windows-build`, triggered by PRs to `main` | User request (see Phase 4) |
+| Branches | Develop on `dev`; `release` = CI/release branch; `main` = stable mirror | User choice |
+| CI | Workflow lives on `release`; triggers ONLY on PRs `dev` → `release` (+ manual `workflow_dispatch`); never on plain pushes; builds Windows x64 + Linux x64; each run uploads artifacts and creates a tagged GitHub Release | User choice |
 
 ## Game design (PoC scope)
 
@@ -56,15 +57,13 @@ graphics polish (custom shaders) comes after a working PoC.
 - [ ] On-screen chomp pads (multi-touch), viewport/stretch settings — commit
 - [ ] Verify headless + manual test instructions for Chromebook (Linux build) & Android
 
-### Phase 4 — CI: GitHub Actions Windows build (separate branch)
-- [ ] `export_presets.cfg` (Windows release preset)
-- [ ] Workflow on branch `ci/windows-build`: builds Windows exe with Godot 4.7.2 mono
-      + .NET 8 SDK, uploads artifact; triggers: `pull_request` → `main`, `push` to
-      `ci/**`/`build/**`, manual `workflow_dispatch`
-      (GitHub reads `pull_request` workflows from the PR merge commit, so the workflow
-      on the CI branch fires for PRs opened from it; once merged to `main` it fires for
-      every PR)
-- [ ] Push branch, open PR, verify Actions run green
+### Phase 4 — CI: GitHub Actions desktop builds (release branch)
+- [ ] `export_presets.cfg` (Windows x64 + Linux x64 release presets)
+- [ ] `release` branch created; workflow `.github/workflows/build.yml` on it:
+      triggers `pull_request: branches: [release]` + `workflow_dispatch` only (never on push);
+      .NET 8 SDK + Godot 4.7.2 mono headless export; per-system artifacts;
+      tagged GitHub Release (`pr-<n>-<run_id>` / `manual-<run_id>`, prerelease) via `gh`
+- [ ] Push `dev` + `release`; user opens a PR `dev` → `release` to verify a green run
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -87,3 +86,4 @@ dotnet build                                            # C# compiles
 | Date | What happened |
 |---|---|
 | 2026-12-09 | Plan created; environment verified (Godot 4.7.2 mono present, .NET SDK 10/11 local, nuget.org reachable, GodotSharp 4.7.2 = net8.0 only) |
+| 2026-12-09 | Scaffold committed (net8.0, Compatibility renderer); physics PoC: arena + 24 marbles, headless self-check PASS 24/24. Branch model chosen: dev + release + main |
