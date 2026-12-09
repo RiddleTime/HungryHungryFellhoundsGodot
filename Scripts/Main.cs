@@ -300,6 +300,7 @@ public partial class Main : Node2D
 		_hound.Velocity = Vector2.Zero;
 		_hound.ResetForRound(_round, _difficulty.HoundSpeedMult);
 		_hound.Mode = ResolveHoundMode();
+		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
 		// Random carrier among the survivors (WC3: "a random player begins each
 		// round holding the felstone").
@@ -313,7 +314,7 @@ public partial class Main : Node2D
 		_hound.Target = holder;
 		_stone.AttachTo(holder);
 
-		_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode}");
+		_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
 		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
 	}
 
@@ -461,6 +462,7 @@ public partial class Main : Node2D
 		_biteCount++;
 		_roundsCompleted++;
 		_hound.OnBite(); // elastic squash impulse on the hound
+		victim.Flash();  // red flash feedback on the victim
 		victim.Lives--;
 		victim.IsHolder = false;
 		GD.Print($"[bite] {victim.PlayerName} {reason} - lives left: {victim.Lives}");
@@ -629,7 +631,7 @@ public partial class Main : Node2D
 					}
 				}
 
-				_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode}");
+				_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
 				break;
 
 			case GameState.GameOver:
