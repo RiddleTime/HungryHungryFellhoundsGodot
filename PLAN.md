@@ -22,17 +22,44 @@ graphics polish (custom shaders) comes after a working PoC.
 | Versioning | `0.0.0.0` four-part version; csproj `<Version>` + `project.godot config/version`; release tags `v<version>` | User choice 2026-12-09 |
 | Branch protection | **Convention only** (private repo on Free plan can't enforce it — GitHub 403): nobody pushes directly to `main`; `dev` → PR → merge is the only path; CI gates the PR | User choice 2026-12-09 |
 
-## Game design (PoC scope)
+## Game design — CONFIRMED identity: WC3 "Hungry Hungry Felhounds"
 
-- Arena: rounded-rect table, ~24 marbles (RigidBody2D circles) scattered in the middle.
-- 4 fellhounds, one per side. P1 = human; P2–P4 = AI by default (simple state machine:
-  idle → reach nearest marble → chomp → retract → score).
-- Chomp: press/hold action → head extends toward arena center (kinematic tween),
-  grabs any marble inside its mouth Area2D, retracts, marble counts for the player.
-  Short cooldown between chomps.
-- Win: first to 20 marbles, or most marbles when the 90 s timer expires (tie → sudden death optional, PoC: highest score wins).
-- Controls: desktop `Space` (P1) or tap P1's pad; touch = tap/hold the pad in your corner (multi-touch supported).
-- HUD: marble counts per player, timer, start/pause/game-over screens.
+The target is the Warcraft III custom map **Hungry Hungry Felhounds** (original
+by TheZizz, many remixes). Mechanics verified against map archives
+(w3reforged.com, wc3map.com, epicwar.com):
+
+- "Keep passing the felstone, for the ravenous felhounds of the Burning Legion
+  are drawn to its dark energy!" — the **felstone** is the attracting item.
+- "Survive and pass the felstone balls with skills before the felhound bites you!"
+- v2.9 summary: "A random player begins each round holding the felstone, and a
+  felhound chases whoever carries it, so the stone has to be passed along by
+  right-clicking another player."
+- v3.42 summary: "Each round centers on a felhound that pursues an elf carrying
+  a stone, and its speed rises steadily as the round goes on. Players who go
+  idle lose lives over time."
+- v5.0 description: "In Death's gladiator arena the unlucky contestants must
+  pass the Felstone to avoid the wrath of the Felhound which is drawn to its
+  power, last man alive gets sent back to earth, the rest spend eternity in hell."
+
+### Core loop (rework target)
+
+- Arena with N movable players (PoC: P1 human + 3 AI).
+- One **felstone** (hot potato); random holder at round start.
+- The **felhound chases the current holder**; speed ramps up during the round.
+- **Pass** the stone to another player — passing **redirects the hound** to the
+  new holder. Skill: pass at the exact right moment (hound at your heels) so it
+  must re-cross the arena ("slinging" the hound, per the user's description).
+- **Bite** (hound touches holder) → holder loses a life; 0 lives = eliminated.
+- Round ends when one player remains → winner ("last man alive").
+- **AI plays by the same rules** with a difficulty model: movement speed,
+  reaction time, pass-timing threshold, hound-position prediction, pass-target
+  choice. Levels: round progression (hound speed ramp; later: extra hounds,
+  hazards, charge/"Kamehameha" and sprint/blink from later map versions).
+
+### Controls
+
+- Desktop: WASD/arrows move, `Space` pass. Touch: pad = pass (move joystick
+  comes in the touch phase). Both bind to one input action each.
 
 ## Phases & checkboxes
 
@@ -93,19 +120,21 @@ graphics polish (custom shaders) comes after a working PoC.
 - [x] Version `0.0.0.1`: released — run `48233275031`, non-prerelease, title = tag only,
       commit-based notes ("Changes since v0.0.0.0"), README live on `main`
 
-### Phase 7 — Game identity check (PENDING USER INPUT — blocked)
-User directive: verify against "the provided video" that the game matches the real
-target — described as: a **chasing thing**, an **item that attracts it**, players
-who **move around**, and **slinging** the chaser by passing the ball to the next
-player at the exact right timing; AI should play like that with a **difficulty/
-levels model**.
-- [ ] **BLOCKED**: video not available in this session (searched repo, git history,
-      issues/PRs, session context — nothing). Need: video link, exact file path,
-      or user confirmation of the gap analysis (current static-heads Hippos clone
-      vs. described movable/chase/pass/sling game).
-- [ ] If pivot confirmed: rework gameplay (movable avatars, chase-attracted-to-ball,
-      timed-pass sling mechanic), AI difficulty/levels model; CI/release plumbing
-      carries over unchanged.
+### Phase 7 — Gameplay rework: WC3 Felhounds mechanics (IN PROGRESS)
+- [x] Identify target game: WC3 "Hungry Hungry Felhounds" custom map — user
+      confirmed; mechanics verified against map archives (sources in Game design)
+- [x] AGENTS.md: release-cadence rule (Actions time is limited — batch, don't
+      over-release) + branch/version/verify/credentials conventions
+- [ ] `Player.cs`: movable avatars (P1 WASD/arrows; AI steering), lives, holder state
+- [ ] `FelStone.cs`: single hot-potato item — carried by holder, pass redirects hound
+- [ ] `Felhound.cs` (rework of Fellhound): chases current holder, speed ramps per
+      round, bite = life loss
+- [ ] Round loop + win condition (last player alive); AI difficulty profiles
+      (Easy/Normal/Hard) selectable in menu + CLI; level progression
+- [ ] Self-checks reworked: movement/containment check + all-AI autoplay check
+      (passes happen, bites happen, a winner emerges) — CI gate unchanged
+- [ ] HUD/overlays: lives, round, difficulty, winner screen; touch pad = pass
+- [ ] ONE PR → CI → merge → ONE release (v0.1.0.0) per the AGENTS.md cadence rule
 
 ### Phase 5 — Graphics polish (after PoC is fun)
 - [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
@@ -137,3 +166,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | Release process reworked per user: old `pr-*` prerelease + tag deleted; PR workflow now artifacts-only; new `release.yml` cuts proper `v*`-tagged releases with curated notes; version `0.0.0.0` set in csproj + project.godot. Touchpad (Phase 3) committed (`4c7c59e`) |
 | 2026-12-09 | **Proper release `v0.0.0.0` live** (run `48232219716`, PR #2 merged `4af5287`): non-prerelease, both zips, notes rendered. Follow-ups per user: README.md added, release notes now generated from commits since previous tag, version bumped to `0.0.0.1` for the next cut |
 | 2026-12-09 | **Release `v0.0.0.1` live** (run `48233275031`, PR #3 merged `cc8edc6`): title = tag only, commit-based notes verified, README on main. New user directive pending: verify game identity against "the provided video" (chase/item-attracts/sling-pass mechanics + AI difficulty levels) — **blocked**, video not in session; asked user for link/path/confirmation |
+| 2026-12-09 | Game identity **confirmed**: WC3 custom map "Hungry Hungry Felhounds" (felstone hot-potato, hound chases carrier, pass redirects hound, bite = life loss, last man alive). Mechanics verified against map archives. AGENTS.md created (release-cadence rule: Actions time limited — batch releases). Phase 7 rework started: movable players, felstone, chasing hound, AI difficulty model |
