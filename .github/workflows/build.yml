@@ -171,6 +171,7 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
             --target "$TARGET" \
             --title "$TITLE" \
             --prerelease \
