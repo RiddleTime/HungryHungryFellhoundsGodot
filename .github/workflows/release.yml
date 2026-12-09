@@ -182,9 +182,12 @@ jobs:
             echo "A lightweight *Hungry Hungry Hippos*-style marble-grabber built with Godot 4.7.2 (.NET / C#)."
             echo ""
             echo "### How to play"
-            echo "- You vs 3 AI fellhounds in a top-down arena - snap up marbles with CHOMP."
-            echo "- First to 20 marbles wins, or the highest score when the 90-second timer runs out."
-            echo "- Desktop: press \`Space\` to chomp. Touch: tap the CHOMP pad in the bottom-right corner."
+            echo "- 4 contestants; a random one starts each round holding the **felstone**."
+            echo "- The felhound chases the carrier and is faster than any runner."
+            echo "- **Pass** (SPACE / PASS pad) to redirect the hound; sling it by passing at the last moment."
+            echo "- A bite (or holding the stone too long) burns a life; 3 lives each; last contestant standing wins."
+            echo "- Desktop: WASD/arrows + SPACE. Touch: move stick + PASS pad."
+            echo "- All-AI **demo mode**: press ENTER in the menu (or wait 25 s) to watch the AI train."
             echo ""
             # One line per commit: subject + short sha + the #<PR> that
             # carried it (GitHub auto-links #refs on the release page).
