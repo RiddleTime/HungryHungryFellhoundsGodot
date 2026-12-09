@@ -1,0 +1,89 @@
+# Plan — Hungry Hungry Fellhounds (Godot 4.7.2 .NET)
+
+A lightweight clone of *Hungry Hungry Hippos*: hungry fellhounds snap at marbles in a
+central arena; the hound that hauls back the most marbles wins. Built with Godot
+4.7.2-stable **mono (.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM / Chromebook
+friendly), playable with keyboard **and** touch. Physics and gameplay come first;
+graphics polish (custom shaders) comes after a working PoC.
+
+## Decisions (locked in)
+
+| Topic | Decision | Why |
+|---|---|---|
+| Engine | Godot 4.7.2-stable mono | User has it locally at `C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64` |
+| Language | C# via `Godot.NET.Sdk/4.7.2`, TFM `net8.0` | GodotSharp 4.7.2 only ships `net8.0` → .NET 8 is the latest possible |
+| Renderer | Compatibility (GL) | Old ARM GPU on Chromebook, Android phones, lightest footprint |
+| Resolution | `canvas_items` stretch + `aspect: expand`, landscape | Whole arena visible; adapts to phone/tablet/Chromebook aspect ratios |
+| Input | Keyboard (desktop) + multi-touch corner pads (mobile) | Touch-playable without extra UI framework |
+| Graphics | Plain shapes first; custom shader effects later | PoC first, per user request |
+| Repo | `github.com/RiddleTime/HungryHungryFellhoundsGodot`, small commits | User request |
+| CI | GitHub Actions on separate branch `ci/windows-build`, triggered by PRs to `main` | User request (see Phase 4) |
+
+## Game design (PoC scope)
+
+- Arena: rounded-rect table, ~24 marbles (RigidBody2D circles) scattered in the middle.
+- 4 fellhounds, one per side. P1 = human; P2–P4 = AI by default (simple state machine:
+  idle → reach nearest marble → chomp → retract → score).
+- Chomp: press/hold action → head extends toward arena center (kinematic tween),
+  grabs any marble inside its mouth Area2D, retracts, marble counts for the player.
+  Short cooldown between chomps.
+- Win: first to 20 marbles, or most marbles when the 90 s timer expires (tie → sudden death optional, PoC: highest score wins).
+- Controls: desktop `Space` (P1) or tap P1's pad; touch = tap/hold the pad in your corner (multi-touch supported).
+- HUD: marble counts per player, timer, start/pause/game-over screens.
+
+## Phases & checkboxes
+
+### Phase 0 — Repo & plan setup
+- [x] PLAN.md + .gitignore committed
+- [ ] Repo hygiene: .gitignore for Godot `.godot/`, C# `bin/`, `obj/`
+
+### Phase 1 — Project scaffold (.NET)
+- [ ] `project.godot` (main scene, Compatibility renderer, C# feature flag)
+- [ ] `HungryHungryFellhounds.csproj` (Godot.NET.Sdk/4.7.2, net8.0) + `.sln`
+- [ ] Minimal `Main.tscn` + `Main.cs` that runs
+- [ ] Verify: `dotnet build` succeeds; `godot --headless --quit-after` runs clean
+
+### Phase 2 — PoC: physics & gameplay (no polish)
+- [ ] Arena walls + marble physics (friction/bounce tuning) — commit
+- [ ] Fellhound chomp mechanic (extend/grab/retract/score) — commit
+- [ ] Keyboard input for P1 — commit
+- [ ] AI opponents (P2–P4) — commit
+- [ ] Scoring, timer, win condition, game-over — commit
+- [ ] Menu/start screen + HUD — commit
+- [ ] Verify each step headless; add an automated gameplay smoke test script
+
+### Phase 3 — Touch support (Chromebook / Android)
+- [ ] On-screen chomp pads (multi-touch), viewport/stretch settings — commit
+- [ ] Verify headless + manual test instructions for Chromebook (Linux build) & Android
+
+### Phase 4 — CI: GitHub Actions Windows build (separate branch)
+- [ ] `export_presets.cfg` (Windows release preset)
+- [ ] Workflow on branch `ci/windows-build`: builds Windows exe with Godot 4.7.2 mono
+      + .NET 8 SDK, uploads artifact; triggers: `pull_request` → `main`, `push` to
+      `ci/**`/`build/**`, manual `workflow_dispatch`
+      (GitHub reads `pull_request` workflows from the PR merge commit, so the workflow
+      on the CI branch fires for PRs opened from it; once merged to `main` it fires for
+      every PR)
+- [ ] Push branch, open PR, verify Actions run green
+
+### Phase 5 — Graphics polish (after PoC is fun)
+- [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
+- [ ] Sprites/animations for fellhounds; icon; sound placeholders
+
+### Phase 6 — Steam-ready
+- [ ] Steam build layout (exe + data), .NET runtime strategy (bundle vs. prerequisite)
+- [ ] Linux build for Steam Deck (same project, Compatibility renderer)
+- [ ] Store assets, achievements-ready hooks (later)
+
+## Verification commands (run from repo root)
+
+```powershell
+dotnet build                                            # C# compiles
+& "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path . --quit-after 120   # game runs N frames without errors
+```
+
+## Status log
+
+| Date | What happened |
+|---|---|
+| 2026-12-09 | Plan created; environment verified (Godot 4.7.2 mono present, .NET SDK 10/11 local, nuget.org reachable, GodotSharp 4.7.2 = net8.0 only) |

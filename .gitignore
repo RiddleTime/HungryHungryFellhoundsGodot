@@ -1,0 +1,26 @@
+# Godot 4+
+.godot/
+
+# Godot-specific ignores
+.import/
+export.cfg
+export_debug.cfg
+
+# Keep export_presets.cfg (no secrets in it); ignore Android keystore material
+*.keystore
+
+# Mono / .NET
+.mono/
+bin/
+obj/
+mono_crash.*.json
+data_*/
+
+# Exported builds
+build/
+export/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tmp
