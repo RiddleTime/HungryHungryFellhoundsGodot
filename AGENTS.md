@@ -107,12 +107,13 @@ One-liners for the repeated operations. All GitHub calls use an in-memory token
 (**released** — tag `v0.4.0.0` on main, cut 2026-12-09: main menu + CLI demo
 flag + the KAMEHAME-HAAA batch — regular-octagon arena with hound-only band,
 hound gaze/drift/sling, charge mechanic, kite-charge-release AI). `dev` = that
-merge + the tweak commit `097e8b7` (**10° kite offset** — the hound's heading
-target sits off the ball so circling contestants can kite it — plus a **~12%
-bigger arena**: bounds height 500 -> 560, inner octagon 560 flat-to-flat).
-These tweaks seed the next batch: commit small steps as they land, then **ask
-the user** before cutting the next release (`0.4.1.0` for tweaks-only,
-`0.5.0.0` for features). Bump both version fields BEFORE opening the PR so the
+merge + the next batch's commits so far: `097e8b7` (10° kite offset + ~12%
+bigger arena), pass-recovery acceleration after the sling snap, a lower hound
+turn rate (kiting), mouse controls (follow cursor + click to pass), player
+pass-through bodies, and the **circular arena** (a 48-segment circle replaces
+the octagon — walls/band/spawns are face-driven and adapted automatically).
+Next: commit small steps as they land, then **ask the user** before cutting
+the next release. Bump both version fields BEFORE opening the PR so the
 release carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot

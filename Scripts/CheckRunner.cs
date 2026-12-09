@@ -259,7 +259,7 @@ public sealed class CheckRunner
             errors.Add("felhound position is NaN");
         }
         // The hound may roam the band beyond the walls — it is contained by
-        // the OUTER octagon, not the player bounds (-2f = the old Grow(2) slack).
+        // the OUTER circle, not the player bounds (-2f = the old Grow(2) slack).
         if (!_arena.IsInsideOuter(_hound.GlobalPosition, -2f))
         {
             errors.Add($"felhound left the outer arena at {_hound.GlobalPosition}");

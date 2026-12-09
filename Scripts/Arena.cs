@@ -1,24 +1,22 @@
 using Godot;
 using System.Collections.Generic;
 
-/// The play table: a REGULAR octagon arena (user: 8 wall faces, every face
-/// the same length AND the same angle between faces — a diamond with its
-/// four points truncated) PLUS a hound-only band beyond the walls: an outer
-/// octagon (inner + 2·HoundBand) that only the felhound may enter — players
-/// are walled into the inner octagon. Floor visual + static walls + the
-/// bounds rect used for spawning and checks. The inner octagon is the
-/// largest regular one that fits the bounds (flat-to-flat = the rect's short
-/// side), centred in it. The floor/wall palette rotates per round
-/// (grass/ice/lava/dirt) like the reference WC3 footage's arena variants —
-/// visual only, physics unchanged.
+/// The play table: a CIRCULAR arena (a 48-segment polygon — visually a true
+/// circle) PLUS a hound-only band beyond the walls: an outer circle (inner
+/// radius + HoundBand) that only the felhound may enter — players are walled
+/// into the inner circle. Floor visual + static walls + the bounds rect used
+/// for spawning and checks. The circle is the largest one that fits the
+/// bounds (radius = half the rect's short side), centred in it. The
+/// floor/wall palette rotates per round (grass/ice/lava/dirt) like the
+/// reference WC3 footage's arena variants — visual only, physics unchanged.
 public partial class Arena : Node2D
 {
-	/// Reference rect: the inner octagon is the largest regular one that fits
-	/// it, centred inside (flat-to-flat = the rect's short side). Checks,
-	/// spawn sampling and the watchdog use it as the containment reference
-	/// for PLAYERS; the hound is judged against the outer octagon instead.
-	/// The height is the window-fit budget: 560 keeps the outer octagon +
-	/// wall bands (y 6..714) inside the 720px-tall window with margins.
+	/// Reference rect: the circle is the largest one that fits it, centred
+	/// inside (radius = half the rect's short side). Checks, spawn sampling
+	/// and the watchdog use it as the containment reference for PLAYERS; the
+	/// hound is judged against the outer circle instead. The height is the
+	/// window-fit budget: 560 keeps the outer circle + wall bands (y 6..714)
+	/// inside the 720px-tall window with margins.
 	public Rect2 Bounds { get; } = new Rect2(140, 80, 1000, 560);
 
 	/// Collision layer bit: the INNER walls — the players' boundary. Players
@@ -31,7 +29,7 @@ public partial class Arena : Node2D
 
 	private const float WallThickness = 14f;
 	/// How far beyond the inner walls the hound may roam (user: "just
-	/// slightly"): the visible dark band between the two octagons. Players
+	/// slightly"): the visible dark band between the two circles. Players
 	/// can never enter it (the inner walls block them); the hound is stopped
 	/// by the outer walls.
 	public const float HoundBand = 60f;
@@ -43,11 +41,11 @@ public partial class Arena : Node2D
 		public float Length => A.DistanceTo(B);
 	}
 
-	/// The 8 faces of the inner octagon (the players' arena), clockwise from
-	/// the top face. Built once.
+	/// The wall faces of the inner circle (CircleSegments chords), clockwise.
+	/// Built once.
 	public IReadOnlyList<Face> Faces { get; }
 
-	/// The 8 faces of the outer octagon — the hound-only band's limit.
+	/// The wall faces of the outer circle — the hound-only band's limit.
 	public IReadOnlyList<Face> OuterFaces { get; }
 
 	/// Distance from the arena centre to the nearest inner face line: the
@@ -74,9 +72,9 @@ public partial class Arena : Node2D
 	public Arena()
 	{
 		Vector2 center = Bounds.GetCenter();
-		float innerFlat = Mathf.Min(Bounds.Size.X, Bounds.Size.Y);
-		Faces = BuildOctagonFaces(center, innerFlat);
-		OuterFaces = BuildOctagonFaces(center, innerFlat + 2f * HoundBand);
+		float innerRadius = Mathf.Min(Bounds.Size.X, Bounds.Size.Y) * 0.5f;
+		Faces = BuildCircleFaces(center, innerRadius);
+		OuterFaces = BuildCircleFaces(center, innerRadius + HoundBand);
 
 		float min = float.MaxValue;
 		foreach (Face face in Faces)
@@ -165,47 +163,30 @@ public partial class Arena : Node2D
 		BuildWalls();
 	}
 
-	private static Face[] BuildOctagonFaces(Vector2 center, float flatToFlat)
+	// Segments per circle wall: 48 chords keep the wall visually a TRUE
+	// circle (sagitta < 1 px at this radius) while staying cheap convex
+	// half-planes for spawning/avoidance/containment.
+	private const int CircleSegments = 48;
+
+	private static Face[] BuildCircleFaces(Vector2 center, float radius)
 	{
-		// A REGULAR octagon: side = flatToFlat/(1+√2), every interior angle
-		// 135°. Flat faces at N/E/S/W (a diamond with its four points
-		// truncated), vertices on the diagonals.
-		float inradius = flatToFlat * 0.5f;                     // centre -> face
-		float half = flatToFlat / (1f + Mathf.Sqrt(2f)) * 0.5f; // half a side
-
-		Vector2[] v =
+		var faces = new Face[CircleSegments];
+		for (int i = 0; i < CircleSegments; i++)
 		{
-			center + new Vector2(-half, -inradius),  // top face, left end
-			center + new Vector2(half, -inradius),   // top face, right end
-			center + new Vector2(inradius, -half),   // right face, top end
-			center + new Vector2(inradius, half),    // right face, bottom end
-			center + new Vector2(half, inradius),    // bottom face, right end
-			center + new Vector2(-half, inradius),   // bottom face, left end
-			center + new Vector2(-inradius, half),   // left face, bottom end
-			center + new Vector2(-inradius, -half),  // left face, top end
-		};
-
-		var faces = new Face[v.Length];
-		for (int i = 0; i < v.Length; i++)
-		{
-			Vector2 a = v[i];
-			Vector2 b = v[(i + 1) % v.Length];
-			Vector2 dir = (b - a).Normalized();
-			// Perpendicular to the edge, oriented toward the centre (winding-
-			// proof): the inward normal used by avoidance/spawn containment.
-			Vector2 normal = new Vector2(dir.Y, -dir.X);
-			if (normal.Dot((a + b) * 0.5f - center) > 0f)
-			{
-				normal = -normal;
-			}
-			faces[i] = new Face(a, b, normal);
+			float a0 = Mathf.Tau * i / CircleSegments;
+			float a1 = Mathf.Tau * (i + 1) / CircleSegments;
+			Vector2 p0 = center + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * radius;
+			Vector2 p1 = center + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * radius;
+			// Inward normal: from the segment midpoint toward the centre.
+			Vector2 normal = (center - (p0 + p1) * 0.5f).Normalized();
+			faces[i] = new Face(p0, p1, normal);
 		}
 		return faces;
 	}
 
 	private void BuildFloor()
 	{
-		// The hound-only band: a darker outer octagon drawn UNDER the inner
+		// The hound-only band: a darker outer circle drawn UNDER the inner
 		// floor — the ring visible between the two is ground only the hound
 		// may touch.
 		_outerFloor = new Polygon2D

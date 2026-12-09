@@ -203,8 +203,8 @@ public partial class Player : CharacterBody2D
 
 		if (GetParent() is Arena table)
 		{
-			// The arena is a diamond: clamp to its 8 faces (stronger than the
-			// old rect clamp — the diamond sits inside Bounds).
+			// The arena is a circle: clamp to its wall faces (the circle sits
+			// inside Bounds).
 			Vector2 clamped = table.ClampInside(pos);
 			if (clamped.DistanceSquaredTo(pos) > 0.01f)
 			{
@@ -420,7 +420,7 @@ public partial class Player : CharacterBody2D
 		return null;
 	}
 
-	/// Steer back inside the arena when close to any of the 8 diamond faces.
+	/// Steer back inside the arena when close to any wall face.
 	private Vector2 WallAvoidance()
 	{
 		if (GetParent() is not Arena arena)
