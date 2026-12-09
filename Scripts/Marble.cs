@@ -5,6 +5,9 @@ public partial class Marble : RigidBody2D
 {
 	public const float Radius = 14f;
 
+	/// Set when a fellhound has grabbed this marble (excluded from AI/targeting).
+	public bool Claimed { get; set; }
+
 	private static readonly Color[] Palette =
 	{
 		new Color("#e74c3c"), new Color("#f1c40f"), new Color("#2ecc71"),
@@ -14,9 +17,14 @@ public partial class Marble : RigidBody2D
 
 	public override void _Ready()
 	{
+		AddToGroup("marbles");
 		GravityScale = 0f; // top-down game
 		LinearDamp = 0.45f;
 		PhysicsMaterialOverride = new PhysicsMaterial { Friction = 0.08f, Bounce = 0.35f };
+		// Continuous collision detection: pile-up impulses can spike velocities;
+		// CCD stops fast marbles from tunnelling through the thin walls
+		// (especially on slow devices with long physics steps).
+		ContinuousCd = RigidBody2D.CcdMode.CastShape;
 
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
 
@@ -52,6 +60,4 @@ public partial class Marble : RigidBody2D
 		}
 		return points;
 	}
-
-	private Vector2 translatedCircleOffset() => new Vector2(-Radius * 0.3f, -Radius * 0.3f);
 }
