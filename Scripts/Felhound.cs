@@ -1,5 +1,21 @@
 using Godot;
 
+/// How the felhound pursues its target. The WC3 map's basic behaviour is the
+/// straight-line seek; the other modes are skill variants for later rounds and
+/// difficulties (see Main.ResolveHoundMode).
+public enum HoundMode
+{
+	/// Straight line at the carrier (the classic behaviour).
+	Seek,
+	/// Aim ahead of the carrier's velocity — a predictive chase.
+	Intercept,
+	/// Herd the carrier toward the walls: aim past them, away from the
+	/// arena centre, squeezing their escape space.
+	CutOff,
+	/// Random per round, weighted by difficulty (the menu/CLI default).
+	Mix,
+}
+
 /// The felhound: drawn to the felstone's power — it chases whoever carries it.
 /// Speed rises steadily during a round, and every new round starts faster
 /// (the level pressure). Contact with the carrier = a bite (a life lost).
@@ -16,13 +32,25 @@ public partial class Felhound : CharacterBody2D
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
 
+	/// Pursuit mode for this round (Main sets it; Mix resolves per round).
+	public HoundMode Mode { get; set; } = HoundMode.Seek;
+
 	/// Simulation freeze during menu / round intro.
 	public bool SimEnabled { get; set; }
 
 	public float BaseRoundSpeed { get; private set; }
 
 	private float _roundTime;
+	private Node2D _visualRoot = null!;
 	private Polygon2D _body = null!;
+
+	// Elastic squash & stretch (visual only — physics stay rigid-body correct):
+	// an underdamped spring makes the hound wobble/overshoot like jelly while
+	// it runs, and a bite fires a squash impulse that rebounds.
+	private const float StretchStiffness = 90f;
+	private const float StretchDamping = 9f; // < 2*sqrt(k): underdamped on purpose
+	private float _stretch;
+	private float _stretchVel;
 
 	public override void _Ready()
 	{
@@ -49,6 +77,12 @@ public partial class Felhound : CharacterBody2D
 			GlobalPosition.DistanceTo(contestant.GlobalPosition) <= Radius + Player.Radius;
 	}
 
+	/// Squash impulse when a bite lands — the elastic body splats and rebounds.
+	public void OnBite()
+	{
+		_stretchVel -= 7f;
+	}
+
 	public override void _PhysicsProcess(double delta)
 	{
 		if (!SimEnabled)
@@ -61,7 +95,7 @@ public partial class Felhound : CharacterBody2D
 
 		if (Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target))
 		{
-			Vector2 to = Target.GlobalPosition - GlobalPosition;
+			Vector2 to = AimPoint(Target) - GlobalPosition;
 			Velocity = to.LengthSquared() > 1f ? to.Normalized() * CurrentSpeed() : Vector2.Zero;
 		}
 		else
@@ -69,33 +103,78 @@ public partial class Felhound : CharacterBody2D
 			Velocity = Vector2.Zero;
 		}
 		MoveAndSlide();
+		UpdateElasticBody((float)delta);
+	}
+
+	/// Where this mode aims: straight at the carrier (Seek), ahead of where it
+	/// is running (Intercept), or past it toward the walls (CutOff herding).
+	private Vector2 AimPoint(Player target)
+	{
+		switch (Mode)
+		{
+			case HoundMode.Intercept:
+			{
+				// Lead the target by roughly the time it takes us to close in.
+				float dist = GlobalPosition.DistanceTo(target.GlobalPosition);
+				float lead = Mathf.Clamp(dist / Mathf.Max(1f, CurrentSpeed()), 0f, 0.6f);
+				return target.GlobalPosition + target.Velocity * lead;
+			}
+			case HoundMode.CutOff:
+			{
+				// Aim past the carrier on the far side from the arena centre:
+				// that steers the chase (and the carrier) toward the walls.
+				Vector2 away = Vector2.Right;
+				if (GetParent() is Arena arena)
+				{
+					away = (target.GlobalPosition - arena.Bounds.GetCenter()).Normalized();
+				}
+				return target.GlobalPosition + away * 90f + target.Velocity * 0.15f;
+			}
+			default:
+				return target.GlobalPosition;
+		}
+	}
+
+	/// Spring-driven squash & stretch along the heading: faster = more stretch,
+	/// underdamped spring = elastic wobble/overshoot (the WC3 map's bouncy look).
+	private void UpdateElasticBody(float dt)
+	{
+		float target = Mathf.Clamp(CurrentSpeed() / 640f, 0.08f, 0.5f);
+		_stretchVel += ((target - _stretch) * StretchStiffness - _stretchVel * StretchDamping) * dt;
+		_stretch += _stretchVel * dt;
+		_stretch = Mathf.Clamp(_stretch, -0.35f, 0.7f);
 
 		if (Velocity.LengthSquared() > 1f)
 		{
-			_body.Rotation = Velocity.Angle();
+			_visualRoot.Rotation = Velocity.Angle();
 		}
+		_visualRoot.Scale = new Vector2(1f + _stretch, 1f - _stretch * 0.55f);
 	}
 
 	private void BuildVisuals()
 	{
-		// Placeholder visuals: dark hound blob + snout + eyes. Sprites/shaders later.
+		// Placeholder visuals: dark hound blob + snout + eyes, all under one
+		// root that gets the elastic scale/rotation. Sprites/shaders later.
+		_visualRoot = new Node2D { Name = "VisualRoot" };
+		AddChild(_visualRoot);
+
 		_body = new Polygon2D
 		{
 			Color = new Color(0.55f, 0.12f, 0.12f),
 			Polygon = CirclePoints(Radius, 20),
 		};
-		AddChild(_body);
-		AddChild(new Polygon2D
+		_visualRoot.AddChild(_body);
+		_visualRoot.AddChild(new Polygon2D
 		{
 			Color = new Color(0.4f, 0.08f, 0.08f),
 			Polygon = CirclePoints(10f, 12, new Vector2(Radius - 6f, 0f)),
 		});
-		AddChild(new Polygon2D
+		_visualRoot.AddChild(new Polygon2D
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
 			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, -Radius * 0.4f)),
 		});
-		AddChild(new Polygon2D
+		_visualRoot.AddChild(new Polygon2D
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
 			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, Radius * 0.4f)),

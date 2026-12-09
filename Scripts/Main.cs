@@ -7,6 +7,7 @@ public enum GameState
 {
 	Menu,
 	Playing,
+	Demo,
 	GameOver,
 }
 
@@ -27,6 +28,8 @@ public partial class Main : Node2D
 	// quit the app themselves with the right exit code.
 	private const float PhysicsCheckSeconds = 3f;
 	private const float GameplayCheckSeconds = 22f;
+	private const float DemoCheckSeconds = 30f;
+	private const float MenuAutoDemoSeconds = 25f;
 
 	private static readonly (string name, string color)[] PlayerTable =
 	{
@@ -37,6 +40,8 @@ public partial class Main : Node2D
 	};
 
 	private AiProfile _difficulty = AiProfile.Normal;
+	private int _difficultyIndex = 1; // index into AiProfile.All (Normal)
+	private HoundMode _houndModeChoice = HoundMode.Mix;
 	private float _roundTimeLimit = RoundTimeLimit;
 
 	private Arena _arena = null!;
@@ -58,27 +63,56 @@ public partial class Main : Node2D
 	// Self-check state.
 	private bool _checkPhysics;
 	private bool _checkGameplay;
+	private bool _demoCheck;
 	private float _checkElapsed;
 	private int _passCount;
 	private int _biteCount;
 	private int _roundsCompleted;
 	private readonly List<Vector2> _checkSpawnPositions = new();
 
+	// Demo mode (all-AI training/spectator): watchdog telemetry.
+	private bool _demo;
+	private float _menuIdle;
+	private float _demoWatch;
+	private float _demoRestart;
+	private int _demoChecks;
+	private int _demoViolations;
+
 	public override void _Ready()
 	{
 		string[] args = OS.GetCmdlineArgs();
 		_checkPhysics = Array.IndexOf(args, "--check-physics") >= 0;
 		_checkGameplay = Array.IndexOf(args, "--check-gameplay") >= 0;
+		_demoCheck = Array.IndexOf(args, "--demo") >= 0;
 
 		int idx = Array.IndexOf(args, "--difficulty");
 		if (idx >= 0 && idx + 1 < args.Length)
 		{
-			_difficulty = AiProfile.FromName(args[idx + 1]);
+			AiProfile parsed = AiProfile.FromName(args[idx + 1]);
+			_difficulty = AiProfile.Materialize(parsed);
+			for (int i = 0; i < AiProfile.All.Count; i++)
+			{
+				if (ReferenceEquals(AiProfile.All[i], parsed))
+				{
+					_difficultyIndex = i;
+				}
+			}
 		}
 		idx = Array.IndexOf(args, "--round-time");
 		if (idx >= 0 && idx + 1 < args.Length && float.TryParse(args[idx + 1], out float limit))
 		{
 			_roundTimeLimit = limit;
+		}
+		idx = Array.IndexOf(args, "--hound-mode");
+		if (idx >= 0 && idx + 1 < args.Length)
+		{
+			_houndModeChoice = args[idx + 1].Trim().ToLowerInvariant() switch
+			{
+				"seek" => HoundMode.Seek,
+				"intercept" => HoundMode.Intercept,
+				"cutoff" => HoundMode.CutOff,
+				_ => HoundMode.Mix,
+			};
 		}
 
 		RegisterInput();
@@ -106,16 +140,16 @@ public partial class Main : Node2D
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
 
-		if (_checkPhysics || _checkGameplay)
+		if (_checkPhysics || _checkGameplay || _demoCheck)
 		{
 			// Headless checks run the full simulation with every contestant on AI.
-			StartGame();
+			StartGame(demo: _demoCheck);
 			foreach (Vector2 pos in _players.Select(p => p.GlobalPosition))
 			{
 				_checkSpawnPositions.Add(pos);
 			}
-			string mode = _checkPhysics ? "physics" : "gameplay";
-			float budget = _checkPhysics ? PhysicsCheckSeconds : GameplayCheckSeconds;
+			string mode = _demoCheck ? "demo" : (_checkPhysics ? "physics" : "gameplay");
+			float budget = _demoCheck ? DemoCheckSeconds : (_checkPhysics ? PhysicsCheckSeconds : GameplayCheckSeconds);
 			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, difficulty {_difficulty.Name}, round time {_roundTimeLimit}s)");
 		}
 		else
@@ -141,7 +175,7 @@ public partial class Main : Node2D
 			new Vector2(1080f, 360f), // right
 		};
 
-		bool allAi = _checkPhysics || _checkGameplay;
+		bool allAi = _checkPhysics || _checkGameplay || _demoCheck;
 		for (int i = 0; i < PlayerCount; i++)
 		{
 			var player = new Player { Name = PlayerTable[i].name };
@@ -185,6 +219,11 @@ public partial class Main : Node2D
 		// Menu: cycle the AI difficulty.
 		InputMap.AddAction("cycle_difficulty");
 		InputMap.ActionAddEvent("cycle_difficulty", new InputEventKey { PhysicalKeycode = Key.Tab });
+
+		// Demo mode: watch all-AI play (menu) / leave the demo (during play).
+		InputMap.AddAction("demo");
+		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.Enter });
+		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.KpEnter });
 	}
 
 	private static void AddMoveAction(string action, Key primary, Key alternative)
@@ -201,13 +240,14 @@ public partial class Main : Node2D
 			$"Pass the felstone - the hound chases whoever carries it!\n" +
 			$"Difficulty: {_difficulty.Name} (Tab cycles)\n" +
 			$"Move: WASD/arrows (touch: stick) · Pass: SPACE or the pad · First survive, last one standing wins\n" +
-			$"Press SPACE or tap to start");
+			$"Press SPACE or tap to start · ENTER for the all-AI demo (auto after {MenuAutoDemoSeconds:F0}s idle)");
 	}
 
 	// ---------- Game flow ----------
 
-	private void StartGame()
+	private void StartGame(bool demo = false)
 	{
+		_demo = demo;
 		foreach (Player player in _players)
 		{
 			player.Lives = StartingLives;
@@ -216,11 +256,16 @@ public partial class Main : Node2D
 			player.SimEnabled = false;
 			player.ResetForNewGame();
 		}
+		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
+		_players[0].IsHuman = !demo && !_checkPhysics && !_checkGameplay && !_demoCheck;
 
 		_round = 0;
-		_state = GameState.Playing;
+		_menuIdle = 0f;
+		_demoRestart = 0f;
+		_state = demo ? GameState.Demo : GameState.Playing;
 		_menuOverlay.HideOverlay();
 		_gameOverOverlay.HideOverlay();
+		_hud.SetDemo(demo);
 		_touchStick.Active = true;
 		StartRound();
 	}
@@ -250,6 +295,7 @@ public partial class Main : Node2D
 		_hound.GlobalPosition = _houndSpawn;
 		_hound.Velocity = Vector2.Zero;
 		_hound.ResetForRound(_round, _difficulty.HoundSpeedMult);
+		_hound.Mode = ResolveHoundMode();
 
 		// Random carrier among the survivors (WC3: "a random player begins each
 		// round holding the felstone").
@@ -263,8 +309,30 @@ public partial class Main : Node2D
 		_hound.Target = holder;
 		_stone.AttachTo(holder);
 
-		_hud.Update(_round, _roundTime, _difficulty.Name);
-		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)})");
+		_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode}");
+		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
+	}
+
+	/// Per-round hound pursuit mode. Fixed choice from the CLI wins; Mix rolls
+	/// per round with weights by difficulty (Easy = mostly straight-line,
+	/// Hard = all three modes in play).
+	private HoundMode ResolveHoundMode()
+	{
+		if (_houndModeChoice != HoundMode.Mix)
+		{
+			return _houndModeChoice;
+		}
+
+		double roll = GD.RandRange(0.0, 1.0);
+		if (_difficulty.HoundSpeedMult < 0.9f)
+		{
+			return roll < 0.8 ? HoundMode.Seek : HoundMode.Intercept;
+		}
+		if (_difficulty.HoundSpeedMult > 1.05f)
+		{
+			return roll < 0.25 ? HoundMode.Seek : (roll < 0.65 ? HoundMode.Intercept : HoundMode.CutOff);
+		}
+		return roll < 0.4 ? HoundMode.Seek : (roll < 0.8 ? HoundMode.Intercept : HoundMode.CutOff);
 	}
 
 	private Vector2 SampleSpawnPoint(Rect2 area, List<Vector2> placed, float minPlayerDistance, Vector2 houndSpawn, float minHoundDistance)
@@ -309,7 +377,7 @@ public partial class Main : Node2D
 	/// that redirect is the "sling".
 	private void RequestPass(Player from)
 	{
-		if (_state != GameState.Playing || _roundIntro > 0f)
+		if ((_state != GameState.Playing && _state != GameState.Demo) || _roundIntro > 0f)
 		{
 			return;
 		}
@@ -388,6 +456,7 @@ public partial class Main : Node2D
 	{
 		_biteCount++;
 		_roundsCompleted++;
+		_hound.OnBite(); // elastic squash impulse on the hound
 		victim.Lives--;
 		victim.IsHolder = false;
 		GD.Print($"[bite] {victim.PlayerName} {reason} - lives left: {victim.Lives}");
@@ -410,10 +479,32 @@ public partial class Main : Node2D
 
 	private int Survivors() => _players.Count(p => !p.Eliminated);
 
+	/// Leave the demo: back to the menu, simulation frozen, stick released.
+	private void ExitDemo()
+	{
+		GD.Print($"[demo] stopped after {_demoChecks}s: watchdog checks={_demoChecks}, " +
+			$"violations={_demoViolations}, passes={_passCount}, bites={_biteCount}, " +
+			$"rounds={_roundsCompleted}, survivors={Survivors()}");
+		_demo = false;
+		_state = GameState.Menu;
+		SetSimulation(false);
+		_menuIdle = 0f;
+		_menuOverlay.ShowOverlay();
+		_hud.SetDemo(false);
+		_touchStick.Active = false;
+	}
+
 	private void EndGame()
 	{
 		_state = GameState.GameOver;
 		SetSimulation(false);
+		if (_demo)
+		{
+			// Demo/training loop: restart the all-AI game after a short beat so
+			// the watchdog keeps running (headless --demo) or the attract mode
+			// keeps playing (in-game demo).
+			_demoRestart = 3f;
+		}
 		_touchStick.Active = false;
 
 		Player? winner = _players.FirstOrDefault(p => !p.Eliminated);
@@ -445,22 +536,35 @@ public partial class Main : Node2D
 			GetTree().Quit(RunGameplayCheck() ? 0 : 1);
 			return;
 		}
+		if (_demoCheck && _checkElapsed >= DemoCheckSeconds)
+		{
+			GetTree().Quit(RunDemoCheck() ? 0 : 1);
+			return;
+		}
 
 		switch (_state)
 		{
 			case GameState.Menu:
+				// Attract mode: after a while idle on the menu, the AI plays itself.
+				_menuIdle += dt;
+				if (_menuIdle >= MenuAutoDemoSeconds)
+				{
+					StartGame(demo: true);
+					break;
+				}
 				if (Input.IsActionJustPressed("cycle_difficulty"))
 				{
-					int index = 0;
-					for (int i = 0; i < AiProfile.All.Count; i++)
-					{
-						if (ReferenceEquals(AiProfile.All[i], _difficulty))
-						{
-							index = i;
-						}
-					}
-					_difficulty = AiProfile.All[(index + 1) % AiProfile.All.Count];
+					_menuIdle = 0f;
+					// Index-based cycling: landing on the Procedural slot re-rolls
+					// a fresh random profile every time.
+					_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
+					_difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
 					UpdateMenuText();
+				}
+				if (Input.IsActionJustPressed("demo"))
+				{
+					StartGame(demo: true);
+					break;
 				}
 				if (Input.IsActionJustPressed("pass_p1"))
 				{
@@ -469,6 +573,24 @@ public partial class Main : Node2D
 				break;
 
 			case GameState.Playing:
+			case GameState.Demo:
+				if (_state == GameState.Demo)
+				{
+					// Leave the demo: back to the menu (any pass input).
+					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("demo"))
+					{
+						ExitDemo();
+						break;
+					}
+					// Training watchdog: verify nobody escaped or disappeared.
+					_demoWatch -= dt;
+					if (_demoWatch <= 0f)
+					{
+						_demoWatch = 1f;
+						DemoWatchdogTick();
+					}
+				}
+
 				if (_roundIntro > 0f)
 				{
 					_roundIntro -= dt;
@@ -481,8 +603,9 @@ public partial class Main : Node2D
 
 				_roundTime -= dt;
 
-				// Human pass (the pad fires the same action on touch).
-				if (_players[0].IsHolder && _stone.State == FelStoneState.Held &&
+				// Human pass (the pad fires the same action on touch) — never in demo.
+				if (_state == GameState.Playing &&
+					_players[0].IsHolder && _stone.State == FelStoneState.Held &&
 					Input.IsActionJustPressed("pass_p1"))
 				{
 					RequestPass(_players[0]);
@@ -502,10 +625,19 @@ public partial class Main : Node2D
 					}
 				}
 
-				_hud.Update(_round, _roundTime, _difficulty.Name);
+				_hud.Update(_round, _roundTime, $"{_difficulty.Name} · hound {_hound.Mode}");
 				break;
 
 			case GameState.GameOver:
+				if (_demo && _demoRestart > 0f)
+				{
+					_demoRestart -= dt;
+					if (_demoRestart <= 0f)
+					{
+						StartGame(demo: true);
+						break;
+					}
+				}
 				if (Input.IsActionJustPressed("pass_p1"))
 				{
 					StartGame();
@@ -516,6 +648,84 @@ public partial class Main : Node2D
 
 	// ---------- Self-checks (CI gate) ----------
 
+	/// Demo-mode training watchdog: once per second, verify every living
+	/// contestant (and the hound) is present, visible, and inside the arena.
+	/// Any escape/disappearance counts as a violation instead of passing silently.
+	private void DemoWatchdogTick()
+	{
+		_demoChecks++;
+		foreach (Player player in _players)
+		{
+			if (player.Eliminated)
+			{
+				continue;
+			}
+			Vector2 pos = player.GlobalPosition;
+			if (float.IsNaN(pos.X) || float.IsNaN(pos.Y) ||
+				!_arena.Bounds.Grow(2f).HasPoint(pos) || !player.Visible)
+			{
+				_demoViolations++;
+				GD.PrintErr($"[demo watchdog] {player.PlayerName} invalid state: " +
+					$"pos={pos}, visible={player.Visible}");
+			}
+		}
+
+		Vector2 houndPos = _hound.GlobalPosition;
+		if (float.IsNaN(houndPos.X) || float.IsNaN(houndPos.Y) ||
+			!_arena.Bounds.Grow(2f).HasPoint(houndPos))
+		{
+			_demoViolations++;
+			GD.PrintErr($"[demo watchdog] felhound invalid state: pos={houndPos}");
+		}
+
+		if (_demoChecks % 10 == 0)
+		{
+			GD.Print($"[demo {_demoChecks}s] checks={_demoChecks}, violations={_demoViolations}, " +
+				$"passes={_passCount}, bites={_biteCount}, rounds={_roundsCompleted}, " +
+				$"survivors={Survivors()}");
+		}
+	}
+
+	private bool RunDemoCheck()
+	{
+		var errors = new List<string>();
+
+		if (_demoViolations > 0)
+		{
+			errors.Add($"watchdog violations: {_demoViolations}");
+		}
+		if (_demoChecks < 5)
+		{
+			errors.Add($"too few watchdog ticks ({_demoChecks}) - demo never ran");
+		}
+		if (_passCount < 1)
+		{
+			errors.Add("AI never passed the felstone in demo");
+		}
+		if (_roundsCompleted < 1)
+		{
+			errors.Add("no round completed in demo");
+		}
+		foreach (Player player in _players)
+		{
+			if (float.IsNaN(player.GlobalPosition.X) || float.IsNaN(player.GlobalPosition.Y))
+			{
+				errors.Add($"{player.PlayerName}: position is NaN");
+			}
+		}
+
+		bool passed = errors.Count == 0;
+		foreach (string error in errors)
+		{
+			GD.PrintErr("DEMO CHECK FAIL: " + error);
+		}
+		GD.Print($"DEMO CHECK: {(passed ? "PASS" : "FAIL")} " +
+			$"(watchdogTicks={_demoChecks}, violations={_demoViolations}, passes={_passCount}, " +
+			$"lifeLosses={_biteCount}, rounds={_roundsCompleted}, survivors={Survivors()}, " +
+			$"difficulty={_difficulty.Name})");
+		return passed;
+	}
+
 	private bool RunPhysicsCheck()
 	{
 		var errors = new List<string>();
@@ -523,6 +733,14 @@ public partial class Main : Node2D
 
 		foreach (Player player in _players)
 		{
+			if (player.Eliminated)
+			{
+				continue;
+			}
+			if (!player.Visible)
+			{
+				errors.Add($"{player.PlayerName} disappeared (invisible while alive)");
+			}
 			Vector2 pos = player.GlobalPosition;
 			if (float.IsNaN(pos.X) || float.IsNaN(pos.Y))
 			{
