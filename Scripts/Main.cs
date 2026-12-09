@@ -738,6 +738,25 @@ public partial class Main : Node2D
 		}
 	}
 
+	/// Mouse input (user): a left click PASSES during play — gameplay only.
+	/// Handled here, NOT as a pass_p1 action event, so the menu stays exactly
+	/// as it is (buttons + Space; a click on Difficulty must not start the
+	/// game) and the demo keeps its Space/tap-to-exit. Touch devices are
+	/// skipped: taps belong to the stick + PASS pad there.
+	public override void _UnhandledInput(InputEvent @event)
+	{
+		if (_quitForHelp || DisplayServer.IsTouchscreenAvailable() || _state != GameState.Playing)
+		{
+			return;
+		}
+		// MOUSE_BUTTON_LEFT = 1; the 4.7 C# binding exposes ButtonIndex
+		// without the MouseButtonIndex enum name in scope — compare as int.
+		if (@event is InputEventMouseButton { Pressed: true } btn && (int)btn.ButtonIndex == 1)
+		{
+			RequestPass(_players[0]); // validates holder/stone/intro internally
+		}
+	}
+
 	public override void _PhysicsProcess(double delta)
 	{
 		if (_quitForHelp)

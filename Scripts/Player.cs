@@ -221,11 +221,30 @@ public partial class Player : CharacterBody2D
 		}
 	}
 
-	private static Vector2 HumanInput()
+	// Mouse-follow (user): on mouse devices the contestant RUNS TOWARDS the
+	// cursor and idles inside the dead zone. Keyboard stays as a fallback;
+	// touch devices keep the stick (a touch would otherwise read as a mouse
+	// position there). Gameplay only — the menu is untouched.
+	private const float MouseDeadZone = 40f;
+	private static readonly bool TouchDevice = DisplayServer.IsTouchscreenAvailable();
+
+	private Vector2 HumanInput()
 	{
-		// Keyboard wins when it is used; otherwise the touch joystick drives.
+		// Keyboard wins when it is used; then mouse-follow; stick last.
 		Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
-		return keyboard.LengthSquared() > 0.001f ? keyboard : TouchStick.Direction;
+		if (keyboard.LengthSquared() > 0.001f)
+		{
+			return keyboard;
+		}
+		if (!TouchDevice)
+		{
+			Vector2 toMouse = GetGlobalMousePosition() - GlobalPosition;
+			if (toMouse.LengthSquared() > MouseDeadZone * MouseDeadZone)
+			{
+				return toMouse.Normalized();
+			}
+		}
+		return TouchStick.Direction;
 	}
 
 	/// AI steering: decisions happen on a reaction-time cadence; movement
