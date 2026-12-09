@@ -21,6 +21,10 @@ public partial class Marble : RigidBody2D
 		GravityScale = 0f; // top-down game
 		LinearDamp = 0.45f;
 		PhysicsMaterialOverride = new PhysicsMaterial { Friction = 0.08f, Bounce = 0.35f };
+		// Continuous collision detection: pile-up impulses can spike velocities;
+		// CCD stops fast marbles from tunnelling through the thin walls
+		// (especially on slow devices with long physics steps).
+		ContinuousCd = RigidBody2D.CcdMode.CastShape;
 
 		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
 

@@ -376,7 +376,10 @@ public partial class Main : Node2D
 				continue;
 			}
 
-			if (!_arena.Bounds.HasPoint(pos))
+			// Small tolerance: transient solver penetration (< 2 px into the
+			// wall) during pile-ups is not an escape; tunnelling would put the
+			// marble far outside the wall thickness.
+			if (!_arena.Bounds.Grow(2f).HasPoint(pos))
 			{
 				errors.Add($"marble escaped arena at {pos}");
 			}
