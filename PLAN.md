@@ -64,6 +64,26 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
 - Desktop: WASD/arrows move, `Space` pass. Touch: pad = pass (move joystick
   comes in the touch phase). Both bind to one input action each.
 
+## Architecture — growth seams (v0.2.4.0 refactor)
+
+Main.cs was a 930-line god object (flow + CLI + checks + watchdog + sampler).
+The refactor extracted three seams so the codebase can grow without touching
+flow code; behavior is identical (same checks, same numbers):
+
+| Seam | File | Grows by… |
+|---|---|---|
+| CLI | `Scripts/CliOptions.cs` | adding a flag (`--seed`, `--level`, …) — parse + validate in one place |
+| Match definition | `Scripts/MatchConfig.cs` | adding a per-match knob; **the campaign builds one MatchConfig per level** (seeded difficulty, lives, round time, player count) |
+| Checks & invariants | `Scripts/CheckRunner.cs` (+ `MatchStats`) | adding a self-check / invariant / watchdog rule — new method + budget const, never in Main |
+
+Shared match counters live in `MatchStats` (one object, Main writes,
+CheckRunner reads) so checks never duplicate match state.
+
+Growth roadmap that these seams unlock (see Phase 8): campaign levels =
+`MatchConfig` instances; new mechanics (Kamehameha, sprint/blink, extra
+hounds) = new actor scripts + profile knobs, gated by CheckRunner invariants;
+arena variants are already data (`Arena.Variants`).
+
 ## Phases & checkboxes
 
 ### Phase 0 — Repo & plan setup
@@ -206,6 +226,16 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
       KAMEHAMEHA charge, sprint/blink
 - [ ] Arena theming (ice/lava/dirt/grass like the reference video) per level
 
+### Phase 9 — Refactor for growth (v0.2.4.0)
+- [x] `CliOptions.cs`: typed CLI parsing extracted from Main (`--difficulty`,
+      `--round-time`, `--hound-mode`, check flags); new flags parse here
+- [x] `MatchConfig.cs`: per-match knobs (difficulty, hound mode, round time,
+      player count, lives, intro) — the campaign will build one per level
+- [x] `CheckRunner.cs` + `MatchStats`: physics/gameplay/demo checks, demo
+      watchdog, physics-quality sampler and shared counters moved out of Main
+- [x] Main.cs 932 → 536 lines; behavior identical (all checks PASS, same
+      budgets/exit codes); build 0 errors before commit
+
 ## Verification commands (run from repo root)
 
 ```powershell
@@ -241,3 +271,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Batch v0.2.1.0 (physics polish)**: acceleration-limited contestant movement (ramp + coast, `MoveToward`), turn-rate-limited hound (arcs instead of snapping heading), wrap-safe smoothed facing (`AngleLerp`); physics check now samples speed caps + body interpenetration (>4 px) every frame and fails on any violation. Release notes: commit lines now tagged with the `#<PR>` that carried them (live v0.2.0.0 patched + `release.yml` fixed) |
 | 2026-12-09 | **Batch v0.2.2.0 (polish)**: arena palette rotates per round (grass/ice/lava/dirt, like the reference footage; visual only), bite flash feedback on the victim, release-notes tformat fix (oldest commit line no longer dropped by the notes loop). Local: physics/gameplay/demo-hard/demo-procedural all PASS (speedViolations=0, overlapViolations=0) |
 | 2026-12-09 | **Batch v0.2.3.0**: hound turn carve (TurnAccel 3200 — user-reported "runs on ice" feel fixed) + spike-tolerant speed-cap guard after reproducing a flaky CI failure 3/30 locally: instrumented proof that over-cap velocity arrives at tick start with dirLen=1 and decays under the cap (engine-level transient, self-heals ≤6 ticks); guard now fails only on sustained >8-tick overshoot. Build 0 errors before commit |
+| 2026-12-09 | **Batch v0.2.4.0 (refactor for growth)**: Main.cs god-object split into CliOptions / MatchConfig / CheckRunner(+MatchStats) seams; behavior identical; PLAN gains an Architecture section documenting the growth roadmap (campaign = MatchConfig per level, new checks in CheckRunner, arena variants as data). Build 0 errors; suite re-verified before commit |

@@ -142,7 +142,10 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 ```
 scenes/Main.tscn        Main scene (game root)
 Scripts/
-  Main.cs               Game root: state machine, rounds, passes, lives, self-checks
+  Main.cs               Game root: state machine, rounds, passes, lives
+  CliOptions.cs         Typed command-line parsing (--difficulty/--round-time/--hound-mode/checks)
+  MatchConfig.cs        Per-match knobs (difficulty, lives, round time) — campaign builds one per level
+  CheckRunner.cs        Self-checks (physics/gameplay/demo), demo watchdog, physics-quality sampler
   Arena.cs              Table bounds, walls, floor
   Player.cs             Movable contestant: keyboard + AI steering, lives, carrier state
   FelStone.cs           The hot-potato felstone: held / flying, pulse visuals
