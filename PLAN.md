@@ -19,6 +19,7 @@ graphics polish (custom shaders) comes after a working PoC.
 | Repo | `github.com/RiddleTime/HungryHungryFellhoundsGodot`, small commits | User request |
 | Branches | Develop on `dev`; `main` = protected default shipping branch (updated only via PRs from `dev`, CI must pass); `release` branch retired/deleted | User choice |
 | CI | Workflow on `main`; triggers ONLY on PRs `dev` → `main` (+ manual `workflow_dispatch`); never on plain pushes; builds Windows x64 + Linux x64; each run uploads artifacts and creates a tagged GitHub Release | User choice |
+| Branch protection | **Convention only** (private repo on Free plan can't enforce it — GitHub 403): nobody pushes directly to `main`; `dev` → PR → merge is the only path; CI gates the PR | User choice 2026-12-09 |
 
 ## Game design (PoC scope)
 
@@ -66,9 +67,8 @@ graphics polish (custom shaders) comes after a working PoC.
       per-system artifacts; tagged GitHub Release (`pr-<n>-<run_id>` / `manual-<run_id>`,
       prerelease) via `gh`
 - [x] Repo reorg via API: PR `dev` → `main` opened (#1); `release` branch deleted
-- [ ] Branch protection on `main`: PR required, CI checks required — **blocked**: classic
-      protection needs GitHub Pro on private repos (403); options: make repo public,
-      upgrade plan, or rulesets/convention instead
+- [x] Branch protection on `main`: convention only (private Free plan can't enforce —
+      GitHub 403); rule: never push to `main` directly, only via PR from `dev`
 - [ ] First PR CI run green (validates the whole export pipeline)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
@@ -95,3 +95,4 @@ dotnet build                                            # C# compiles
 | 2026-12-09 | Scaffold committed (net8.0, Compatibility renderer); physics PoC: arena + 24 marbles, headless self-check PASS 24/24. Branch model chosen: dev + release + main |
 | 2026-12-09 | Fellhound chomp mechanic (sweep-grab lunge) + AI + gameplay self-check PASS (8 marbles/15s autoplay). Branch model final: dev → PR → protected main; release branch retired |
 | 2026-12-09 | Phase 2 complete: HUD, menu/game-over overlays, 90 s timer, win condition, tap-to-start, AI gating. Physics PASS 24/24, gameplay PASS. PR #1 (dev→main) opened, CI run started; release branch deleted; branch protection blocked (private repo → Pro needed) |
+| 2026-12-09 | CI fixes: build C# before checks, zip full export dir, mono Linux editor binary (plain Linux build can't load C#), mono export templates. Branch protection decision: convention only |
