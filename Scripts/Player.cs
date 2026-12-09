@@ -111,7 +111,9 @@ public partial class Player : CharacterBody2D
 
 	private static Vector2 HumanInput()
 	{
-		return Input.GetVector("move_left", "move_right", "move_up", "move_down");
+		// Keyboard wins when it is used; otherwise the touch joystick drives.
+		Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
+		return keyboard.LengthSquared() > 0.001f ? keyboard : TouchStick.Direction;
 	}
 
 	/// AI steering: decisions happen on a reaction-time cadence; movement

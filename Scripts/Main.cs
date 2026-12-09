@@ -43,6 +43,7 @@ public partial class Main : Node2D
 	private Hud _hud = null!;
 	private Overlay _menuOverlay = null!;
 	private Overlay _gameOverOverlay = null!;
+	private TouchStick _touchStick = null!;
 
 	private readonly List<Player> _players = new();
 	private Felhound _hound = null!;
@@ -99,8 +100,11 @@ public partial class Main : Node2D
 		AddChild(_gameOverOverlay);
 		_gameOverOverlay.HideOverlay();
 
-		// Touch pad (touch devices only) binds to the same "pass_p1" action.
+		// Touch controls (touch devices only): PASS pad + move joystick, both
+		// gated — the stick only eats touches during play (Active).
 		AddChild(new TouchPads());
+		_touchStick = new TouchStick();
+		AddChild(_touchStick);
 
 		if (_checkPhysics || _checkGameplay)
 		{
@@ -196,7 +200,7 @@ public partial class Main : Node2D
 			"HUNGRY HUNGRY FELLHOUNDS",
 			$"Pass the felstone - the hound chases whoever carries it!\n" +
 			$"Difficulty: {_difficulty.Name} (Tab cycles)\n" +
-			$"Move: WASD/arrows · Pass: SPACE or the pad · First survive, last one standing wins\n" +
+			$"Move: WASD/arrows (touch: stick) · Pass: SPACE or the pad · First survive, last one standing wins\n" +
 			$"Press SPACE or tap to start");
 	}
 
@@ -217,6 +221,7 @@ public partial class Main : Node2D
 		_state = GameState.Playing;
 		_menuOverlay.HideOverlay();
 		_gameOverOverlay.HideOverlay();
+		_touchStick.Active = true;
 		StartRound();
 	}
 
@@ -409,6 +414,7 @@ public partial class Main : Node2D
 	{
 		_state = GameState.GameOver;
 		SetSimulation(false);
+		_touchStick.Active = false;
 
 		Player? winner = _players.FirstOrDefault(p => !p.Eliminated);
 		string message = winner == null
