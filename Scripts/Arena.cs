@@ -17,7 +17,9 @@ public partial class Arena : Node2D
 	/// it, centred inside (flat-to-flat = the rect's short side). Checks,
 	/// spawn sampling and the watchdog use it as the containment reference
 	/// for PLAYERS; the hound is judged against the outer octagon instead.
-	public Rect2 Bounds { get; } = new Rect2(140, 110, 1000, 500);
+	/// The height is the window-fit budget: 560 keeps the outer octagon +
+	/// wall bands (y 6..714) inside the 720px-tall window with margins.
+	public Rect2 Bounds { get; } = new Rect2(140, 80, 1000, 560);
 
 	/// Collision layer bit: the INNER walls — the players' boundary. Players
 	/// mask these + each other; the hound does NOT mask them (it passes

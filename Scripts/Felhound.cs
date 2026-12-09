@@ -79,6 +79,11 @@ public partial class Felhound : CharacterBody2D
 	// MaxTurnRadius keeps the drift at round-start speeds but lets the hound
 	// always converge on its quarry.
 	private const float MaxTurnRadius = 200f;
+	// Kite offset (user): the heading target sits a few degrees OFF the ball
+	// direction — the hound never fully rotates onto the nose angle, so its
+	// approach always cuts slightly to one side and circling contestants can
+	// kite it. (The gaze still points straight at the ball.)
+	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
 
@@ -242,7 +247,10 @@ public partial class Felhound : CharacterBody2D
 			// decoupled now: a carving hound still stares at the stone.
 			if (to.LengthSquared() > 1f)
 			{
-				float desired = to.Angle();
+				// A few degrees OFF the ball (user): the hound never fully
+				// rotates onto the nose angle — its approach always cuts
+				// slightly to one side, so circling contestants can kite it.
+				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
 				if (!_hasHeading)
 				{
 					_heading = desired; // first tick of the round: face the ball
