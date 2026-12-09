@@ -76,6 +76,60 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 - `gh` CLI is not installed locally — use the GitHub REST API via
   `Invoke-RestMethod` with the in-memory token.
 
+## Fast-run playbook (copy-paste; do NOT re-derive)
+
+One-liners for the repeated operations. All GitHub calls use an in-memory token
+(see Credentials); `$h` below is the auth header hashtable.
+
+**Current state snapshot (update when it changes):** version `0.1.0.0`, last
+release `v0.1.0.0` (tag on merge commit `d07c9dc`), `dev` == `main` history.
+Next version to cut: bump both version fields to `0.1.0.1` (or `0.2.0.0` for a
+feature batch) BEFORE opening the PR, so the release carries the new version.
+
+**1. Verify locally (run before every push):**
+
+```powershell
+dotnet build
+$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+& $godot --headless --path . --check-physics --quit-after 5000                    # PHYSICS CHECK: PASS
+& $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # GAMEPLAY CHECK: PASS
+```
+
+**2. GitHub state (tags / releases / open PRs / recent CI runs):**
+
+```powershell
+$cred = "protocol=https`nhost=github.com`n`n" | git credential fill
+$tok = ($cred | Select-String '^password=').ToString().Substring(9)
+$h = @{ Authorization = "Bearer $tok"; Accept = 'application/vnd.github+json' }
+$repo = 'https://api.github.com/repos/RiddleTime/HungryHungryFellhoundsGodot'
+(Invoke-RestMethod "$repo/pulls?state=open" -Headers $h) | ForEach-Object { "#$($_.number) $($_.title)" }
+(Invoke-RestMethod "$repo/actions/runs?per_page=8" -Headers $h).workflow_runs |
+  ForEach-Object { "$($_.id) $($_.status)/$($_.conclusion) $($_.head_branch) $($_.event)" }
+```
+
+**3. Merge a green PR + cut the release (one batch = one tag):**
+
+```powershell
+$pr = Invoke-RestMethod "$repo/pulls/N" -Headers $h            # check mergeable + head sha == local dev HEAD
+git rev-parse HEAD                                              # must equal $pr.head.sha, CI green on that sha
+Invoke-RestMethod "$repo/pulls/N/merge" -Method Put -Headers $h -Body (@{merge_method='merge'} | ConvertTo-Json)
+$main = Invoke-RestMethod "$repo/git/ref/heads/main" -Headers $h   # merge commit sha
+Invoke-RestMethod "$repo/git/refs" -Method Post -Headers $h -Body (@{ref='refs/tags/vX.Y.Z.W'; sha=$main.object.sha} | ConvertTo-Json)
+git fetch origin; git merge --ff-only origin/main               # sync local dev with main
+```
+
+Creating the tag via the API on `main`'s head is the lightweight-tag path —
+no local tag push needed, and it respects the no-direct-push-to-main rule.
+
+**4. Watch the release run:** poll `"$repo/actions/runs?per_page=5"` until the
+`release.yml` run on the new tag is `completed/success`, then confirm the
+release: `"$repo/releases"` → `prerelease=False`, both zips attached.
+
+**Don't redo:** CI workflow fixes (quit-after nets are 5000/60000 — settled);
+export template paths; mono binary discovery; release-notes generation (all
+working since v0.0.0.0/v0.0.0.1). Don't push tags from `dev`; don't open a PR
+whose head isn't CI-verified; don't run more than one full CI round per batch.
+
 ## Misc
 
 - Small, focused commits with clear messages.
