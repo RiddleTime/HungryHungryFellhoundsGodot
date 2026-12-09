@@ -68,7 +68,40 @@ public sealed class AiProfile
 		HoundSpeedMult = 1.15f,
 	};
 
-	public static readonly IReadOnlyList<AiProfile> All = new[] { Easy, Normal, Hard };
+	/// Menu slot: selecting it re-rolls a fresh random profile (see
+	/// MakeProcedural) so every pick is a different flavor of challenge.
+	public static readonly AiProfile ProceduralSlot = new() { Name = "Procedural" };
+
+	public static readonly IReadOnlyList<AiProfile> All = new[] { Easy, Normal, Hard, ProceduralSlot };
+
+	/// Procedural difficulty: every parameter is randomized between the Easy
+	/// and Hard bounds, so no two rolls play the same. Seeded (the seed is in
+	/// the name) so a run can be reproduced — the campaign ladder will build
+	/// on this: one seed per level -> one difficulty per level.
+	public static AiProfile MakeProcedural()
+	{
+		int seed = (int)GD.RandRange(0, 999999);
+		var rng = new System.Random(seed);
+
+		float Between(float easyValue, float hardValue) =>
+			easyValue + (float)rng.NextDouble() * (hardValue - easyValue);
+
+		return new AiProfile
+		{
+			Name = $"Procedural #{seed % 100000:D5}",
+			SpeedMult = Between(Easy.SpeedMult, Hard.SpeedMult),
+			ReactionTime = Between(Easy.ReactionTime, Hard.ReactionTime),
+			PassThreshold = Between(Easy.PassThreshold, Hard.PassThreshold),
+			TargetSmarts = Between(Easy.TargetSmarts, Hard.TargetSmarts),
+			Jitter = Between(Easy.Jitter, Hard.Jitter),
+			PanicChance = Between(Easy.PanicChance, Hard.PanicChance),
+			HoundSpeedMult = Between(Easy.HoundSpeedMult, Hard.HoundSpeedMult),
+		};
+	}
+
+	/// Swap the procedural menu slot for an actual rolled profile.
+	public static AiProfile Materialize(AiProfile profile) =>
+		ReferenceEquals(profile, ProceduralSlot) ? MakeProcedural() : profile;
 
 	public static AiProfile FromName(string name)
 	{

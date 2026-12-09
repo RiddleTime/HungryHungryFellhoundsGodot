@@ -101,11 +101,54 @@ public partial class Player : CharacterBody2D
 		Vector2 direction = IsHuman ? HumanInput() : RunAi(dt);
 		Velocity = direction * (BaseSpeed * Profile.SpeedMult);
 		MoveAndSlide();
+		ContainmentWatchdog();
 
 		_holderGlow.Visible = IsHolder;
 		if (direction.LengthSquared() > 0.01f)
 		{
 			_body.Rotation = direction.Angle();
+		}
+	}
+
+	/// Hard guarantee: a contestant can never escape the arena or disappear.
+	/// Walls should already do this — the watchdog is the belt-and-braces net
+	/// (solver glitches, NaN physics, visibility bugs): anything off-model is
+	/// corrected and logged, so the sim self-heals instead of losing a player.
+	private void ContainmentWatchdog()
+	{
+		Vector2 pos = GlobalPosition;
+
+		if (float.IsNaN(pos.X) || float.IsNaN(pos.Y))
+		{
+			GD.PrintErr($"[watchdog] {PlayerName}: NaN position — resetting to arena centre");
+			if (GetParent() is Arena arena)
+			{
+				GlobalPosition = arena.Bounds.GetCenter();
+			}
+			Velocity = Vector2.Zero;
+			return;
+		}
+
+		if (GetParent() is Arena table)
+		{
+			Rect2 bounds = table.Bounds;
+			Vector2 clamped = pos;
+			bool escaped = false;
+			if (clamped.X < bounds.Position.X) { clamped.X = bounds.Position.X; escaped = true; }
+			if (clamped.X > bounds.End.X) { clamped.X = bounds.End.X; escaped = true; }
+			if (clamped.Y < bounds.Position.Y) { clamped.Y = bounds.Position.Y; escaped = true; }
+			if (clamped.Y > bounds.End.Y) { clamped.Y = bounds.End.Y; escaped = true; }
+			if (escaped)
+			{
+				GD.PrintErr($"[watchdog] {PlayerName}: escaped to {pos} — clamped back to {clamped}");
+				GlobalPosition = clamped;
+			}
+		}
+
+		if (!Visible)
+		{
+			GD.PrintErr($"[watchdog] {PlayerName}: disappeared — restoring visibility");
+			Visible = true;
 		}
 	}
 

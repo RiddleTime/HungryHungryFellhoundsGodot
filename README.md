@@ -29,6 +29,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 | `WASD` / arrow keys | Move (P1) |
 | `Space` | Pass the felstone (when you carry it) / start / restart |
 | `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard |
+| `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle) |
 | Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
 | Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart |
 
@@ -46,6 +47,28 @@ pass-target smarts, plus the hound's own speed multiplier.
 
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
 Levels scale on top: each round the hound's base speed climbs.
+
+A fourth menu slot — **Procedural** — re-rolls every parameter randomly between
+the Easy and Hard bounds (seeded; the rolled seed is in the name), so no two
+runs play the same. CLI: `--difficulty procedural`.
+
+### Hound pursuit modes
+
+The hound's basic behaviour is a straight-line chase at the carrier (the WC3
+map's behaviour). Skill variants are mixed per round and weighted by
+difficulty:
+
+| Mode | Behaviour |
+|---|---|
+| Seek | straight line at the carrier |
+| Intercept | aims ahead of the carrier's velocity (predictive chase) |
+| CutOff | aims past the carrier toward the walls, herding them into corners |
+| Mix | default: rolls per round (Easy ≈ mostly Seek, Hard uses all three) |
+
+CLI: `--hound-mode seek|intercept|cutoff|mix`; the HUD shows the round's mode.
+The hound is also **elastic**: a spring-driven squash & stretch (underdamped —
+it wobbles and overshoots like jelly) purely visual, physics stay rigid-body
+correct, and a bite fires a squash impulse that rebounds.
 
 ## Download & run
 
@@ -83,6 +106,10 @@ too-small net kills the app before the check ever completes:
 
 # Gameplay: all-AI autoplay for 22 s — passes happen, rounds resolve, lives are lost
 ... --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
+
+# Demo training: all-AI demo mode for 30 s with the containment watchdog —
+# nobody escapes/disappears (violations must be 0), AI keeps passing + resolving rounds
+... --headless --path . --demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
 ```
 
 To export desktop builds, the repo ships `export_presets.cfg` for
@@ -146,3 +173,16 @@ Scripts/
   human-input path as the keyboard; it only listens for touches during play, so
   menu taps always reach the overlay. Both controls are created only on touch
   devices and hug the viewport corners at any aspect ratio.
+- **No escapes / no disappearances**: every contestant runs a per-frame
+  containment watchdog (`Player.ContainmentWatchdog`) — a NaN position resets
+  to the arena centre, anything outside the arena is clamped back in, and a
+  living contestant that somehow goes invisible is restored; each correction is
+  logged. The demo-mode watchdog and the headless checks assert the same
+  invariants continuously.
+- **Demo mode (AI training)**: an all-AI spectator mode (`Enter` in the menu,
+  or auto-start after 25 s idle; loops after game over). A once-per-second
+  watchdog verifies every living contestant and the hound is present, visible
+  and inside the arena, logging a telemetry line every 10 s. Headless:
+  `--demo` runs it for a 30 s game-time budget and exits `DEMO CHECK: PASS/FAIL`
+  — the 2D scene is the validation stand-in for the (future) 2D-coordinate
+  game, so the same AI + watchdog harness trains and gates it.
