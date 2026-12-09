@@ -168,7 +168,9 @@ Scripts/
   coast to a stop instead of snapping), turn-rate-limited hound (it arcs
   instead of making instant 180s), wrap-safe smoothed facing; the physics
   check samples speed caps and body interpenetration (>4 px overlap) every
-  frame, so momentum regressions fail the build.
+  frame, so momentum regressions fail the build. The speed-cap guard fails only
+  on *sustained* overshoot (>8 ticks): rare engine-level velocity transients
+  self-heal within a few ticks and must not red the build.
 - **Arena variants**: the floor/wall palette rotates per round (grass / ice /
   lava / dirt), mirroring the reference footage's arena variety — visual only,
   physics unchanged. Bites flash the victim red as feedback.
