@@ -29,7 +29,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
   the hound spikes to ×2.00 toward the new carrier with a "HAAA" blast, then
   **ramps back down toward base over ~1.5 s** — a catch does not cut it short
   (the stone moves too fast for that); each new pass re-spikes it.
-- Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
+- Every throw starts a **1.1 s pass cooldown**: while the countdown ring runs
   around the carrier you **cannot pass again** — run and hope it ends (the
   ring vanishing = ready to pass).
 - Every contestant also has a **teleport blink** (10 s cooldown): jump straight
@@ -111,7 +111,7 @@ time-to-bite dropping to 0.35 s, whichever comes first. The panic roll happens
 once per release window: a fumble freezes the carrier for 0.4 s — that's how
 weak AI gets bitten.
 
-Throwing the stone starts a **pass cooldown** (a fixed 2.2 s skill cooldown):
+Throwing the stone starts a **pass cooldown** (a fixed 1.1 s skill cooldown):
 while the countdown ring runs around the carrier you **cannot pass again** —
 you run and hope it ends.
 The intended rhythm is catch → kite → charge ready → cooldown done →
