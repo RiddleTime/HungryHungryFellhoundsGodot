@@ -84,7 +84,7 @@ public partial class MenuScreen : CanvasLayer
 		// ASCII-only + no digits yet: Main fills the auto-demo seconds in.
 		_hintLabel = new Label
 		{
-			Text = "Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad",
+			Text = "Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc",
 			HorizontalAlignment = HorizontalAlignment.Center,
 		};
 		_hintLabel.AddThemeFontSizeOverride("font_size", 16);
@@ -109,7 +109,7 @@ public partial class MenuScreen : CanvasLayer
 		_campaignButton.Text = $"Campaign - Level {level}  (C)";
 
 	public void SetAutoDemoHint(float seconds) =>
-		_hintLabel.Text = $"Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad\n" +
+		_hintLabel.Text = $"Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc\n" +
 			$"The all-AI demo also starts by itself after {seconds:F0} s idle on this screen.";
 
 	// ---------- Building blocks ----------
