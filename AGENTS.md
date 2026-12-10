@@ -115,23 +115,27 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.9.0`
-(hound convergence batch: the hound now BITES kiters instead of orbiting them —
-tighter turn cap + faster ice ramp + tiny speed bump; new `--check-catch`
-anti-loop regression gate in CI; cut via PR #26 → tag `v0.5.9.0`, main
-`13a61e4`). `dev` is in sync with `main` past that release. Current gameplay
+**Current state snapshot (update when it changes):** version `0.5.10.0`
+(pass-skill cooldown batch: every throw starts a 2.2 s cooldown synced to the
+hound's charge reaching release strength — the carrier cannot pass again while
+the countdown ring runs; cut via PR #27 → tag `v0.5.10.0`, main `e48411d`).
+`dev` is in sync with `main` past that release. Note: the first release-run
+attempt hung on the "Create release" step (runner glitch — baseline is 5-9 s);
+it was cancelled and the full rerun (run `48617593388`) published cleanly. Current gameplay
 standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
-×1.60, reset on every catch); hound = the drifting/lazy carve
+×1.60, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
+synced to the charge reaching release strength; the carrier cannot re-pass
+while the countdown ring runs, reset at round start); hound = the drifting/lazy carve
 (`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
-instantly, snap recovery 30–60% @ 500 px/s²); true-circle arena + hound-only
+instantly, BaseSpeed 310 (+22/round, +3.5/s), snap recovery 30–60% with a charge-scaled ramp 300->500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
 cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
 option (persisted); name tags; AI reactions are human-like (emergency sling
 fires immediately as a reflex, planned sling after a short scaled delay,
-carrier flees from a stale hound spot); campaign = groundwork only (`Campaign.cs`
+carrier flees from a stale hound spot; the hound commits to redirects with a difficulty-scaled delay); campaign = groundwork only (`Campaign.cs`
 seeded levels — per-level match params not yet applied); check budgets
 6 s / 30 s / 20 s / 40 s game time (physics / gameplay / catch / demo). Hound-arc history: the mistaken `v0.5.3.0`
 (tight "video-fidelity" arc) was DELETED (release + tag); `v0.5.4.0` REVERTED

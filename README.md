@@ -26,6 +26,9 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**
   (1.2 s of calm, then speed climbing up to ×1.60, shown as a live counter
   above the hound) — pass before it peaks and bites.
+- Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
+  around the carrier you **cannot pass again** — run and hope it ends (the
+  ring vanishing = ready to pass).
 - The hound gets **faster during the round**, and every new round starts faster.
 - **Bitten**: lose a life. Three lives each. At zero lives you're eliminated.
   There is **no round timer** — the match is last-man-standing.
@@ -73,7 +76,7 @@ Run `--cli-help` for the full list. The headline flags:
 | `--players 1..8` | Contestant count (default `4`) |
 | `--round-time SECS` | Round time limit — default `0` = **last-man-standing** (no timer); the headless checks set it to resolve rounds fast |
 | `--hound-mode seek\|intercept\|cutoff\|mix` | Hound pursuit label for the round (default `mix`; see below) |
-| `--check-physics` / `--check-gameplay` / `--check-demo` | Headless self-checks (CI gates; budgets 6 s / 30 s / 40 s game time; see below) |
+| `--check-physics` / `--check-gameplay` / `--check-catch` / `--check-demo` | Headless self-checks (CI gates; budgets 6 s / 30 s / 20 s / 40 s game time; see below) |
 | `--cli-help` | Print usage and quit |
 
 > `--cli-help`, not `--help`/`-h`: the Godot engine consumes `--help`/`-h`
@@ -130,20 +133,21 @@ run at the **felstone itself** (held or mid-flight) — with the current move
 mechanic (settled after the v0.5.3.0 arc retune was reverted in favour of the
 drifting carve):
 
-- **Speed**: base 290 u/s (faster than any runner's 275), +22 per round,
+- **Speed**: base 310 u/s (faster than any runner's 275), +22 per round,
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
   KAMEHAME-HAAA charge (up to ×1.60).
 - **Drifting, lazy arcs**: it runs where its body points — the heading turns
   toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
-  250 px so it still converges at high speed). Wide, lazy turns; circling
+  200 px so it still converges at high speed). Wide, lazy turns; circling
   contestants can kite it. A **10° kite offset** keeps every approach cutting
   slightly to one side, so the nose never fully locks.
 - **Gaze decoupled from movement**: the drawn hound always rotates toward the
   ball instantly, wherever the body happens to be heading.
 - **Sling snap**: each pass snaps the heading straight onto the new target;
-  the speed then recovers from a charge-scaled start (45% at no charge, 90%
-  at max charge), ramping back at 500 px/s² — the higher the charge built
-  during the hold, the quicker the redirect.
+  the speed then recovers from a charge-scaled start (30% at no charge, 60%
+  at max charge), ramping back on a charge-scaled accel (300 px/s² uncharged
+  → 500 at max charge) — the higher the charge built during the hold, the
+  quicker the redirect.
 - **KAMEHAME-HAAA charge**: while the stone is held, after 1.2 s of calm the
   charge climbs (+0.25/s, capped ×1.60). A live multiplier counter floats
   above the hound (yellow → angry red, shouting KAMEHAME-HAAA at the cap); a
@@ -194,6 +198,10 @@ too-small net kills the app before the check ever completes:
 # Gameplay (30 s budget): all-AI autoplay — passes happen, rounds resolve, lives are lost
 ... --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
 
+# Catch (20 s budget): forces a carrier to HOLD + kite — asserts the hound
+# BITES within budget (anti-loop convergence gate)
+... --headless --path . --check-catch --quit-after 60000                     # -> CATCH CHECK: PASS
+
 # Demo training (40 s budget): all-AI demo mode with the containment watchdog —
 # nobody escapes/disappears (violations must be 0), AI keeps passing + resolving rounds
 ... --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
@@ -211,7 +219,7 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 - `dev` is the development branch; `main` is the shipping branch and is only
   updated via pull requests from `dev`.
 - Every PR targeting `main` runs `.github/workflows/build.yml`: physics +
-  gameplay self-checks, then Windows + Linux exports uploaded as artifacts
+  gameplay + catch self-checks, then Windows + Linux exports uploaded as artifacts
   (no release is cut from PRs).
 - A proper release is cut by pushing a version tag:
 
@@ -235,7 +243,7 @@ Scripts/
   Main.cs               Game root: state machine, rounds + 3-2-1 countdown, passes, lives, campaign entry
   CliOptions.cs         Typed command-line parsing (--demo/--difficulty/--players/--round-time/--hound-mode/checks/--cli-help)
   MatchConfig.cs        Per-match knobs (difficulty, lives, round time, round intro) — campaign builds one per level
-  CheckRunner.cs        Self-checks (physics 6 s / gameplay 30 s / demo 40 s budgets), demo watchdog, speed-cap sampler
+  CheckRunner.cs        Self-checks (physics 6 s / gameplay 30 s / catch 20 s / demo 40 s budgets), demo watchdog, speed-cap sampler
   Arena.cs              True-circle play area + hound-only outer band; palette variants per round
   Player.cs             Movable contestant: keyboard/mouse/stick + AI steering, lives, carrier state, name tag
   FelStone.cs           The hot-potato felstone: held / flying (2200 u/s), pulse visuals
@@ -267,7 +275,7 @@ Scripts/
   projection (bodies slide along the wall), contestants move *through* each
   other by design, and the hound's bite is a swept distance test.
 - **Polished physics**: turn-rate-limited hound (wide drifting arcs, radius
-  capped at 250 px; the drawn gaze tracks the ball instantly, decoupled from
+  capped at 200 px; the drawn gaze tracks the ball instantly, decoupled from
   the movement heading), charge-scaled pass-snap speed recovery; the physics
   check samples speed caps every frame, so momentum regressions fail the build.
   The speed-cap guard fails only on *sustained* overshoot (>8 ticks): rare
@@ -279,12 +287,15 @@ Scripts/
   floor/wall palette rotates per round (grass / ice / lava / dirt), mirroring
   the reference footage's arena variety — visual only, physics unchanged.
   Bites flash the victim red as feedback.
-- **AI**: reaction-cadence decisions — carriers flee the hound's *future*
-  position and **kite** it in a fixed-direction circle while its charge
-  builds, releasing at charge ≥ ×1.25 or time-to-bite ≤ 0.35 s (panic fumbles
-  per profile); non-carriers hover near the carrier at standoff distance,
-  spread out, and dodge walls. Human passes aim at the contestant closest to
-  the mouse cursor.
+- **AI**: reaction-cadence decisions — carriers steer from the hound's
+  **last-seen** spot (human perception lag), flee it and **kite** it in a
+  fixed-direction circle while its charge builds, releasing at charge
+  ≥ ×1.25 or time-to-bite ≤ 0.35 s: the emergency sling fires immediately as
+  a fast reflex, the planned one after a short scaled delay (panic fumbles
+  per profile). The hound likewise commits to redirects with a difficulty-
+  scaled reaction delay. Non-carriers hover near the carrier at standoff
+  distance, spread out, and dodge walls. Human passes aim at the contestant
+  closest to the mouse cursor.
 - **Audio**: procedural sound effects — everything synthesized at runtime (no
   audio assets): pass whoosh, a dull denied blip on a pass attempted during
   the cooldown, a bright your-catch chime vs. a muted others'-catch thud, the
