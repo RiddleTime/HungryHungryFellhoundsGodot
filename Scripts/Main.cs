@@ -41,6 +41,10 @@ public partial class Main : Node2D
 	// (Easy) is a valid pick.
 	public static int MenuDifficultyIndex;
 	public static int MenuPlayerCount;
+	/// Set by CyclePlayers before the scene reload: a reload is a user-driven
+	/// menu action, so the reloaded instance must land on the menu — never
+	/// re-enter a CLI auto-launch (--demo / checks) that would hijack it.
+	private static bool _reloadToMenu;
 
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
@@ -114,6 +118,9 @@ public partial class Main : Node2D
 
 		RegisterInput();
 
+		// Rendering options (smooth edges) load before the first draw.
+		VisualOptions.Load();
+
 		_arena = new Arena();
 		AddChild(_arena);
 
@@ -137,6 +144,7 @@ public partial class Main : Node2D
 		_menu.CampaignRequested += StartCampaign;
 		_menu.DifficultyRequested += CycleDifficulty;
 		_menu.PlayersRequested += CyclePlayers;
+		_menu.SmoothEdgesRequested += CycleSmoothEdges;
 		_menu.QuitRequested += () => GetTree().Quit();
 		_menu.SetAutoDemoHint(MenuAutoDemoSeconds);
 		SyncMenuLabels();
@@ -164,10 +172,11 @@ public partial class Main : Node2D
 			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
-		else if (_cli.DemoLaunch)
+		else if (_cli.DemoLaunch && !_reloadToMenu)
 		{
 			// --demo: skip the menu and go straight into the all-AI demo
 			// (attract) mode — same mode the menu's DEMO button starts.
+			// A player-count reload (_reloadToMenu) still lands on the menu.
 			GD.Print("[demo] launched from the command line (--demo)");
 			StartGame(demo: true);
 		}
@@ -187,8 +196,8 @@ public partial class Main : Node2D
 
 		bool allAi = _cli.AnyCheck;
 		// Contestants start spread evenly on a ring inside the arena — scales to
-		// any player count (1..8). The radius derives from the diamond's
-		// inscribed circle, so every spawn is clear of all 8 wall faces.
+		// any player count (1..8). The radius derives from the arena's
+		// inscribed circle, so every spawn is clear of the wall.
 		Vector2 ringCenter = _arena.Bounds.GetCenter();
 		float ringRadius = _arena.InscribedRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)
@@ -289,6 +298,7 @@ public partial class Main : Node2D
 		_menu.SetDifficulty(_config.Difficulty.Name);
 		_menu.SetPlayers(_config.PlayerCount);
 		_menu.SetCampaignLevel(Campaign.UnlockedLevel);
+		_menu.SetSmoothEdges(VisualOptions.Antialiased);
 	}
 
 	/// Menu actions — shared by the buttons (MenuScreen events) and the
@@ -314,7 +324,18 @@ public partial class Main : Node2D
 		MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
 			? 4
 			: _config.PlayerCount + 1;
+		// The reloaded scene must show the menu with the new count, not
+		// re-enter a CLI auto-launch (see _reloadToMenu).
+		_reloadToMenu = true;
 		GetTree().ReloadCurrentScene();
+	}
+
+	private void CycleSmoothEdges()
+	{
+		_menuIdle = 0f;
+		// The setter persists the pick and repaints every canvas item.
+		VisualOptions.Antialiased = !VisualOptions.Antialiased;
+		SyncMenuLabels();
 	}
 
 	private void StartCampaign()

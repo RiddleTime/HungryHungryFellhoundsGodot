@@ -40,6 +40,13 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
   small bumps (`0.5.0.0` -> `0.5.1.0`, NOT `0.6.0.0`); only big feature
   batches bump the minor. The game is far from finished — releases are
   frequent and incremental. When unsure, ask.
+- **NO long silent waits** (user rule 2026-12-09): never sit on a polling
+  loop without answering the user. CI/release checks are QUICK one-shot API
+  calls — check, report the result immediately, act (merge when green). If
+  the user says CI is green, trust them and merge — do not re-poll. If a
+  build genuinely needs minutes, SAY SO ("building, ~2 min, I'll confirm
+  when done") and let a background watcher report — the user must never be
+  left hanging in silence.
 
 ## Branch model (convention-enforced)
 
@@ -156,9 +163,12 @@ git fetch origin; git merge --ff-only origin/main               # sync local dev
 Creating the tag via the API on `main`'s head is the lightweight-tag path —
 no local tag push needed, and it respects the no-direct-push-to-main rule.
 
-**4. Watch the release run:** poll `"$repo/actions/runs?per_page=5"` until the
-`release.yml` run on the new tag is `completed/success`, then confirm the
-release: `"$repo/releases"` → `prerelease=False`, both zips attached.
+**4. Confirm the release — quickly, no silent waits:** one-shot check
+`"$repo/releases/tags/vX.Y.Z.W"` → `prerelease=False`, both zips attached.
+If it isn't published yet (the build takes a couple of minutes), TELL the
+user it is building and set a background watcher that reports when done —
+never block silently. Same rule for PR CI: one-shot status check, report,
+merge when green — and if the user says it is green, merge immediately.
 
 **Don't redo:** CI workflow fixes (quit-after nets are 5000/60000 — settled);
 export template paths; mono binary discovery; release-notes generation (all

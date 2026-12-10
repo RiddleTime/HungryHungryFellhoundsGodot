@@ -22,10 +22,6 @@ public enum HoundMode
 public partial class Felhound : CharacterBody2D
 {
 	public const float Radius = 26f;
-	/// Collision layer bit: the hound. Its mask is the OUTER walls ONLY (see
-	/// _Ready) — it runs through players and the inner walls, roaming the
-	/// hound-only band beyond the arena.
-	public const uint HoundLayer = 4;
 	// Faster than a runner (Player.BaseSpeed = 275): the hound IS the threat —
 	// you cannot outrun it forever, you must pass the stone. Easy difficulty
 	// scales it back down (AiProfile.HoundSpeedMult).
@@ -122,7 +118,7 @@ public partial class Felhound : CharacterBody2D
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
-	private Polygon2D _body = null!;
+	private CircleBlob _body = null!;
 	// The visual's rotation: ALWAYS toward the ball (user: the hound visually
 	// looks at the ball), independent of the movement heading.
 	private float _lookAngle;
@@ -137,16 +133,11 @@ public partial class Felhound : CharacterBody2D
 
 	public override void _Ready()
 	{
-		// CharacterBody2D has no built-in shape: without this the hound would
-		// run straight through the arena walls.
-		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
-		// Layers (user ideas): the hound runs THROUGH players and THROUGH the
-		// inner arena walls — its mask is the OUTER walls ONLY, the limit of
-		// the hound-only band beyond the arena (Arena.HoundBand). Its bite is
-		// distance-based (Bites), so passing through contestants changes
-		// nothing about the threat; bodies just never block it.
-		CollisionLayer = HoundLayer;
-		CollisionMask = Arena.OuterWallLayer;
+		// No collision geometry: the true-circle arena has no wall bodies —
+		// the hound runs THROUGH players and through the inner circle (its
+		// bite is distance-based, see Bites); ContainToArena below stops it
+		// exactly at the outer circle, the limit of the hound-only band
+		// beyond the arena (Arena.HoundBand).
 		BuildVisuals();
 		BuildChargeLabel();
 	}
@@ -323,8 +314,21 @@ public partial class Felhound : CharacterBody2D
 			_currentSpeed = 0f;
 		}
 		MoveAndSlide();
+		ContainToArena();
 		UpdateElasticBody(dt);
 		UpdateChargeLabel();
+	}
+
+	/// True-circle containment: keep the hound's disc inside the OUTER
+	/// circle (the hound-only band's limit) — project back onto it and
+	/// cancel the outward velocity so it slides along the wall instead of
+	/// pushing through.
+	private void ContainToArena()
+	{
+		if (GetParent() is Arena arena)
+		{
+			arena.Contain(this, arena.OuterRadius - Radius);
+		}
 	}
 
 	/// KAMEHAME-HAAA wind-up: while the stone is HELD, wait out the calm
@@ -398,41 +402,34 @@ public partial class Felhound : CharacterBody2D
 	{
 		// Placeholder visuals: dark hound blob + snout + eyes, all under one
 		// root that gets the elastic scale + the always-ball-facing rotation
-		// (see UpdateElasticBody). Sprites/shaders later.
+		// (see UpdateElasticBody). Sprites/shaders later. CircleBlobs draw
+		// runtime circles (optionally anti-aliased) in place of Polygon2Ds.
 		_visualRoot = new Node2D { Name = "VisualRoot" };
 		AddChild(_visualRoot);
 
-		_body = new Polygon2D
+		_body = new CircleBlob
 		{
 			Color = new Color(0.55f, 0.12f, 0.12f),
-			Polygon = CirclePoints(Radius, 20),
+			Radius = Radius,
 		};
 		_visualRoot.AddChild(_body);
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(0.4f, 0.08f, 0.08f),
-			Polygon = CirclePoints(10f, 12, new Vector2(Radius - 6f, 0f)),
+			Radius = 10f,
+			Offset = new Vector2(Radius - 6f, 0f),
 		});
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
-			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, -Radius * 0.4f)),
+			Radius = 4f,
+			Offset = new Vector2(Radius * 0.4f, -Radius * 0.4f),
 		});
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
-			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, Radius * 0.4f)),
+			Radius = 4f,
+			Offset = new Vector2(Radius * 0.4f, Radius * 0.4f),
 		});
-	}
-
-	private static Vector2[] CirclePoints(float radius, int segments, Vector2 offset = new Vector2())
-	{
-		var points = new Vector2[segments];
-		for (int i = 0; i < segments; i++)
-		{
-			float angle = Mathf.Tau * i / segments;
-			points[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius + offset;
-		}
-		return points;
 	}
 }

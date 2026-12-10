@@ -78,9 +78,14 @@ public partial class TouchPads : CanvasLayer
 				if (dist <= PadRadius)
 				{
 					// Bright rim near the edge so the pad reads on any background.
-					image.SetPixel(x, y, dist > PadRadius - 5f
+					// The outer 2 px fade in alpha: a feathered silhouette instead
+					// of a hard aliased edge (the Compatibility renderer has no 2D
+					// MSAA, so textures get their own feather).
+					Color c = dist > PadRadius - 5f
 						? new Color(1, 1, 1, Mathf.Min(1f, color.A + 0.15f))
-						: color);
+						: color;
+					c.A *= Mathf.Clamp((PadRadius - dist) / 2f, 0f, 1f);
+					image.SetPixel(x, y, c);
 				}
 			}
 		}
