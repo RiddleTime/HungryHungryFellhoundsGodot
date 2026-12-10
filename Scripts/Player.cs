@@ -60,6 +60,10 @@ public partial class Player : CharacterBody2D
 	private float _fumble;        // s left of a panicked hesitation
 	private CircleBlob _body = null!;
 	private CircleBlob _holderGlow = null!;
+	private Label _tag = null!;
+	private float _tagTextWidth; // measured at build; 0 = tag not built
+	private float _tagScrollX;   // marquee offset (only moves when over-long)
+	private const float TagBoxWidth = 56f; // ~ the body's width: the marker never out-shouts the character
 
 	/// Bite feedback: brief red flash on the victim (visual only).
 	public void Flash() => _flash = 0.35f;
@@ -117,31 +121,46 @@ public partial class Player : CharacterBody2D
 			Offset = new Vector2(Radius - 4f, 0f),
 		});
 
-		// Floating name tag (user): the unique marker that makes each
-		// contestant trackable among the blobs. A plate in the contestant's
-		// own colour ties the tag to its blob; white text on it reads on
-		// every arena palette. Upright and shadow-free: the plate carries
-		// the contrast. Hidden with the body when eliminated.
-		var tag = new Label
+		// Floating name tag (user): a unique, QUIET marker above each
+		// contestant — small shadowed text, no plate: subtle enough not to
+		// out-shout the blob, still readable on every palette (same
+		// white-on-shadow trick as the hound's charge label). The box caps
+		// the footprint at ~the body's width; a name longer than the box
+		// SCROLLS through it (marquee, see _PhysicsProcess) instead of
+		// widening the marker. Hidden with the body when eliminated.
+		var box = new Control
+		{
+			Size = new Vector2(TagBoxWidth, 14f),
+			Position = new Vector2(-TagBoxWidth * 0.5f, -Radius - 28f),
+			ClipContents = true,
+		};
+		AddChild(box);
+		_tag = new Label
 		{
 			Text = PlayerName.ToUpperInvariant(),
-			Size = new Vector2(110f, 26f),
-			Position = new Vector2(-55f, -Radius - 36f),
 			HorizontalAlignment = HorizontalAlignment.Center,
 			VerticalAlignment = VerticalAlignment.Center,
 		};
-		tag.AddThemeFontSizeOverride("font_size", 14);
-		tag.AddThemeColorOverride("font_color", Colors.White);
-		var plate = new StyleBoxFlat
+		_tag.AddThemeFontSizeOverride("font_size", 10);
+		_tag.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.85f));
+		_tag.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.7f));
+		_tag.AddThemeConstantOverride("shadow_offset_x", 1);
+		_tag.AddThemeConstantOverride("shadow_offset_y", 1);
+		box.AddChild(_tag);
+
+		_tagTextWidth = _tag.GetCombinedMinimumSize().X;
+		if (_tagTextWidth > TagBoxWidth)
 		{
-			BgColor = new Color(PlayerColor, 0.9f),
-			CornerRadiusTopLeft = 7,
-			CornerRadiusTopRight = 7,
-			CornerRadiusBottomRight = 7,
-			CornerRadiusBottomLeft = 7,
-		};
-		tag.AddThemeStyleboxOverride("normal", plate);
-		AddChild(tag);
+			// Over-long name: left-align inside a text-width label and
+			// enter from the right edge of the box (marquee).
+			_tag.HorizontalAlignment = HorizontalAlignment.Left;
+			_tag.Size = new Vector2(_tagTextWidth, 14f);
+			_tagScrollX = TagBoxWidth;
+		}
+		else
+		{
+			_tag.Size = box.Size;
+		}
 	}
 
 	public override void _PhysicsProcess(double delta)
@@ -209,6 +228,18 @@ public partial class Player : CharacterBody2D
 		else
 		{
 			_body.Color = PlayerColor;
+		}
+
+		// Marquee: an over-long name scrolls through the tag box instead of
+		// widening it (see BuildVisuals). Short names stay put — zero cost.
+		if (_tagTextWidth > TagBoxWidth)
+		{
+			_tagScrollX -= 26f * dt;
+			if (_tagScrollX < -_tagTextWidth)
+			{
+				_tagScrollX = TagBoxWidth;
+			}
+			_tag.Position = new Vector2(_tagScrollX, 0f);
 		}
 	}
 
