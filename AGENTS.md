@@ -115,21 +115,25 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.11.0`
-(docs-accuracy batch: README synced with the shipped numbers + release template
-fixed — cooldown line + catch footer; older release notes swept of Hippos
-references; cut via PR #28 → tag `v0.5.11.0`, main `77cfe5f`). `dev` is in sync
-with `main` past that release. Notes: the v0.5.10.0 release-run first attempt
+**Current state snapshot (update when it changes):** version `0.5.12.0`
+(teleport blink batch: blink skill for every contestant — E / right-click /
+BLINK pad, 10 s cooldown, violet ring + departure echo + warp-chirp SFX, AI
+emergency blink; cut via PR #29 → tag `v0.5.12.0`, main `33ec9b2`). `dev` is in
+sync with `main` past that release. Notes: the v0.5.10.0 release-run first attempt
 hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
 + full rerun published cleanly; patching a release body containing the ×
 character fails (PS request-encoding mangles it → 400) — sanitize to ASCII. Current gameplay
 standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
-KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
-×1.60, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
-synced to the charge reaching release strength; the carrier cannot re-pass
-while the countdown ring runs, reset at round start); teleport blink (E key /
+KAMEHAME-HAAA charge — two stages: slight build to ×1.15 while held (1.2 s
+calm, +0.25/s), then ×2.00 SPIKE on the pass (fast snap + "HAAA" blast there)
+that RAMPS DOWN toward base over ~1.5 s; a catch does NOT reset it (the stone
+is passed/caught immediately, so a catch-reset would kill it instantly) — the
+burst decays on its own timer, each new pass re-spikes it;
+pass-skill cooldown (fixed 1.1 s skill cooldown — halved by user request, decoupled from the charge;
+the carrier cannot re-pass while the countdown ring runs, reset at round
+start); AI release threshold resynced to ×1.10; teleport blink (E key /
 right-click / BLINK touch pad, `teleport_p1` action; 10 s cooldown reset at
 round start; mouse = jump straight to the cursor, touch = blink ~300 px along
 the steering direction; AI carriers blink ~320 px away from the hound's

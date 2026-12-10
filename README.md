@@ -23,10 +23,13 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - **Pass the stone** to another contestant: the moment the stone leaves a hand,
   the hound snaps onto the new carrier. Pass at the exact right moment (hound
   at your heels) and it must re-cross the arena — that's the *sling*.
-- While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**
-  (1.2 s of calm, then speed climbing up to ×1.60, shown as a live counter
-  above the hound) — pass before it peaks and bites.
-- Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
+- While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**,
+  but it only speeds up **slightly** while charging (up to ×1.15, shown as a
+  live counter above the hound). Its **real speed is unleashed when you pass**:
+  the hound spikes to ×2.00 toward the new carrier with a "HAAA" blast, then
+  **ramps back down toward base over ~1.5 s** — a catch does not cut it short
+  (the stone moves too fast for that); each new pass re-spikes it.
+- Every throw starts a **1.1 s pass cooldown**: while the countdown ring runs
   around the carrier you **cannot pass again** — run and hope it ends (the
   ring vanishing = ready to pass).
 - Every contestant also has a **teleport blink** (10 s cooldown): jump straight
@@ -103,14 +106,14 @@ panic-fumble chance, and the hound's own speed multiplier.
 
 The carrier's pass is the shared skill moment for every profile: the carrier
 **kites** the hound in a fixed-direction circle while its KAMEHAME-HAAA charge
-builds, then **releases** — the charge hitting ×1.25, or the hound's estimated
+builds, then **releases** — the charge hitting ×1.10, or the hound's estimated
 time-to-bite dropping to 0.35 s, whichever comes first. The panic roll happens
 once per release window: a fumble freezes the carrier for 0.4 s — that's how
 weak AI gets bitten.
 
-Throwing the stone starts a **pass cooldown** (2.2 s — tuned so it ends exactly
-when the hound's charge reaches release strength): while the countdown ring
-runs around the carrier you **cannot pass again** — you run and hope it ends.
+Throwing the stone starts a **pass cooldown** (a fixed 1.1 s skill cooldown):
+while the countdown ring runs around the carrier you **cannot pass again** —
+you run and hope it ends.
 The intended rhythm is catch → kite → charge ready → cooldown done →
 full-strength pass; the ring vanishing means the next pass is allowed.
 
@@ -148,7 +151,8 @@ drifting carve):
 
 - **Speed**: base 310 u/s (faster than any runner's 275), +22 per round,
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
-  KAMEHAME-HAAA charge (up to ×1.60).
+  KAMEHAME-HAAA multiplier (slight build up to ×1.15 while held; ×2.00 spike
+  on the pass that ramps down toward base over ~1.5 s).
 - **Drifting, lazy arcs**: it runs where its body points — the heading turns
   toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
   200 px so it still converges at high speed). Wide, lazy turns; circling
@@ -156,16 +160,19 @@ drifting carve):
   slightly to one side, so the nose never fully locks.
 - **Gaze decoupled from movement**: the drawn hound always rotates toward the
   ball instantly, wherever the body happens to be heading.
-- **Sling snap**: each pass snaps the heading straight onto the new target;
-  the speed then recovers from a charge-scaled start (30% at no charge, 60%
-  at max charge), ramping back on a charge-scaled accel (300 px/s² uncharged
-  → 500 at max charge) — the higher the charge built during the hold, the
-  quicker the redirect.
-- **KAMEHAME-HAAA charge**: while the stone is held, after 1.2 s of calm the
-  charge climbs (+0.25/s, capped ×1.60). A live multiplier counter floats
-  above the hound (yellow → angry red, shouting KAMEHAME-HAAA at the cap); a
-  rising hum + chant rides the charge and a "HAAA" blast fires at the peak.
-  Every catch resets it to a fresh calm.
+- **Sling snap**: each pass snaps the heading straight onto the new target.
+  Under the KAMEHAME rework the redirect **arrives fast** — it starts at 85%
+  of the unleashed speed and ramps up quickly (the pass-unleash is the lethal
+  moment).
+- **KAMEHAME-HAAA charge (two stages)**: while the stone is held, after 1.2 s
+  of calm the charge climbs (+0.25/s) but caps at a **slight ×1.15** — only a
+  small speed-up. A live multiplier counter floats above the hound (yellow →
+  angry red); a rising hum + chant rides the build. When the stone is
+  **passed**, the hound **unleashes its real speed** — spiking to ×2.00 toward
+  the new carrier with a fast snap and a "HAAA" blast, then **ramping back down
+  toward base over ~1.5 s**. A catch does not cut the burst short (the stone is
+  passed/caught immediately, so a catch-reset would end it instantly) — it just
+  decays on its own timer, and each new pass re-spikes it.
 - **Bites are swept**: the bite tests the hound's whole movement segment
   (previous → current position), so it can't tunnel past the carrier at speed.
 - **Elastic**: a spring-driven squash & stretch (underdamped — it wobbles and
@@ -305,7 +312,7 @@ Scripts/
 - **AI**: reaction-cadence decisions — carriers steer from the hound's
   **last-seen** spot (human perception lag), flee it and **kite** it in a
   fixed-direction circle while its charge builds, releasing at charge
-  ≥ ×1.25 or time-to-bite ≤ 0.35 s: the emergency sling fires immediately as
+  ≥ ×1.10 or time-to-bite ≤ 0.35 s: the emergency sling fires immediately as
   a fast reflex, the planned one after a short scaled delay (panic fumbles
   per profile). The hound likewise commits to redirects with a difficulty-
   scaled reaction delay. Non-carriers hover near the carrier at standoff
