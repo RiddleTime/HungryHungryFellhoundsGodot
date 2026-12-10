@@ -58,6 +58,7 @@ public partial class Main : Node2D
 	private readonly List<Player> _players = new();
 	private Felhound _hound = null!;
 	private FelStone _stone = null!;
+	private Sfx _sfx = null!;
 	private Vector2 _houndSpawn;
 
 	private GameState _state = GameState.Menu;
@@ -115,6 +116,11 @@ public partial class Main : Node2D
 
 		_arena = new Arena();
 		AddChild(_arena);
+
+		// Procedural SFX (user): the audio listener is pinned to the arena
+		// centre (there is no camera in this game).
+		_sfx = new Sfx { ListenerCenter = _arena.Bounds.GetCenter() };
+		AddChild(_sfx);
 
 		CreateActors();
 
@@ -356,11 +362,21 @@ public partial class Main : Node2D
 		_round++;
 		_roundTime = _config.RoundTimeLimit;
 		_roundIntro = _config.RoundIntroDuration;
-		SetSimulation(false);
+
+		// The countdown phase (user): contestants MAY MOVE and pick a
+		// position while the hound waits at its spawn — the AI holds its
+		// spawn spot, the human steers freely; the stone and the carrier are
+		// revealed at GO (BeginPlay).
+		foreach (Player player in _players)
+		{
+			player.SimEnabled = !player.Eliminated;
+			player.HoldPosition = !player.IsHuman;
+		}
+		_hound.SimEnabled = false;
 
 		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
-		// Sampling happens in the rect, but only diamond-interior points pass
-		// (SampleSpawnPoint rejects the rect corners the diamond cut away).
+		// Sampling happens in the rect, but only circle-interior points pass
+		// (SampleSpawnPoint rejects the rect corners the circle cut away).
 		var spawnRect = _arena.Bounds.Grow(-90f);
 		var placed = new List<Vector2>();
 		foreach (Player player in _players)
@@ -381,6 +397,18 @@ public partial class Main : Node2D
 		_hound.Mode = ResolveHoundMode();
 		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
+		// The stone stays hidden until GO, and there is no carrier yet.
+		_stone.Visible = false;
+		_hound.Target = null;
+
+		_hud.Update(_round, RoundLabel());
+	}
+
+	/// GO! — the countdown ended: reveal a random carrier among the
+	/// survivors, hand them the stone, and the hound starts moving (user:
+	/// everyone picked a position first).
+	private void BeginPlay()
+	{
 		// Random carrier among the survivors (WC3: "a random player begins each
 		// round holding the felstone").
 		var survivors = _players.Where(p => !p.Eliminated).ToList();
@@ -388,14 +416,19 @@ public partial class Main : Node2D
 		foreach (Player player in _players)
 		{
 			player.IsHolder = false;
+			player.HoldPosition = false;
 		}
 		holder.IsHolder = true;
 		_hound.Target = holder;
-		_stone.AttachTo(holder);
+		_stone.AttachTo(holder); // AttachTo makes the stone visible again
+		_hound.SimEnabled = true;
 
-		_hud.Update(_round, _roundTime, $"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
+		_hud.Update(_round, RoundLabel());
 		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
 	}
+
+	private string RoundLabel() =>
+		$"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}";
 
 	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
 	/// rolls per round with weights by difficulty (Easy = mostly straight-line,
@@ -427,7 +460,7 @@ public partial class Main : Node2D
 				(float)GD.RandRange(area.Position.X, area.End.X),
 				(float)GD.RandRange(area.Position.Y, area.End.Y));
 
-			// The arena is a diamond inscribed in the sampling rect: reject
+			// The arena is a circle inscribed in the sampling rect: reject
 			// candidates outside it (with body-radius clearance for the walls).
 			bool tooClose = !_arena.IsInside(candidate, 50f) ||
 				candidate.DistanceTo(houndSpawn) < minHoundDistance;
@@ -473,7 +506,9 @@ public partial class Main : Node2D
 			return;
 		}
 
-		Player? target = ChoosePassTarget(from);
+		// Human passes aim with the cursor (user): the stone goes to the
+		// contestant closest to the mouse; AI keeps its calculated choice.
+		Player? target = from.IsHuman ? ChooseTargetAtMouse(from) : ChoosePassTarget(from);
 		if (target == null)
 		{
 			return;
@@ -481,6 +516,7 @@ public partial class Main : Node2D
 
 		from.IsHolder = false;
 		_stone.FlyTo(target);
+		_sfx.Throw(from.GlobalPosition); // the sling's whoosh (user)
 		_hound.Target = target;
 		// The sling (user): the moment the stone leaves a hand, the hound
 		// changes direction IMMEDIATELY and runs straight towards the new
@@ -515,6 +551,42 @@ public partial class Main : Node2D
 		_stone.AttachTo(receiver);
 		_hound.Target = receiver;
 		_hound.ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
+
+		// Catch feedback (user): a distinct chime when YOU receive the
+		// stone — a soft thud for everyone else.
+		if (receiver.IsHuman)
+		{
+			_sfx.CatchYou(receiver.GlobalPosition);
+		}
+		else
+		{
+			_sfx.CatchOther(receiver.GlobalPosition);
+		}
+	}
+
+	/// The human's aim (user): the contestant closest to the mouse cursor —
+	/// the cursor is what you point with, so "click near who you want the
+	/// stone". The passer and the eliminated are excluded; if there is
+	/// nobody else, fall back to the calculated choice.
+	private Player? ChooseTargetAtMouse(Player from)
+	{
+		Vector2 mouse = from.GetGlobalMousePosition();
+		Player? best = null;
+		float bestDist = float.MaxValue;
+		foreach (Player candidate in _players)
+		{
+			if (candidate == from || candidate.Eliminated)
+			{
+				continue;
+			}
+			float d = candidate.GlobalPosition.DistanceTo(mouse);
+			if (d < bestDist)
+			{
+				bestDist = d;
+				best = candidate;
+			}
+		}
+		return best ?? ChoosePassTarget(from);
 	}
 
 	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest
@@ -685,15 +757,29 @@ public partial class Main : Node2D
 
 				if (_roundIntro > 0f)
 				{
+					// The countdown (user): a big 3-2-1 while everyone picks
+					// a position; the hound waits until GO.
 					_roundIntro -= dt;
 					if (_roundIntro <= 0f)
 					{
-						SetSimulation(true);
+						BeginPlay();
+						_hud.SetCountdown("GO!"); // flashes, then auto-clears
+					}
+					else
+					{
+						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString());
+						_hud.Update(_round, RoundLabel());
 					}
 					break;
 				}
 
-				_roundTime -= dt;
+				// The round timer only exists when a limit is set (the
+				// headless-check accelerator). Normal play is
+				// last-man-standing: no timer, rounds end by bites alone.
+				if (_config.RoundTimeLimit > 0f)
+				{
+					_roundTime -= dt;
+				}
 
 				// Human pass (the pad fires the same action on touch) — never in demo.
 				if (_state == GameState.Playing &&
@@ -710,14 +796,16 @@ public partial class Main : Node2D
 					{
 						Bite(carrier, "was bitten");
 					}
-					else if (_roundTime <= 0f)
+					else if (_config.RoundTimeLimit > 0f && _roundTime <= 0f)
 					{
-						// Anti-idle rule (v3.42): idling burns the carrier.
+						// Anti-idle rule (v3.42) — only when a round limit is
+						// set (the headless-check accelerator). Normal play is
+						// last-man-standing: no timer burn.
 						Bite(carrier, "was burned by the stone (timeout)");
 					}
 				}
 
-				_hud.Update(_round, _roundTime, $"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
+				_hud.Update(_round, RoundLabel());
 				break;
 
 			case GameState.GameOver:

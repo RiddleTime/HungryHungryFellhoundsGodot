@@ -89,6 +89,9 @@ public partial class Felhound : CharacterBody2D
 	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
+	// The position before this tick's move — Bites() sweeps this segment so
+	// 50x-speed hounds can't tunnel past the carrier between frames.
+	private Vector2 _prevPosition;
 	// Pass-recovery acceleration (user): after the sling snap the hound does
 	// NOT jump to full speed — it accelerates from an initial speed up to
 	// CurrentSpeed(). The charge built during the hold sets that initial
@@ -100,14 +103,18 @@ public partial class Felhound : CharacterBody2D
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
 	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
-	// speed grows with it, capped at MaxChargeBonus. The longer a carrier
-	// holds, the faster the hound blitzes; the live multiplier counter floats
-	// above the hound. Reset on every catch (Main) and at round start.
+	// speed grows with it — a LITTLE acceleration, capped modest (user:
+	// "not insane"; the 50x era is reverted). The live multiplier counter
+	// floats above the hound. Reset on every catch (Main) and at round start.
 	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
 	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
+	// The cap: a modest x1.60 — "a little speed-up, not insane" (user).
+	// Bites() stays swept (segment-based) regardless: it is exact at any
+	// speed and costs nothing.
 	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
 	private float _chargeDelay;
 	private float _chargeBonus;
+	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
 	private Label _chargeLabel = null!;
 
 	/// The KAMEHAME-HAAA speed multiplier (1.0 = no charge yet).
@@ -179,6 +186,9 @@ public partial class Felhound : CharacterBody2D
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
+		_blastFired = false;
+		// KAMEHAME-HAAA audio: the hum + chant stop with the charge.
+		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
 		// The speed snaps to the (now uncharged) target — the recovery ramp
 		// only applies to the sling redirect, and snapping here keeps the
 		// speed within the cap the checks assert.
@@ -186,17 +196,30 @@ public partial class Felhound : CharacterBody2D
 	}
 
 	/// Current chase speed (base for this round + the in-round ramp, times
-	/// the KAMEHAME-HAAA charge multiplier — the higher the charge, the
-	/// faster the hound runs towards the target).
+	/// the KAMEHAME-HAAA charge multiplier — the charge grows while the
+	/// stone is held, capped at a modest x1.60).
 	public float CurrentSpeed() =>
 		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
 	/// True when this hound is biting the given contestant right now.
+	/// SWEPT (user: 50x KAMEHAME-HAAA): at those speeds the hound crosses the
+	/// bite window between frames, so the check tests the carrier against the
+	/// hound's whole movement segment (previous -> current position), not
+	/// just its final point.
 	public bool Bites(Player contestant)
 	{
-		return Target == contestant &&
-			!contestant.Eliminated &&
-			GlobalPosition.DistanceTo(contestant.GlobalPosition) <= Radius + Player.Radius;
+		if (Target != contestant || contestant.Eliminated ||
+			!GodotObject.IsInstanceValid(contestant))
+		{
+			return false;
+		}
+		Vector2 a = _prevPosition;
+		Vector2 ab = GlobalPosition - a;
+		float t = ab.LengthSquared() > 0.0001f
+			? Mathf.Clamp((contestant.GlobalPosition - a).Dot(ab) / ab.LengthSquared(), 0f, 1f)
+			: 0f;
+		Vector2 closest = a + ab * t;
+		return contestant.GlobalPosition.DistanceTo(closest) <= Radius + Player.Radius;
 	}
 
 	/// Squash impulse when a bite lands — the elastic body splats and rebounds.
@@ -256,6 +279,7 @@ public partial class Felhound : CharacterBody2D
 			return;
 		}
 
+		_prevPosition = GlobalPosition; // the swept-bite segment start (Bites)
 		_roundTime += dt;
 		UpdateCharge(dt);
 
@@ -322,6 +346,16 @@ public partial class Felhound : CharacterBody2D
 			}
 		}
 		_chargeBonus = Mathf.Min(MaxChargeBonus, _chargeBonus + ChargeRate * dt);
+
+		// KAMEHAME-HAAA audio (user): the hum + chant ride the charge; the
+		// "HAAA" blast fires once when it peaks.
+		float charge01 = _chargeBonus / MaxChargeBonus;
+		Sfx.Instance?.ChargeFeedback(true, charge01, GlobalPosition);
+		if (_chargeBonus >= MaxChargeBonus - 0.001f && !_blastFired)
+		{
+			_blastFired = true;
+			Sfx.Instance?.KameBlast(GlobalPosition);
+		}
 	}
 
 	/// The live multiplier counter (user): floats above the hound once the

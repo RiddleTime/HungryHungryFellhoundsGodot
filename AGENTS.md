@@ -36,6 +36,10 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
   never tag/publish on your own initiative. When a batch is complete and
   verified, commit it and ASK whether to release now — proceed only on an
   explicit go-ahead. (No more "when in doubt" — always ask.)
+- **Bump size follows batch size** (user rule 2026-12-09): small batches get
+  small bumps (`0.5.0.0` -> `0.5.1.0`, NOT `0.6.0.0`); only big feature
+  batches bump the minor. The game is far from finished — releases are
+  frequent and incremental. When unsure, ask.
 
 ## Branch model (convention-enforced)
 
@@ -62,7 +66,7 @@ dotnet build
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000   # expect PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # expect GAMEPLAY CHECK: PASS
-# The checks quit themselves after their game-time budget (3 s / 22 s);
+# The checks quit themselves after their game-time budget (6 s / 30 s);
 # --quit-after is only a safety net — keep it FAR above the budget, since
 # headless idle fps varies wildly per machine (~130-300+) and a too-small net
 # kills the app before the check ever completes.
@@ -103,18 +107,16 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.4.0.0`
-(**released** — tag `v0.4.0.0` on main, cut 2026-12-09: main menu + CLI demo
-flag + the KAMEHAME-HAAA batch — regular-octagon arena with hound-only band,
-hound gaze/drift/sling, charge mechanic, kite-charge-release AI). `dev` = that
-merge + the next batch's commits so far: `097e8b7` (10° kite offset + ~12%
-bigger arena), pass-recovery acceleration after the sling snap, a lower hound
-turn rate (kiting), mouse controls (follow cursor + click to pass), player
-pass-through bodies, and the **circular arena** (a 48-segment circle replaces
-the octagon — walls/band/spawns are face-driven and adapted automatically).
+**Current state snapshot (update when it changes):** version `0.5.1.0`
+(released — tag `v0.5.1.0` on main: procedural sound effects, cursor-aimed
+passes, the 3-2-1 round countdown, last-man-standing (no round timer), and
+the KAMEHAME-HAAA charge settled at a gentle x1.60 cap with a swept bite).
+Before it: `v0.5.0.0` (circular 48-segment arena + hound-only band, mouse
+controls, pass-through players, kite offset, speed-scaled turn rate,
+pass-recovery). `dev` is synced with main after this release.
 Next: commit small steps as they land, then **ask the user** before cutting
-the next release. Bump both version fields BEFORE opening the PR so the
-release carries the new version.
+the next release — keep bump sizes small for small batches. Bump both
+version fields BEFORE opening the PR so the release carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.

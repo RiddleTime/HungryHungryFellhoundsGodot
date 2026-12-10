@@ -25,6 +25,11 @@ public partial class Player : CharacterBody2D
 	/// Main freezes simulation during the menu / round intro.
 	public bool SimEnabled { get; set; }
 
+	/// True during the pre-round countdown: the AI holds its spawn position
+	/// (the human still moves — user: everyone picks a position before the
+	/// hound starts moving).
+	public bool HoldPosition { get; set; }
+
 	/// Wired by Main: the chaser and the other contestants (AI steering).
 	public Felhound Hound { get; set; } = null!;
 	public IReadOnlyList<Player> Others { get; set; } = Array.Empty<Player>();
@@ -250,6 +255,14 @@ public partial class Player : CharacterBody2D
 	/// persists between decisions so the contestant keeps running.
 	private Vector2 RunAi(float dt)
 	{
+		// Countdown phase: the AI holds its spawn position while everyone
+		// (the human especially) picks a spot (user).
+		if (HoldPosition)
+		{
+			_lastDir = Vector2.Zero;
+			return Vector2.Zero;
+		}
+
 		// The pass decision is evaluated EVERY tick, outside the reaction
 		// gate (user: the throw must be calculated and prompt): the carrier
 		// kites, the charge builds, and the release fires at the right time.
