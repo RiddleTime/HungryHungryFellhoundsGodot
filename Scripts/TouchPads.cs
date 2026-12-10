@@ -1,7 +1,7 @@
 using Godot;
 
-/// On-screen touch UI: a big CHOMP pad for P1 in the bottom-right corner,
-/// bound to the "chomp_p1" action (same as Space on desktop). Only created
+/// On-screen touch UI: a big PASS pad for P1 in the bottom-right corner,
+/// bound to the "pass_p1" action (same as Space on desktop). Only created
 /// on touch devices (Chromebook / Android / touch screens).
 public partial class TouchPads : CanvasLayer
 {

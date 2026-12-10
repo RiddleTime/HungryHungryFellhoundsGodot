@@ -1,6 +1,7 @@
 using Godot;
 
-/// Full-screen dim + centred title/subtitle. Used for the menu and game-over screens.
+/// Full-screen dim + centred title/subtitle. Used for the game-over screen
+/// (the main menu lives in MenuScreen.cs).
 public partial class Overlay : CanvasLayer
 {
 	private ColorRect _dim = null!;

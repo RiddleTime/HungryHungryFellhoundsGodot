@@ -900,7 +900,8 @@ public partial class Main : Node2D
 			return;
 		}
 		// Per-frame physics-quality sampling lives in CheckRunner (speed caps
-		// + interpenetration); the physics check asserts its counters.
+		// only — the interpenetration assertion was removed: contestants move
+		// through each other by design); the physics check asserts its counters.
 		if (_state == GameState.Playing || _state == GameState.Demo)
 		{
 			_checks.SamplePhysicsQuality();
