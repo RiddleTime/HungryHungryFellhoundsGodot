@@ -1,10 +1,12 @@
 # Plan — Hungry Hungry Fellhounds (Godot 4.7.2 .NET)
 
-A lightweight clone of *Hungry Hungry Hippos*: hungry fellhounds snap at marbles in a
-central arena; the hound that hauls back the most marbles wins. Built with Godot
-4.7.2-stable **mono (.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM / Chromebook
-friendly), playable with keyboard **and** touch. Physics and gameplay come first;
-graphics polish (custom shaders) comes after a working PoC.
+A lightweight replication of the Warcraft III custom map **"Hungry Hungry
+Felhounds"**: contestants keep passing the **felstone** while the ravenous
+felhound, drawn to its dark energy, chases whoever carries it — a bite burns
+a life, last one standing goes home. Built with Godot 4.7.2-stable **mono
+(.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM / Chromebook friendly),
+playable with **keyboard + mouse and touch**. Physics and gameplay come
+first; graphics polish (custom shaders) comes after a working PoC.
 
 ## Decisions (locked in)
 
@@ -61,8 +63,9 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
 
 ### Controls
 
-- Desktop: WASD/arrows move, `Space` pass. Touch: pad = pass (move joystick
-  comes in the touch phase). Both bind to one input action each.
+- Desktop: WASD/arrows or mouse-follow to move; `Space` / left-click to pass
+  (the stone goes to the contestant closest to the cursor). Touch: move
+  joystick + PASS pad. Keyboard and the pad bind to one input action each.
 
 ## Architecture — growth seams (v0.2.4.0 refactor)
 
@@ -234,21 +237,33 @@ arena variants are already data (`Arena.Variants`).
       graphics polish (Phase 5), Steam (Phase 6)
 
 ### Phase 5 — Graphics polish (after PoC is fun)
-- [ ] Custom shaders: marble shine/glint, arena felt, chomp dust/spark effects
-- [ ] Sprites/animations for fellhounds; icon; sound placeholders
+- [ ] Custom shaders: felstone shine/glint, arena felt, bite dust/spark effects
+- [ ] Sprites/animations for fellhounds; icon
+- [x] Sound: procedural SFX shipped (`Sfx.cs` — pass whoosh, distinct
+      your-catch chime vs. others'-catch thud, KAMEHAME-HAAA charge hum +
+      chant + "HAAA" blast; everything synthesized at runtime, no audio
+      assets) — v0.5.1.0
+- [x] Lightweight edge anti-aliasing for runtime-drawn circles (`CircleBlob` +
+      `VisualOptions`, menu "Smooth edges" toggle, persisted) — v0.5.2.0
 
 ### Phase 6 — Steam-ready
 - [ ] Steam build layout (exe + data), .NET runtime strategy (bundle vs. prerequisite)
 - [ ] Linux build for Steam Deck (same project, Compatibility renderer)
 - [ ] Store assets, achievements-ready hooks (later)
 
-### Phase 8 — Campaign (PLANNED, not started)
-- [ ] Campaign = ladder of seeded procedural levels: one seed per level → one
-      AiProfile + arena variant + lives/round budget; the player climbs the ladder
-- [ ] Level-select overlay; progress saved in `user://`; win/lose per level
+### Phase 8 — Campaign (groundwork shipped; ladder wiring pending)
+- [x] Groundwork (`Campaign.cs`, carried in v0.4.0.0): seeded procedural
+      levels — one seed per level → one AiProfile + lives + round-time budget
+      + pinned arena variant; progress persists in `user://campaign.json`;
+      menu CAMPAIGN button + `C` key entry showing the unlocked level
+- [ ] Wire level parameters into the match: build a MatchConfig per level
+      (seeded difficulty, lives, round budget, player count) and apply the
+      pinned arena variant; record wins to unlock the next rung
+- [ ] Level-select overlay; win/lose per level
 - [ ] Later-map mechanics as campaign twists: extra hounds, hazards,
-      KAMEHAMEHA charge, sprint/blink
+      sprint/blink (the KAMEHAME-HAAA charge already lives in the core loop)
 - [ ] Arena theming (ice/lava/dirt/grass like the reference video) per level
+      (variants exist; the per-level pin lands with the wiring above)
 
 ### Phase 9 — Refactor for growth (v0.2.4.0)
 - [x] `CliOptions.cs`: typed CLI parsing extracted from Main (`--difficulty`,
@@ -270,8 +285,9 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 & $godot --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
 # The demo-check flag is --check-demo (old --demo-check alias kept). To LAUNCH the
 # demo (attract mode, skips the menu, loops forever) use --demo; --cli-help prints usage.
-# Checks quit themselves after their game-time budgets (3 s / 22 s / 30 s); --quit-after
-# is a safety net only — keep it far above the budget (idle fps varies per machine).
+# Checks quit themselves after their game-time budgets (6 s / 30 s / 40 s);
+# --quit-after is a safety net only — keep it far above the budget (idle fps
+# varies per machine).
 ```
 
 ## Status log
@@ -303,5 +319,11 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-09 | **Hound run from frame-burst video analysis** (8 frames @ 0.3 s): constant speed ~250-300 u/s, straight segments, per-frame re-aim; KAMEHAMEHA = player skill (score pops on impact), NOT a hound dash → dash removed, constant-speed re-aim implemented + loop-around orbit bias (tangential swing inside 170 u, fade inside 55 u bite range). Menu `P` cycles players 4→8. All staged uncommitted pending the user's gate |
 | 2026-12-09 | **Batch v0.3.1.0 shipped** (PR #14, tag on `1ede9dd`): video-faithful hound + orbit + tightened turns + menu P cycle. Then user feedback: hound must chase the **ball** (aim = FelStone position, held or mid-flight → passes interceptable) and the **body rotation** must be organic (rate-limited ~3 rad/s while movement tracks instantly) — batch v0.3.2.0 |
 | 2026-12-09 | **Proper main menu + CLI demo flag**: replaced the text-only menu overlay with `MenuScreen.cs` — real buttons (PLAY / WATCH DEMO / CAMPAIGN / Difficulty / Players / QUIT) for mouse + touch, keyboard shortcuts kept as on-label aliases, live pick labels, PASS pad hidden while the menu is up. CLI: `--demo` now **launches** the all-AI demo (skips the menu); the headless check flag is renamed `--check-demo` (`--demo-check` kept as an alias); `--cli-help` prints usage (`--help`/`-h` are engine-reserved). Fixed a latent bug: menu difficulty pick now survives the player-count scene reload (stored +1 so index 0 is valid). Verified: build 0 errors; physics/gameplay/demo-hard checks all PASS; `--demo` launch + `--cli-help` + `--demo-check` alias all confirmed headless |
+| 2026-12-09 | **Batch v0.4.0.0**: hound chases the **felstone itself** (aim = stone position, held or mid-flight → passes interceptable) + organic rate-limited body rotation; pass flight sped 800 → 2200 u/s (hot potato, not a lob); campaign ladder groundwork (`Campaign.cs`: seeded levels, C-key entry, pinned arena variant — WIP carried); **KAMEHAME-HAAA charge** (hound winds up while the stone is held) + regular-octagon arena + hound-only outer band + hound feel & AI batch |
+| 2026-12-10 | **Batch v0.5.0.0**: mouse controls for gameplay (the contestant follows the cursor, left-click passes); contestants move **through** each other (no collision blocking); true-circle arena (48-segment) replaces the octagon; hound feel: 10° kite offset + ~12% bigger arena, turn-rate floor 1.7 → 1.25 rad/s (radius cap 200 → 250 px — kiting becomes possible), pass-recovery acceleration from a charge-scaled initial speed after the sling snap |
+| 2026-12-10 | **Batch v0.5.1.0**: procedural sound effects (`Sfx.cs` — pass whoosh, distinct your-catch chime vs. others'-catch thud, KAMEHAME-HAAA charge hum + chant + blast; no audio assets); mouse pass aiming (the stone goes to the contestant closest to the cursor); 3-2-1 countdown before each round (pick a position, hound waits, carrier revealed at GO); KAMEHAME-HAAA charge experiments (50x → reverted to a modest ×1.60 cap); **last-man-standing**: the round timer is removed (timeout burn only when `--round-time` is set) |
+| 2026-12-10 | **Batch v0.5.2.0**: arena is a true circle — no polygon anywhere (layered filled circles); optional smooth edges (lightweight AA for runtime-drawn circles: `CircleBlob` + `VisualOptions`, menu toggle, persisted `user://settings.json`); name tags (unique floating marker per contestant, quiet footprint + marquee for over-long names); players cycle no longer re-enters a CLI auto-launch after reload |
+| 2026-12-10 | **Batch v0.5.3.0 (partial)**: demo-mode dotted arc preview of the hound's carve; `Esc` bails a live match back to the menu (manual play had no way out until this) |
 | 2026-12-10 | **Hound arc "fidelity" retune + revert**: video-analysis retune (radius 110 / kite 2° / snap 0.8) shipped as `v0.5.3.0`, but the live demo showed the tightened carve was wrong → REVERTED to the drifting carve (`2d73919`); `v0.5.3.0` release+tag DELETED; revert released as `v0.5.4.0` (PR #21, main `cdc8d1e`). Before/after demo videos kept in `video-src` as the experiment record. |
 | 2026-12-10 | **Release notes rewritten**: `release.yml` now describes the project as a WC3 *Hungry Hungry Felhounds* replication (was "Hippos marble-grabber"); version `0.5.5.0` (PR #22 → tag `v0.5.5.0`). |
+| 2026-12-10 | **Docs sync**: README / PLAN / AGENTS brought up to date with the current gameplay standards (last-man-standing + 3-2-1 countdown + KAMEHAME-HAAA charge + kite-release AI + mouse controls + true-circle arena + procedural SFX + smooth edges + campaign groundwork); check budgets documented as 6/30/40 s game time; release-notes template updated (up to 8 players, countdown, charge, mouse controls); stale code comments fixed (TouchPads CHOMP→PASS, CliOptions demo budget, Main interpenetration note, Overlay scope); dead `PassThreshold` knob removed (the AI release is the charge/time-to-bite loop). |
