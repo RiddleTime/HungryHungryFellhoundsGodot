@@ -89,6 +89,9 @@ public partial class Felhound : CharacterBody2D
 	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
+	// The position before this tick's move — Bites() sweeps this segment so
+	// 50x-speed hounds can't tunnel past the carrier between frames.
+	private Vector2 _prevPosition;
 	// Pass-recovery acceleration (user): after the sling snap the hound does
 	// NOT jump to full speed — it accelerates from an initial speed up to
 	// CurrentSpeed(). The charge built during the hold sets that initial
@@ -103,9 +106,13 @@ public partial class Felhound : CharacterBody2D
 	// speed grows with it, capped at MaxChargeBonus. The longer a carrier
 	// holds, the faster the hound blitzes; the live multiplier counter floats
 	// above the hound. Reset on every catch (Main) and at round start.
-	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
-	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
-	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
+	private const float ChargeDelay = 1.2f; // seconds of calm before charging starts
+	private const float ChargeRate = 1.2f;  // multiplier gained per second of holding
+	// The cap (user: "up to 50x"): a stubborn holder reaches x50 in ~42 s —
+	// just inside the 45 s round limit. At these speeds the hound crosses the
+	// arena in a couple of ticks, so Bites() is swept (segment-based): a point
+	// check would tunnel past the carrier between frames.
+	private const float MaxChargeBonus = 49f; // speed multiplier caps at 50.00x
 	private float _chargeDelay;
 	private float _chargeBonus;
 	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
@@ -196,11 +203,24 @@ public partial class Felhound : CharacterBody2D
 		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
 	/// True when this hound is biting the given contestant right now.
+	/// SWEPT (user: 50x KAMEHAME-HAAA): at those speeds the hound crosses the
+	/// bite window between frames, so the check tests the carrier against the
+	/// hound's whole movement segment (previous -> current position), not
+	/// just its final point.
 	public bool Bites(Player contestant)
 	{
-		return Target == contestant &&
-			!contestant.Eliminated &&
-			GlobalPosition.DistanceTo(contestant.GlobalPosition) <= Radius + Player.Radius;
+		if (Target != contestant || contestant.Eliminated ||
+			!GodotObject.IsInstanceValid(contestant))
+		{
+			return false;
+		}
+		Vector2 a = _prevPosition;
+		Vector2 ab = GlobalPosition - a;
+		float t = ab.LengthSquared() > 0.0001f
+			? Mathf.Clamp((contestant.GlobalPosition - a).Dot(ab) / ab.LengthSquared(), 0f, 1f)
+			: 0f;
+		Vector2 closest = a + ab * t;
+		return contestant.GlobalPosition.DistanceTo(closest) <= Radius + Player.Radius;
 	}
 
 	/// Squash impulse when a bite lands — the elastic body splats and rebounds.
@@ -260,6 +280,7 @@ public partial class Felhound : CharacterBody2D
 			return;
 		}
 
+		_prevPosition = GlobalPosition; // the swept-bite segment start (Bites)
 		_roundTime += dt;
 		UpdateCharge(dt);
 
