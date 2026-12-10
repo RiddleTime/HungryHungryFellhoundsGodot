@@ -73,11 +73,11 @@ public partial class Player : CharacterBody2D
 	private float _releaseDelay;  // s left before the sling fires (reaction time)
 	private float _fumble;        // s left of a panicked hesitation
 	// Pass-skill cooldown (user): throwing the stone starts a cooldown — while
-	// it runs you CANNOT pass again, you run and hope it ends. A fixed 2.2 s
-	// skill cooldown (decoupled from the charge under the KAMEHAME rework — the
-	// hold build no longer peaks at the release strength). A ring on the carrier
-	// counts it down (see _Draw); humans AND AI share it.
-	public const float PassCooldownSeconds = 2.2f;
+	// it runs you CANNOT pass again, you run and hope it ends. A fixed 1.1 s
+	// skill cooldown (HALVED from 2.2 s by user request; decoupled from the
+	// charge under the KAMEHAME rework). A ring on the carrier counts it down
+	// (see _Draw); humans AND AI share it.
+	public const float PassCooldownSeconds = 1.1f;
 	private float _passCooldown; // s left before the next pass is allowed
 	private bool _ringWanted;    // whether any ring/echo visual was last drawn
 	// Teleport skill (user): a quick blink to a chosen spot — jump STRAIGHT
