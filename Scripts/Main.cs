@@ -41,6 +41,10 @@ public partial class Main : Node2D
 	// (Easy) is a valid pick.
 	public static int MenuDifficultyIndex;
 	public static int MenuPlayerCount;
+	/// Set by CyclePlayers before the scene reload: a reload is a user-driven
+	/// menu action, so the reloaded instance must land on the menu — never
+	/// re-enter a CLI auto-launch (--demo / checks) that would hijack it.
+	private static bool _reloadToMenu;
 
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
@@ -168,10 +172,11 @@ public partial class Main : Node2D
 			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
-		else if (_cli.DemoLaunch)
+		else if (_cli.DemoLaunch && !_reloadToMenu)
 		{
 			// --demo: skip the menu and go straight into the all-AI demo
 			// (attract) mode — same mode the menu's DEMO button starts.
+			// A player-count reload (_reloadToMenu) still lands on the menu.
 			GD.Print("[demo] launched from the command line (--demo)");
 			StartGame(demo: true);
 		}
@@ -319,6 +324,9 @@ public partial class Main : Node2D
 		MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
 			? 4
 			: _config.PlayerCount + 1;
+		// The reloaded scene must show the menu with the new count, not
+		// re-enter a CLI auto-launch (see _reloadToMenu).
+		_reloadToMenu = true;
 		GetTree().ReloadCurrentScene();
 	}
 
