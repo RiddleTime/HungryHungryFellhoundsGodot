@@ -115,11 +115,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.11.0`
-(docs-accuracy batch: README synced with the shipped numbers + release template
-fixed — cooldown line + catch footer; older release notes swept of Hippos
-references; cut via PR #28 → tag `v0.5.11.0`, main `77cfe5f`). `dev` is in sync
-with `main` past that release. Notes: the v0.5.10.0 release-run first attempt
+**Current state snapshot (update when it changes):** version `0.5.12.0`
+(teleport blink batch: blink skill for every contestant — E / right-click /
+BLINK pad, 10 s cooldown, violet ring + departure echo + warp-chirp SFX, AI
+emergency blink; cut via PR #29 → tag `v0.5.12.0`, main `33ec9b2`). `dev` is in
+sync with `main` past that release. Notes: the v0.5.10.0 release-run first attempt
 hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
 + full rerun published cleanly; patching a release body containing the ×
 character fails (PS request-encoding mangles it → 400) — sanitize to ASCII. Current gameplay
