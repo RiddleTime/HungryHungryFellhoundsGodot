@@ -129,7 +129,13 @@ accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
 ×1.60, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
 synced to the charge reaching release strength; the carrier cannot re-pass
-while the countdown ring runs, reset at round start); hound = the drifting/lazy carve
+while the countdown ring runs, reset at round start); teleport blink (E key /
+right-click / BLINK touch pad, `teleport_p1` action; 10 s cooldown reset at
+round start; mouse = jump straight to the cursor, touch = blink ~300 px along
+the steering direction; AI carriers blink ~320 px away from the hound's
+projected spot when time-to-bite ≤ 0.5 s — disabled in headless checks via
+`TeleportEnabled` for determinism; violet countdown ring on every contestant +
+fading departure echo, redraw-gated like the pass ring); hound = the drifting/lazy carve
 (`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
 instantly, BaseSpeed 310 (+22/round, +3.5/s), snap recovery 30–60% with a charge-scaled ramp 300->500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
