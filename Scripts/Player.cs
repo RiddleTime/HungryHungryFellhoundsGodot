@@ -116,6 +116,32 @@ public partial class Player : CharacterBody2D
 			Radius = 7f,
 			Offset = new Vector2(Radius - 4f, 0f),
 		});
+
+		// Floating name tag (user): the unique marker that makes each
+		// contestant trackable among the blobs. A plate in the contestant's
+		// own colour ties the tag to its blob; white text on it reads on
+		// every arena palette. Upright and shadow-free: the plate carries
+		// the contrast. Hidden with the body when eliminated.
+		var tag = new Label
+		{
+			Text = PlayerName.ToUpperInvariant(),
+			Size = new Vector2(110f, 26f),
+			Position = new Vector2(-55f, -Radius - 36f),
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+		};
+		tag.AddThemeFontSizeOverride("font_size", 14);
+		tag.AddThemeColorOverride("font_color", Colors.White);
+		var plate = new StyleBoxFlat
+		{
+			BgColor = new Color(PlayerColor, 0.9f),
+			CornerRadiusTopLeft = 7,
+			CornerRadiusTopRight = 7,
+			CornerRadiusBottomRight = 7,
+			CornerRadiusBottomLeft = 7,
+		};
+		tag.AddThemeStyleboxOverride("normal", plate);
+		AddChild(tag);
 	}
 
 	public override void _PhysicsProcess(double delta)
