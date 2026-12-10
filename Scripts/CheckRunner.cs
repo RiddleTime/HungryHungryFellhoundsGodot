@@ -20,9 +20,16 @@ public sealed class MatchStats
 /// run much faster than 60 fps, so frame counts are not a reliable clock.
 public sealed class CheckRunner
 {
-    public const float PhysicsCheckSeconds = 3f;
-    public const float GameplayCheckSeconds = 22f;
-    public const float DemoCheckSeconds = 30f;
+    // 6 s (was 3): the round now opens with a 3 s countdown where the AI
+    // holds its spawn — the check needs play time AFTER the countdown to
+    // assert movement.
+    public const float PhysicsCheckSeconds = 6f;
+    // 30 s (was 22): the 3 s round countdown pushes the worst case of two
+    // timeout rounds to exactly 22 s — the budget needs headroom again.
+    public const float GameplayCheckSeconds = 30f;
+    // 40 s (was 30): rounds resolve by bites now that the 3 s countdown eats
+    // into the window — headroom keeps the check from flaking.
+    public const float DemoCheckSeconds = 40f;
 
     private readonly IReadOnlyList<Player> _players;
     private readonly Felhound _hound;

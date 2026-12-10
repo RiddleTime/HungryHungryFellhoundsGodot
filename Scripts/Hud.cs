@@ -20,6 +20,8 @@ public partial class Hud : CanvasLayer
 	private Label _roundLabel = null!;
 	private Label _demoLabel = null!;
 	private Label _cardLabel = null!;
+	private Label _countdownLabel = null!;
+	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 	private bool _touch;
 
 	public void Setup(List<Player> players)
@@ -67,6 +69,14 @@ public partial class Hud : CanvasLayer
 		_cardLabel.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.9f));
 		_cardLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
 		AddChild(_cardLabel);
+
+		// The big centred pre-round countdown (3-2-1 … GO!).
+		_countdownLabel = new Label { Visible = false };
+		_countdownLabel.AddThemeFontSizeOverride("font_size", 96);
+		_countdownLabel.AddThemeColorOverride("font_color", new Color(1f, 0.95f, 0.6f, 0.95f));
+		_countdownLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
+		_countdownLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		AddChild(_countdownLabel);
 	}
 
 	/// Show/hide the DEMO badge (all-AI training mode).
@@ -75,8 +85,34 @@ public partial class Hud : CanvasLayer
 		_demoLabel.Visible = demo;
 	}
 
+	/// The big centred countdown (user): "3"/"2"/"1" during the round
+	/// intro; "GO!" flashes at the start and auto-clears shortly after
+	/// (Update decays it). Empty text hides it.
+	public void SetCountdown(string text)
+	{
+		if (text.Length == 0)
+		{
+			_countdownLabel.Visible = false;
+			_goUntilMsec = 0;
+			return;
+		}
+		Vector2 size = GetViewport().GetVisibleRect().Size;
+		_countdownLabel.Size = new Vector2(size.X, 0f);
+		_countdownLabel.Position = new Vector2(0f, size.Y * 0.5f - 100f);
+		_countdownLabel.Text = text;
+		_countdownLabel.Visible = true;
+		_goUntilMsec = text == "GO!" ? Time.GetTicksMsec() + 600UL : 0UL;
+	}
+
 	public void Update(int round, float roundTimeRemaining, string difficultyName)
 	{
+		// The "GO!" flash auto-clears shortly after the round starts.
+		if (_goUntilMsec != 0 && Time.GetTicksMsec() > _goUntilMsec)
+		{
+			_goUntilMsec = 0;
+			_countdownLabel.Visible = false;
+		}
+
 		for (int i = 0; i < _players.Count; i++)
 		{
 			Player player = _players[i];

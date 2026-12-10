@@ -62,7 +62,7 @@ dotnet build
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000   # expect PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # expect GAMEPLAY CHECK: PASS
-# The checks quit themselves after their game-time budget (3 s / 22 s);
+# The checks quit themselves after their game-time budget (6 s / 30 s);
 # --quit-after is only a safety net — keep it FAR above the budget, since
 # headless idle fps varies wildly per machine (~130-300+) and a too-small net
 # kills the app before the check ever completes.
