@@ -130,12 +130,12 @@ KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
 synced to the charge reaching release strength; the carrier cannot re-pass
 while the countdown ring runs, reset at round start); hound = the drifting/lazy carve
 (`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
-instantly, snap recovery 30–60% @ 500 px/s²); true-circle arena + hound-only
+instantly, BaseSpeed 310 (+22/round, +3.5/s), snap recovery 30–60% with a charge-scaled ramp 300->500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
 cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
 option (persisted); name tags; AI reactions are human-like (emergency sling
 fires immediately as a reflex, planned sling after a short scaled delay,
-carrier flees from a stale hound spot); campaign = groundwork only (`Campaign.cs`
+carrier flees from a stale hound spot; the hound commits to redirects with a difficulty-scaled delay); campaign = groundwork only (`Campaign.cs`
 seeded levels — per-level match params not yet applied); check budgets
 6 s / 30 s / 20 s / 40 s game time (physics / gameplay / catch / demo). Hound-arc history: the mistaken `v0.5.3.0`
 (tight "video-fidelity" arc) was DELETED (release + tag); `v0.5.4.0` REVERTED
