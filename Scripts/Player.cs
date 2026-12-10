@@ -48,7 +48,10 @@ public partial class Player : CharacterBody2D
 	// circles while its KAMEHAME-HAAA charge builds, then RELEASES at the
 	// right time: the charge climbing to ReleaseCharge, or the hound's
 	// time-to-bite dropping to ReleaseMargin — whichever comes first.
-	private const float ReleaseCharge = 1.25f; // release once the hound's charge hits this
+	// Resynced under the KAMEHAME rework (user): the hold build now caps at
+	// ×1.15, so the release threshold drops to ×1.10 (reachable) — the planned
+	// sling fires once the slight build hits it; the danger reflex stays.
+	private const float ReleaseCharge = 1.10f; // release once the hound's charge hits this
 	private const float ReleaseMargin = 0.35f; // s of time-to-bite that forces a release
 	private const float FumbleTime = 0.4f;     // s a panicked carrier hesitates (≈ lethal)
 	// Planned-sling reaction delay is a FRACTION of ReactionTime (user: the
@@ -70,11 +73,10 @@ public partial class Player : CharacterBody2D
 	private float _releaseDelay;  // s left before the sling fires (reaction time)
 	private float _fumble;        // s left of a panicked hesitation
 	// Pass-skill cooldown (user): throwing the stone starts a cooldown — while
-	// it runs you CANNOT pass again, you run and hope it ends. Length syncs to
-	// the hound's KAMEHAME charge reaching release strength (ChargeDelay 1.2 s
-	// + the +0.25 needed at ChargeRate 0.25/s = 2.2 s), so the natural rhythm
-	// is catch -> kite -> charge ready -> cooldown done -> full-strength pass.
-	// A ring on the carrier counts it down (see _Draw); humans AND AI share it.
+	// it runs you CANNOT pass again, you run and hope it ends. A fixed 2.2 s
+	// skill cooldown (decoupled from the charge under the KAMEHAME rework — the
+	// hold build no longer peaks at the release strength). A ring on the carrier
+	// counts it down (see _Draw); humans AND AI share it.
 	public const float PassCooldownSeconds = 2.2f;
 	private float _passCooldown; // s left before the next pass is allowed
 	private bool _ringWanted;    // whether any ring/echo visual was last drawn
