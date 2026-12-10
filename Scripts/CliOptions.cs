@@ -14,17 +14,19 @@ public sealed class CliOptions
         Modes:
           --demo               start straight in the all-AI demo (attract) mode,
                                skipping the menu
-          --check-physics      headless physics self-check (3 s game-time budget)
-          --check-gameplay     headless all-AI gameplay self-check (22 s budget)
+          --check-physics      headless physics self-check (6 s game-time budget)
+          --check-gameplay     headless all-AI gameplay self-check (30 s budget)
           --check-demo         headless demo self-check with containment watchdog
-                               (30 s budget); aliases: --demo-check
+                               (40 s budget); aliases: --demo-check
           --cli-help           show this help (NOT --help/-h: the engine grabs
                                those first, so they never reach the game)
 
         Match options:
           --difficulty NAME    easy | normal | hard | procedural (default: normal)
           --players N          contestant count 1..8 (default: 4)
-          --round-time SECS    round time limit (default: 45)
+          --round-time SECS    round time limit (0 = last-man-standing, the
+                               default; the headless checks set it to resolve
+                               rounds fast)
           --hound-mode MODE    seek | intercept | cutoff | mix (default: mix)
         """;
 
@@ -41,7 +43,9 @@ public sealed class CliOptions
     public AiProfile Difficulty { get; private set; } = AiProfile.Normal;
     /// Index into AiProfile.All (so the menu can cycle away from the CLI pick).
     public int DifficultyIndex { get; private set; } = 1;
-    public float RoundTimeLimit { get; private set; } = 45f;
+    /// 0 = last-man-standing (the default); the headless checks pass
+    /// --round-time to resolve rounds fast.
+    public float RoundTimeLimit { get; private set; } = 0f;
     public HoundMode HoundModeChoice { get; private set; } = HoundMode.Mix;
     /// Contestant count (--players, clamped to MatchConfig.MaxPlayers).
     public int PlayerCount { get; private set; } = 4;

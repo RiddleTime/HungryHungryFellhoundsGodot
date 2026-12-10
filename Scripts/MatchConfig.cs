@@ -9,7 +9,10 @@ public sealed class MatchConfig
 
     public AiProfile Difficulty { get; set; } = AiProfile.Normal;
     public HoundMode HoundModeChoice { get; set; } = HoundMode.Mix;
-    public float RoundTimeLimit { get; set; } = 45f;
+    /// 0 = last-man-standing (user): no round timer — rounds end by bites
+    /// alone. The headless checks pass --round-time to resolve rounds fast
+    /// as a test accelerator.
+    public float RoundTimeLimit { get; set; } = 0f;
     public int PlayerCount { get; set; } = 4;
     public int StartingLives { get; set; } = 3;
     /// The pre-round countdown (user): contestants pick a position while the

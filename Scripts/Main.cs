@@ -401,7 +401,7 @@ public partial class Main : Node2D
 		_stone.Visible = false;
 		_hound.Target = null;
 
-		_hud.Update(_round, _roundTime, RoundLabel());
+		_hud.Update(_round, RoundLabel());
 	}
 
 	/// GO! — the countdown ended: reveal a random carrier among the
@@ -423,7 +423,7 @@ public partial class Main : Node2D
 		_stone.AttachTo(holder); // AttachTo makes the stone visible again
 		_hound.SimEnabled = true;
 
-		_hud.Update(_round, _roundTime, RoundLabel());
+		_hud.Update(_round, RoundLabel());
 		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
 	}
 
@@ -768,12 +768,18 @@ public partial class Main : Node2D
 					else
 					{
 						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString());
-						_hud.Update(_round, _roundTime, RoundLabel());
+						_hud.Update(_round, RoundLabel());
 					}
 					break;
 				}
 
-				_roundTime -= dt;
+				// The round timer only exists when a limit is set (the
+				// headless-check accelerator). Normal play is
+				// last-man-standing: no timer, rounds end by bites alone.
+				if (_config.RoundTimeLimit > 0f)
+				{
+					_roundTime -= dt;
+				}
 
 				// Human pass (the pad fires the same action on touch) — never in demo.
 				if (_state == GameState.Playing &&
@@ -790,14 +796,16 @@ public partial class Main : Node2D
 					{
 						Bite(carrier, "was bitten");
 					}
-					else if (_roundTime <= 0f)
+					else if (_config.RoundTimeLimit > 0f && _roundTime <= 0f)
 					{
-						// Anti-idle rule (v3.42): idling burns the carrier.
+						// Anti-idle rule (v3.42) — only when a round limit is
+						// set (the headless-check accelerator). Normal play is
+						// last-man-standing: no timer burn.
 						Bite(carrier, "was burned by the stone (timeout)");
 					}
 				}
 
-				_hud.Update(_round, _roundTime, $"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}");
+				_hud.Update(_round, RoundLabel());
 				break;
 
 			case GameState.GameOver:

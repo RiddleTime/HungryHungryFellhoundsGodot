@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// HUD: per-player life chips (top-left) + round/difficulty (top-right) +
-/// round timer (top-centre) + a minimal bottom-right status card. The carrier
-/// is marked so everyone can read the hot potato at a glance.
+/// a minimal bottom-right status card. The carrier is marked so everyone can
+/// read the hot potato at a glance. (No round timer — the game is
+/// last-man-standing, user.)
 ///
 /// UI policy (user): do NOT replicate the Warcraft III UI chrome — only the
 /// essentials that convey the control scheme, like the video's bottom-right
@@ -16,7 +17,6 @@ public partial class Hud : CanvasLayer
 
 	private readonly List<Player> _players = new();
 	private readonly List<Label> _chips = new();
-	private Label _timerLabel = null!;
 	private Label _roundLabel = null!;
 	private Label _demoLabel = null!;
 	private Label _cardLabel = null!;
@@ -38,12 +38,6 @@ public partial class Hud : CanvasLayer
 			AddChild(label);
 			_chips.Add(label);
 		}
-
-		_timerLabel = new Label { Position = new Vector2(580f, 16f) };
-		_timerLabel.AddThemeFontSizeOverride("font_size", 40);
-		_timerLabel.AddThemeColorOverride("font_color", Colors.White);
-		_timerLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
-		AddChild(_timerLabel);
 
 		_roundLabel = new Label { Position = new Vector2(900f, 24f) };
 		_roundLabel.AddThemeFontSizeOverride("font_size", 24);
@@ -104,7 +98,7 @@ public partial class Hud : CanvasLayer
 		_goUntilMsec = text == "GO!" ? Time.GetTicksMsec() + 600UL : 0UL;
 	}
 
-	public void Update(int round, float roundTimeRemaining, string difficultyName)
+	public void Update(int round, string difficultyName)
 	{
 		// The "GO!" flash auto-clears shortly after the round starts.
 		if (_goUntilMsec != 0 && Time.GetTicksMsec() > _goUntilMsec)
@@ -130,10 +124,8 @@ public partial class Hud : CanvasLayer
 			_chips[i].Text = $"{player.PlayerName}: {lives}{carrier}";
 		}
 
-		int seconds = Mathf.Max(0, Mathf.CeilToInt(roundTimeRemaining));
-		_timerLabel.Text = $"{seconds / 60}:{seconds % 60:00}";
+		// (No round timer — last-man-standing, user.)
 		float centerX = GetViewport().GetVisibleRect().Size.X / 2f;
-		_timerLabel.Position = new Vector2(centerX - 60f, 16f);
 
 		_roundLabel.Text = $"Round {round} · {difficultyName}";
 		_roundLabel.Position = new Vector2(GetViewport().GetVisibleRect().Size.X - 380f, 24f);
