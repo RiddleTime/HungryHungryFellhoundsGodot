@@ -421,6 +421,9 @@ public partial class Main : Node2D
 		_hound.GlobalPosition = _houndSpawn;
 		_hound.Velocity = Vector2.Zero;
 		_hound.ResetForRound(_round, _config.Difficulty.HoundSpeedMult);
+		// Difficulty-scaled reaction (user): the hound's redirect reaction time
+		// mirrors the difficulty profile's ReactionTime (Hard fast, Easy slow).
+		_hound.HoundReactionTime = _config.Difficulty.ReactionTime;
 		_hound.Mode = ResolveHoundMode();
 		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
@@ -546,9 +549,10 @@ public partial class Main : Node2D
 		_sfx.Throw(from.GlobalPosition); // the sling's whoosh (user)
 		_hound.Target = target;
 		// The sling (user): the moment the stone leaves a hand, the hound
-		// changes direction IMMEDIATELY and runs straight towards the new
-		// target (the drift/carve resumes from there on later ticks).
-		_hound.SnapHeadingAtTarget();
+		// REACTS to the redirect — it keeps its old heading for a short
+		// difficulty-scaled reaction time, then commits to the new target
+		// (the drift/carve resumes from there on later ticks).
+		_hound.ReactToRedirect();
 		_stats.Passes++;
 
 		if (_cli.CheckPhysics || _cli.CheckGameplay)

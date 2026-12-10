@@ -100,10 +100,25 @@ public partial class Felhound : CharacterBody2D
 	// speed: higher charge = higher initial speed = a quicker redirect.
 	// Softened (user): the redirect starts SLOWER (30-60%, was 45-90%) so the
 	// hound ramps up more gradually after a pass instead of arriving already fast.
-	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
+	// Charge-scaled ramp (user): the ramp back to full speed is SLOW when the
+	// hound has NO KAMEHAME charge — a "skate on ice" feel — and climbs back to
+	// SnapAcceleration as the charge builds, so a wound-up hound still redirects
+	// quickly. Lerp factor = chargeBonus / MaxChargeBonus.
+	private const float IceAccel = 150f;           // px/s² uncharged ramp (ice feel)
+	private const float SnapAcceleration = 500f;   // px/s² ramp at max charge
 	private const float SnapStartMinFrac = 0.30f;  // no charge: 30% of full speed
 	private const float SnapStartMaxFrac = 0.60f;  // max charge: 60% of full speed
 	private float _currentSpeed;
+
+	// Hound reaction layer (user): on a pass the hound does NOT snap instantly
+	// to the new target — it keeps running in its pre-pass heading for a short
+	// reaction time (difficulty-scaled, like the bots' reaction cadence), then
+	// commits (the existing snap + speed drop). Purely additive: the arc carve,
+	// rotation, snap and speed ramp all stay; only the redirect timing is gated.
+	// Set by Main from the difficulty profile (ReactionTime).
+	public float HoundReactionTime { get; set; } = 0.22f; // default = Normal
+	private bool _reactPending;   // a reaction delay is counting down to the snap
+	private float _reactDelay;    // s left before the hound commits to the new target
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
 	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
@@ -186,6 +201,9 @@ public partial class Felhound : CharacterBody2D
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
 		_blastFired = false;
+		// A pending redirect reaction is cancelled by the catch / round reset.
+		_reactPending = false;
+		_reactDelay = 0f;
 		// KAMEHAME-HAAA audio: the hum + chant stop with the charge.
 		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
 		// The speed snaps to the (now uncharged) target — the recovery ramp
@@ -227,14 +245,24 @@ public partial class Felhound : CharacterBody2D
 		_stretchVel -= 7f;
 	}
 
-	/// The sling redirect (user): the moment the stone leaves a hand, the
-	/// hound SNAPS its heading straight at its new target — an instant
-	/// direction change (no carve) — and runs at it. The rate-limited drift
-	/// resumes from the snapped heading on the following ticks. It does NOT
+	/// The reaction layer (user): on a pass the hound does NOT commit instantly —
+	/// it arms a reaction delay (difficulty-scaled via HoundReactionTime) and
+	/// keeps its current heading; when the delay elapses (_PhysicsProcess) it
+	/// commits via SnapHeadingAtTarget. The redirect is gated by this reaction.
+	public void ReactToRedirect()
+	{
+		_reactPending = true;
+		_reactDelay = HoundReactionTime * (float)GD.RandRange(0.7, 1.3);
+	}
+
+	/// The sling redirect commit (user): the hound SNAPS its heading straight at
+	/// its new target — an instant direction change (no carve) — and runs at it.
+	/// Called by the reaction layer once the reaction delay elapses, so the
+	/// redirect is gated by a difficulty-scaled reaction time. The rate-limited
+	/// drift resumes from the snapped heading on the following ticks. It does NOT
 	/// jump to full speed: it starts at a charge-scaled initial speed and
-	/// accelerates from there (see SnapAcceleration) — the higher the charge
-	/// built during the hold, the quicker the hound gets moving after the
-	/// pass.
+	/// accelerates from there (charge-scaled ramp) — the higher the charge built
+	/// during the hold, the quicker the hound gets moving after the pass.
 	public void SnapHeadingAtTarget()
 	{
 		Player? target = Target;
@@ -288,13 +316,26 @@ public partial class Felhound : CharacterBody2D
 
 		if (chasing)
 		{
-			// Movement is UNCHANGED (user): the body keeps its carve — the
-			// heading turns toward the ball at the TurnRate limit and the
-			// velocity runs along the heading, so direction changes are
-			// committed arcs, never strafes or snaps. Only the DRAWN rotation is
-			// decoupled now: a carving hound still stares at the stone.
-			if (to.LengthSquared() > 1f)
+			// Reaction layer (user): while a redirect reaction is pending the
+			// hound HOLDS its pre-pass heading (runs straight in the old
+			// direction — it has not reacted yet); when the delay elapses it
+			// commits via the existing snap. The carve resumes once committed.
+			if (_reactPending)
 			{
+				_reactDelay -= dt;
+				if (_reactDelay <= 0f)
+				{
+					_reactPending = false;
+					SnapHeadingAtTarget();
+				}
+			}
+			else if (to.LengthSquared() > 1f)
+			{
+				// Movement is UNCHANGED (user): the body keeps its carve — the
+				// heading turns toward the ball at the TurnRate limit and the
+				// velocity runs along the heading, so direction changes are
+				// committed arcs, never strafes or snaps. Only the DRAWN rotation is
+				// decoupled now: a carving hound still stares at the stone.
 				// A few degrees OFF the ball (user): the hound never fully
 				// rotates onto the nose angle — its approach always cuts
 				// slightly to one side, so circling contestants can kite it.
@@ -316,8 +357,11 @@ public partial class Felhound : CharacterBody2D
 			}
 			// The speed magnitude ramps toward the target: after a pass-snap
 			// it starts at the charge-scaled initial speed and ACCELERATES
-			// (user) — MoveToward never overshoots the cap on the way up.
-			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), SnapAcceleration * dt);
+			// (user) — MoveToward never overshoots the cap on the way up. The
+			// ramp is charge-scaled (user): SLOW ("skate on ice") when uncharged,
+			// climbing back to SnapAcceleration as the charge builds.
+			float accel = Mathf.Lerp(IceAccel, SnapAcceleration, _chargeBonus / MaxChargeBonus);
+			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), accel * dt);
 			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * _currentSpeed;
 		}
 		else
