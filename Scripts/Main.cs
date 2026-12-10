@@ -350,6 +350,8 @@ public partial class Main : Node2D
 	private void StartGame(bool demo = false)
 	{
 		_demo = demo;
+		// Demo-only teaching aid (user): the dotted arc preview on the hound.
+		_hound.ShowArc = demo;
 		foreach (Player player in _players)
 		{
 			player.Lives = _config.StartingLives;

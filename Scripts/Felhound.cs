@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 /// How the felhound pursues its target. The WC3 map's basic behaviour is the
 /// straight-line seek; the other modes are skill variants for later rounds and
@@ -55,6 +56,11 @@ public partial class Felhound : CharacterBody2D
 	/// a HUD/CLI label only — the old per-mode aim offsets were removed to keep
 	/// the nose on the stone.
 	public HoundMode Mode { get; set; } = HoundMode.Seek;
+
+	/// Demo-only (user): when true the hound draws a dotted preview of the
+	/// carve it is about to run (see UpdateArcPreview / _Draw). Main sets
+	/// this only for the all-AI demo; gameplay and menus never touch it.
+	public bool ShowArc { get; set; }
 
 	/// Simulation freeze during menu / round intro.
 	public bool SimEnabled { get; set; }
@@ -249,6 +255,10 @@ public partial class Felhound : CharacterBody2D
 		float dt = (float)delta;
 		bool chasing = Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target);
 
+		// Demo arc preview: recompute the dotted carve ahead of the hound
+		// (self-gating — hides when the sim is frozen or nobody is chased).
+		UpdateArcPreview();
+
 		// The hound ALWAYS VISUALLY looks at the BALL: the drawn body rotates
 		// toward the stone's direction every tick (the carrier's body only as a
 		// fallback), even while the sim is frozen — during round intros too. This
@@ -317,6 +327,69 @@ public partial class Felhound : CharacterBody2D
 		ContainToArena();
 		UpdateElasticBody(dt);
 		UpdateChargeLabel();
+	}
+
+	// --- Demo arc preview (user) ------------------------------------------
+	private const float ArcStep = 1f / 30f;    // sim step of the forward sim
+	private const float ArcSeconds = 1.5f;     // how far ahead it peeks
+	private const float ArcDotSpacing = 16f;   // gap between the dots
+	private readonly List<Vector2> _arcDots = new();
+
+	/// Forward-simulate the hound's OWN carve — the same turn-rate-limited
+	/// heading toward the ball that _PhysicsProcess runs, at constant current
+	/// speed — and collect dotted samples along it. Recomputed every tick
+	/// while shown. The dots live in this node's local space (the hound node
+	/// never rotates; only _visualRoot does).
+	private void UpdateArcPreview()
+	{
+		bool had = _arcDots.Count > 0;
+		_arcDots.Clear();
+		bool show = ShowArc && SimEnabled && _hasHeading && Target != null &&
+			!Target.Eliminated && GodotObject.IsInstanceValid(Target);
+		if (show)
+		{
+			Vector2 ball = Stone != null ? Stone.GlobalPosition : Target!.GlobalPosition;
+			float speed = CurrentSpeed();
+			float turnRate = Mathf.Max(MinTurnRate, speed / MaxTurnRadius);
+			float heading = _heading;
+			Vector2 pos = GlobalPosition;
+			float travelled = ArcDotSpacing * 0.5f;
+			int steps = Mathf.CeilToInt(ArcSeconds / ArcStep);
+			for (int i = 0; i < steps; i++)
+			{
+				Vector2 to = ball - pos;
+				if (to.LengthSquared() > 1f)
+				{
+					float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+					float diff = Mathf.Wrap(desired - heading, -Mathf.Pi, Mathf.Pi);
+					heading += Mathf.Clamp(diff, -turnRate * ArcStep, turnRate * ArcStep);
+				}
+				pos += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading)) * (speed * ArcStep);
+				travelled += speed * ArcStep;
+				if (travelled >= ArcDotSpacing)
+				{
+					travelled -= ArcDotSpacing;
+					_arcDots.Add(pos - GlobalPosition);
+				}
+			}
+		}
+		if (show || had)
+		{
+			QueueRedraw();
+		}
+	}
+
+	public override void _Draw()
+	{
+		// The dotted preview: warm dots, strongest at the hound and fading
+		// toward the tail. Goes through the same AA option as everything
+		// else; an empty list (the normal case) draws nothing.
+		for (int i = 0; i < _arcDots.Count; i++)
+		{
+			float fade = 1f - (float)i / _arcDots.Count;
+			var dot = new Color(1f, 0.85f, 0.45f, 0.3f + 0.45f * fade);
+			DrawCircle(_arcDots[i], 3f, dot, true, -1f, VisualOptions.Antialiased);
+		}
 	}
 
 	/// True-circle containment: keep the hound's disc inside the OUTER
