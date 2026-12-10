@@ -133,15 +133,15 @@ public partial class Felhound : CharacterBody2D
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
 	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
-	// speed grows with it — a LITTLE acceleration, capped modest (user:
-	// "not insane"; the 50x era is reverted). The live multiplier counter
-	// floats above the hound. Reset on every catch (Main) and at round start.
+	// speed grows with it — capped at ×2.00 (user: a STRONGER peak; the 50x
+	// era stays reverted). The live multiplier counter floats above the hound.
+	// Reset on every catch (Main) and at round start.
 	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
 	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
-	// The cap: a modest x1.60 — "a little speed-up, not insane" (user).
+	// The cap: ×2.00 (user: stronger peak speed; not the insane 50x era).
 	// Bites() stays swept (segment-based) regardless: it is exact at any
 	// speed and costs nothing.
-	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
+	private const float MaxChargeBonus = 1.0f; // speed multiplier caps at 2.00x
 	private float _chargeDelay;
 	private float _chargeBonus;
 	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
@@ -225,7 +225,7 @@ public partial class Felhound : CharacterBody2D
 
 	/// Current chase speed (base for this round + the in-round ramp, times
 	/// the KAMEHAME-HAAA charge multiplier — the charge grows while the
-	/// stone is held, capped at a modest x1.60).
+	/// stone is held, capped at ×2.00).
 	public float CurrentSpeed() =>
 		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
