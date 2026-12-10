@@ -119,6 +119,9 @@ public partial class Felhound : CharacterBody2D
 	private const float SnapAcceleration = 500f;   // px/s² ramp at max charge
 	private const float SnapStartMinFrac = 0.30f;  // no charge: 30% of full speed
 	private const float SnapStartMaxFrac = 0.60f;  // max charge: 60% of full speed
+	// Pass-unleash redirect (user rework): the redirect ARRIVES FAST — start at
+	// 85% of the ×2.00 unleashed speed instead of the soft charge-scaled start.
+	private const float SnapStartUnleashedFrac = 0.85f;
 	private float _currentSpeed;
 
 	// Hound reaction layer (user): on a pass the hound does NOT snap instantly
@@ -131,24 +134,34 @@ public partial class Felhound : CharacterBody2D
 	private bool _reactPending;   // a reaction delay is counting down to the snap
 	private float _reactDelay;    // s left before the hound commits to the new target
 
-	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
-	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
-	// speed grows with it — capped at ×2.00 (user: a STRONGER peak; the 50x
-	// era stays reverted). The live multiplier counter floats above the hound.
-	// Reset on every catch (Main) and at round start.
+	// KAMEHAME-HAAA charge (user rework): while the stone is HELD the hound
+	// winds up — after a calm of >=1s (ChargeDelay) the charge climbs, but it
+	// only speeds the hound up SLIGHTLY (cap ×1.15). The REAL speed is
+	// UNLEASHED when the stone is PASSED: the redirect jumps the hound to
+	// ×2.00 toward the new carrier (the "HAAA" blast fires there), and a catch
+	// RESETS it (a relief beat — the hound slows to base + a fresh calm). The
+	// live multiplier counter floats above the hound. Reset on every catch
+	// (Main) and at round start.
 	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
 	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
-	// The cap: ×2.00 (user: stronger peak speed; not the insane 50x era).
-	// Bites() stays swept (segment-based) regardless: it is exact at any
-	// speed and costs nothing.
-	private const float MaxChargeBonus = 1.0f; // speed multiplier caps at 2.00x
+	// The hold cap: ×1.15 — a slight build while the stone is held (user:
+	// "speed up only slightly while charging"). Bites() stays swept
+	// (segment-based) regardless: it is exact at any speed and costs nothing.
+	private const float MaxChargeBonus = 0.15f; // hold multiplier caps at 1.15x
+	private const float UnleashBonus = 1.0f;    // pass unleash: ×2.00 true speed
 	private float _chargeDelay;
 	private float _chargeBonus;
-	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
+	private bool _unleashed;       // armed on the pass, cleared on the catch
+	private bool _blastFired;      // the "HAAA" blast fires once per cycle (on the unleash)
 	private Label _chargeLabel = null!;
 
-	/// The KAMEHAME-HAAA speed multiplier (1.0 = no charge yet).
-	public float ChargeMultiplier => 1f + _chargeBonus;
+	/// The KAMEHAME-HAAA speed multiplier: the slight hold build (×1.15 cap)
+	/// while the stone is held, or the ×2.00 UNLEASH while chasing post-pass.
+	public float ChargeMultiplier => _unleashed ? 1f + UnleashBonus : 1f + _chargeBonus;
+
+	/// The 0-1 charge progress for the hum/chant/label/color: the build rides
+	/// 0->1 while held, pinned at 1 once unleashed.
+	private float ChargeProgress => _unleashed ? 1f : Mathf.Clamp(_chargeBonus / MaxChargeBonus, 0f, 1f);
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
@@ -211,6 +224,9 @@ public partial class Felhound : CharacterBody2D
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
+		// The catch is the RELIEF beat (user): the pass-unleash is consumed —
+		// the hound slows back to base + a fresh calm.
+		_unleashed = false;
 		_blastFired = false;
 		// A pending redirect reaction is cancelled by the catch / round reset.
 		_reactPending = false;
@@ -223,9 +239,9 @@ public partial class Felhound : CharacterBody2D
 		_currentSpeed = CurrentSpeed();
 	}
 
-	/// Current chase speed (base for this round + the in-round ramp, times
-	/// the KAMEHAME-HAAA charge multiplier — the charge grows while the
-	/// stone is held, capped at ×2.00).
+	/// Current chase speed (base for this round + the in-round ramp, times the
+	/// KAMEHAME multiplier): the slight hold build (×1.15) or the ×2.00
+	/// pass-unleash while chasing post-pass.
 	public float CurrentSpeed() =>
 		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
@@ -262,6 +278,15 @@ public partial class Felhound : CharacterBody2D
 	/// commits via SnapHeadingAtTarget. The redirect is gated by this reaction.
 	public void ReactToRedirect()
 	{
+		// The pass UNLEASHES the hound (user): the redirect jumps it to the
+		// ×2.00 true speed toward the new carrier, and the "HAAA" blast fires
+		// here (once per cycle — ResetCharge clears it on the catch).
+		_unleashed = true;
+		if (!_blastFired)
+		{
+			_blastFired = true;
+			Sfx.Instance?.KameBlast(GlobalPosition);
+		}
 		_reactPending = true;
 		_reactDelay = HoundReactionTime * (float)GD.RandRange(0.7, 1.3);
 	}
@@ -287,7 +312,11 @@ public partial class Felhound : CharacterBody2D
 			_heading = to.Angle();
 			_hasHeading = true;
 		}
-		float startFrac = Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, _chargeBonus / MaxChargeBonus);
+		// The redirect ARRIVES FAST when unleashed (user rework): start near
+		// the ×2.00 speed instead of the soft 30-60% charge-scaled start.
+		float startFrac = _unleashed
+			? SnapStartUnleashedFrac
+			: Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, _chargeBonus / MaxChargeBonus);
 		_currentSpeed = CurrentSpeed() * startFrac;
 	}
 
@@ -371,7 +400,11 @@ public partial class Felhound : CharacterBody2D
 			// (user) — MoveToward never overshoots the cap on the way up. The
 			// ramp is charge-scaled (user): SLOW ("skate on ice") when uncharged,
 			// climbing back to SnapAcceleration as the charge builds.
-			float accel = Mathf.Lerp(IceAccel, SnapAcceleration, _chargeBonus / MaxChargeBonus);
+			// The ramp is fast when unleashed (the ×2.00 redirect climbs quickly);
+			// charge-scaled (slow "ice" -> SnapAcceleration) while merely building.
+			float accel = _unleashed
+				? SnapAcceleration
+				: Mathf.Lerp(IceAccel, SnapAcceleration, _chargeBonus / MaxChargeBonus);
 			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), accel * dt);
 			Velocity = new Vector2(Mathf.Cos(_heading), Mathf.Sin(_heading)) * _currentSpeed;
 		}
@@ -481,34 +514,32 @@ public partial class Felhound : CharacterBody2D
 		}
 		_chargeBonus = Mathf.Min(MaxChargeBonus, _chargeBonus + ChargeRate * dt);
 
-		// KAMEHAME-HAAA audio (user): the hum + chant ride the charge; the
-		// "HAAA" blast fires once when it peaks.
-		float charge01 = _chargeBonus / MaxChargeBonus;
-		Sfx.Instance?.ChargeFeedback(true, charge01, GlobalPosition);
-		if (_chargeBonus >= MaxChargeBonus - 0.001f && !_blastFired)
-		{
-			_blastFired = true;
-			Sfx.Instance?.KameBlast(GlobalPosition);
-		}
+		// KAMEHAME-HAAA audio (user): the hum + chant ride the SLIGHT build.
+		// The "HAAA" blast does NOT fire here — it fires on the pass-unleash
+		// (ReactToRedirect), the dramatic release.
+		Sfx.Instance?.ChargeFeedback(true, ChargeProgress, GlobalPosition);
 	}
 
 	/// The live multiplier counter (user): floats above the hound once the
 	/// charge starts; shouts KAMEHAME-HAAA at the cap.
 	private void UpdateChargeLabel()
 	{
-		if (_chargeBonus <= 0f)
+		// Hide only when there is no build AND no unleash.
+		if (_chargeBonus <= 0f && !_unleashed)
 		{
 			_chargeLabel.Visible = false;
 			return;
 		}
-		bool maxed = _chargeBonus >= MaxChargeBonus - 0.001f;
+		// The KAMEHAME-HAAA shout is reserved for the UNLEASH (the ×2.00
+		// release) — the slight build just counts up.
+		bool maxed = _unleashed;
 		_chargeLabel.Visible = true;
 		_chargeLabel.Text = maxed
 			? $"KAMEHAME-HAAA! x{ChargeMultiplier:0.00}"
 			: $"x{ChargeMultiplier:0.00}";
-		// Yellow -> angry red as the charge builds.
+		// Yellow -> angry red as the charge builds / unleashes.
 		_chargeLabel.Modulate = new Color(1f, 0.95f, 0.4f)
-			.Lerp(new Color(1f, 0.25f, 0.15f), _chargeBonus / MaxChargeBonus);
+			.Lerp(new Color(1f, 0.25f, 0.15f), ChargeProgress);
 	}
 
 	/// Spring-driven squash & stretch along the heading: faster = more stretch,
