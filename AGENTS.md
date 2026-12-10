@@ -126,10 +126,12 @@ character fails (PS request-encoding mangles it → 400) — sanitize to ASCII. 
 standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
-KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
-×2.00, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
-synced to the charge reaching release strength; the carrier cannot re-pass
-while the countdown ring runs, reset at round start); teleport blink (E key /
+KAMEHAME-HAAA charge — two stages: slight build to ×1.15 while held (1.2 s
+calm, +0.25/s), then ×2.00 UNLEASHED on the pass (fast snap + "HAAA" blast
+there); a catch is the relief beat (unleash consumed, reset on every catch);
+pass-skill cooldown (fixed 2.2 s skill cooldown, decoupled from the charge;
+the carrier cannot re-pass while the countdown ring runs, reset at round
+start); AI release threshold resynced to ×1.10; teleport blink (E key /
 right-click / BLINK touch pad, `teleport_p1` action; 10 s cooldown reset at
 round start; mouse = jump straight to the cursor, touch = blink ~300 px along
 the steering direction; AI carriers blink ~320 px away from the hound's
