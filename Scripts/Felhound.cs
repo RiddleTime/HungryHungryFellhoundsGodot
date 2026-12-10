@@ -98,9 +98,11 @@ public partial class Felhound : CharacterBody2D
 	// NOT jump to full speed — it accelerates from an initial speed up to
 	// CurrentSpeed(). The charge built during the hold sets that initial
 	// speed: higher charge = higher initial speed = a quicker redirect.
+	// Softened (user): the redirect starts SLOWER (30-60%, was 45-90%) so the
+	// hound ramps up more gradually after a pass instead of arriving already fast.
 	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
-	private const float SnapStartMinFrac = 0.45f;  // no charge: 45% of full speed
-	private const float SnapStartMaxFrac = 0.9f;   // max charge: 90% of full speed
+	private const float SnapStartMinFrac = 0.30f;  // no charge: 30% of full speed
+	private const float SnapStartMaxFrac = 0.60f;  // max charge: 60% of full speed
 	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds

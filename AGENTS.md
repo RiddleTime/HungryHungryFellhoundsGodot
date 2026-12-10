@@ -115,12 +115,12 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.5.0`
-(release-notes rewrite describing the project as a WC3 *Hungry Hungry
-Felhounds* replication; cut via PR #22 → tag `v0.5.5.0`, main `5745474`).
-`dev` is synced with main after the v0.5.5.0 release. Docs were synced to the
-current gameplay standards on 2026-12-10 (README / PLAN / AGENTS + the
-release-notes template). Current gameplay standards — do not re-derive:
+**Current state snapshot (update when it changes):** version `0.5.6.0`
+(docs-sync batch: README / PLAN / AGENTS brought up to the current gameplay
+standards, identity wording "replica of the WC3 map — and nothing else",
+release-notes template updated, dead PassThreshold removed; cut via PR #23 →
+tag `v0.5.6.0`, main `d314c52`). `dev` is synced with main after the v0.5.6.0
+release. Current gameplay standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
