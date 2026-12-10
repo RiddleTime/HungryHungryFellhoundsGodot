@@ -70,26 +70,25 @@ public partial class Felhound : CharacterBody2D
 	// rad/s floor: how fast the hound may change heading. Movement follows the
 	// heading (the hound runs where its body points), so changing direction is
 	// an ARC — a carve — never an instant strafe. This is the hound's actual
-	// move mechanic. Video-measured (reference MP4, tilt-corrected): the base
-	// game's pursuit is a GENTLE CONTINUOUS curve (~66°/s heading drift, no
-	// snap corners, no orbit). Raised from the old user-tuned 1.25 so the
-	// radius cap binds at chase speeds — a tighter, base-game-like carve.
-	private const float MinTurnRate = 2.5f;
+	// move mechanic. Lowered per user ("drifts more", then "decrease the
+	// rotate rate to make kiting possible"): wide, lazy arcs — the hound
+	// slides through turns instead of carving them tightly, and circling
+	// contestants can orbit it.
+	private const float MinTurnRate = 1.25f;
 	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
 	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
 	// BIGGER than the arena — it drifted past the carrier forever, never got
 	// "quite close", and carriers held the stone until timeout (worst with 2
-	// players, where the whole match is endgame). Capping the radius keeps the
-	// hound converging. Video-measured turn radius ≈ 0.15-0.16 of the arena
-	// width; on the 560 px arena diameter that is ~100-120 px, so the cap is
-	// 110 — a tight, base-game-faithful carve (was 250 ≈ 0.45 diameters).
-	private const float MaxTurnRadius = 110f;
-	// Kite offset: the heading target sits a few degrees OFF the ball direction.
-	// Video-measured: the base game converges STRAIGHT on the carrier (monotonic
-	// approach, no permanent side-cut), so this is cut to ~2° — kiting now comes
-	// from carrier circling against the turn-rate lag, not a permanent offset.
-	// (The gaze still points straight at the ball.)
-	private const float KiteOffsetDegrees = 2f;
+	// players, where the whole match is endgame). Capping the radius at
+	// MaxTurnRadius keeps the drift but lets the hound still converge — the
+	// cap stays under the arena's inscribed radius (280), so kiting is hard
+	// for the hound to break, not impossible.
+	private const float MaxTurnRadius = 250f;
+	// Kite offset (user): the heading target sits a few degrees OFF the ball
+	// direction — the hound never fully rotates onto the nose angle, so its
+	// approach always cuts slightly to one side and circling contestants can
+	// kite it. (The gaze still points straight at the ball.)
+	private const float KiteOffsetDegrees = 10f;
 	private float _heading;
 	private bool _hasHeading;
 	// The position before this tick's move — Bites() sweeps this segment so
@@ -99,12 +98,9 @@ public partial class Felhound : CharacterBody2D
 	// NOT jump to full speed — it accelerates from an initial speed up to
 	// CurrentSpeed(). The charge built during the hold sets that initial
 	// speed: higher charge = higher initial speed = a quicker redirect.
-	// Video-measured: post-pass convergence is head-on at NEAR-CONSTANT speed
-	// (no slow ramp across the pass), so the restart fractions are raised to
-	// ~0.8-0.95 — post-pass speed is near-immediate.
 	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
-	private const float SnapStartMinFrac = 0.8f;   // no charge: 80% of full speed
-	private const float SnapStartMaxFrac = 0.95f;  // max charge: 95% of full speed
+	private const float SnapStartMinFrac = 0.45f;  // no charge: 45% of full speed
+	private const float SnapStartMaxFrac = 0.9f;   // max charge: 90% of full speed
 	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
