@@ -115,16 +115,20 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.9.0`
-(hound convergence batch: the hound now BITES kiters instead of orbiting them —
-tighter turn cap + faster ice ramp + tiny speed bump; new `--check-catch`
-anti-loop regression gate in CI; cut via PR #26 → tag `v0.5.9.0`, main
-`13a61e4`). `dev` is in sync with `main` past that release. Current gameplay
+**Current state snapshot (update when it changes):** version `0.5.10.0`
+(pass-skill cooldown batch: every throw starts a 2.2 s cooldown synced to the
+hound's charge reaching release strength — the carrier cannot pass again while
+the countdown ring runs; cut via PR #27 → tag `v0.5.10.0`, main `e48411d`).
+`dev` is in sync with `main` past that release. Note: the first release-run
+attempt hung on the "Create release" step (runner glitch — baseline is 5-9 s);
+it was cancelled and the full rerun (run `48617593388`) published cleanly. Current gameplay
 standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
-×1.60, reset on every catch); hound = the drifting/lazy carve
+×1.60, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
+synced to the charge reaching release strength; the carrier cannot re-pass
+while the countdown ring runs, reset at round start); hound = the drifting/lazy carve
 (`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
 instantly, snap recovery 30–60% @ 500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
