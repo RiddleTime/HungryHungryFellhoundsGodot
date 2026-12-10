@@ -1,9 +1,10 @@
 # AGENTS.md — instructions for AI agents working in this repo
 
-Hungry Hungry Fellhounds: a Godot 4.7.2 (.NET/C#) clone of the Warcraft III custom
-map **"Hungry Hungry Felhounds"** (hot-potato chase: a felhound chases whoever
-carries the felstone; players run, pass the stone to redirect the hound, and
-survive). See `PLAN.md` for the full plan and `README.md` for the player-facing docs.
+Hungry Hungry Fellhounds: a Godot 4.7.2 (.NET/C#) **replica** of the Warcraft
+III custom map **"Hungry Hungry Felhounds"** — and nothing else (hot-potato
+chase: a felhound chases whoever carries the felstone; players run, pass the
+stone to redirect the hound, and survive). See `PLAN.md` for the full plan and
+`README.md` for the player-facing docs.
 
 ## Release cadence — IMPORTANT (user rule)
 

@@ -180,9 +180,10 @@ jobs:
           {
             echo "## Hungry Hungry Fellhounds $TAG"
             echo ""
-            echo "A Godot 4.7.2 (.NET / C#) **replication of the Warcraft III custom map**"
-            echo "*Hungry Hungry Felhounds*: contestants keep passing the **felstone** while the"
-            echo "ravenous felhound, drawn to its dark energy, chases whoever carries it."
+            echo "A Godot 4.7.2 (.NET / C#) **replica of the Warcraft III custom map**"
+            echo "*Hungry Hungry Felhounds* — and nothing else: contestants keep passing"
+            echo "the **felstone** while the ravenous felhound, drawn to its dark energy,"
+            echo "chases whoever carries it."
             echo ""
             echo "### How to play"
             echo "- Up to **8 contestants** (4 by default — menu \`P\` or \`--players\`); a random survivor starts each round holding the **felstone**."

@@ -1,12 +1,13 @@
 # Plan — Hungry Hungry Fellhounds (Godot 4.7.2 .NET)
 
-A lightweight replication of the Warcraft III custom map **"Hungry Hungry
-Felhounds"**: contestants keep passing the **felstone** while the ravenous
-felhound, drawn to its dark energy, chases whoever carries it — a bite burns
-a life, last one standing goes home. Built with Godot 4.7.2-stable **mono
-(.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM / Chromebook friendly),
-playable with **keyboard + mouse and touch**. Physics and gameplay come
-first; graphics polish (custom shaders) comes after a working PoC.
+A lightweight **replica** of the Warcraft III custom map **"Hungry Hungry
+Felhounds"** — and nothing else: contestants keep passing the **felstone**
+while the ravenous felhound, drawn to its dark energy, chases whoever carries
+it — a bite burns a life, last one standing goes home. Built with Godot
+4.7.2-stable **mono (.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM /
+Chromebook friendly), playable with **keyboard + mouse and touch**. Physics and
+gameplay come first; graphics polish (custom shaders) comes after a working
+PoC.
 
 ## Decisions (locked in)
 

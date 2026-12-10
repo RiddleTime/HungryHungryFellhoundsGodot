@@ -1,9 +1,10 @@
 # Hungry Hungry Fellhounds
 
-A Godot 4.7.2 (.NET/C#) clone of the Warcraft III custom map **"Hungry Hungry
-Felhounds"**: in Death's gladiator arena, contestants must keep **passing the
-felstone** — the ravenous felhound is drawn to its power and chases whoever
-carries it. Last one standing goes home; the rest spend eternity in hell.
+A Godot 4.7.2 (.NET/C#) **replica** of the Warcraft III custom map **"Hungry
+Hungry Felhounds"** — and nothing else: in Death's gladiator arena, contestants
+must keep **passing the felstone** — the ravenous felhound is drawn to its
+power and chases whoever carries it. Last one standing goes home; the rest
+spend eternity in hell.
 
 Built with the **Compatibility (GL) renderer**, so it runs on old GPUs, ARM
 devices and Chromebooks, and plays with both **keyboard and touch** input.
