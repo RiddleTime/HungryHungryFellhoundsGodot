@@ -24,7 +24,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
   the hound snaps onto the new carrier. Pass at the exact right moment (hound
   at your heels) and it must re-cross the arena — that's the *sling*.
 - While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**
-  (1.2 s of calm, then speed climbing up to ×1.60, shown as a live counter
+  (1.2 s of calm, then speed climbing up to ×2.00, shown as a live counter
   above the hound) — pass before it peaks and bites.
 - Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
   around the carrier you **cannot pass again** — run and hope it ends (the
@@ -148,7 +148,7 @@ drifting carve):
 
 - **Speed**: base 310 u/s (faster than any runner's 275), +22 per round,
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
-  KAMEHAME-HAAA charge (up to ×1.60).
+  KAMEHAME-HAAA charge (up to ×2.00).
 - **Drifting, lazy arcs**: it runs where its body points — the heading turns
   toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
   200 px so it still converges at high speed). Wide, lazy turns; circling
@@ -162,7 +162,7 @@ drifting carve):
   → 500 at max charge) — the higher the charge built during the hold, the
   quicker the redirect.
 - **KAMEHAME-HAAA charge**: while the stone is held, after 1.2 s of calm the
-  charge climbs (+0.25/s, capped ×1.60). A live multiplier counter floats
+  charge climbs (+0.25/s, capped ×2.00). A live multiplier counter floats
   above the hound (yellow → angry red, shouting KAMEHAME-HAAA at the cap); a
   rising hum + chant rides the charge and a "HAAA" blast fires at the peak.
   Every catch resets it to a fresh calm.

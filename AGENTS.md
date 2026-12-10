@@ -127,7 +127,7 @@ standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
-×1.60, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
+×2.00, reset on every catch); pass-skill cooldown (every throw starts 2.2 s —
 synced to the charge reaching release strength; the carrier cannot re-pass
 while the countdown ring runs, reset at round start); teleport blink (E key /
 right-click / BLINK touch pad, `teleport_p1` action; 10 s cooldown reset at
