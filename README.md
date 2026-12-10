@@ -29,6 +29,10 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
   around the carrier you **cannot pass again** — run and hope it ends (the
   ring vanishing = ready to pass).
+- Every contestant also has a **teleport blink** (10 s cooldown): jump straight
+  to the cursor (mouse) or blink along your steering direction (touch) — a quick
+  way out of a tight spot. The violet ring counts the cooldown down; AI carriers
+  blink away from the hound as an emergency reflex.
 - The hound gets **faster during the round**, and every new round starts faster.
 - **Bitten**: lose a life. Three lives each. At zero lives you're eliminated.
   There is **no round timer** — the match is last-man-standing.
@@ -57,6 +61,8 @@ phase.
 | Move toward the **mouse cursor** (mouse devices) | Move (P1) — idles inside a 40 px dead zone; the keyboard wins whenever it is used |
 | `Space` | Pass the felstone (when you carry it) / start / restart |
 | **Left click** (mouse devices) | Pass — the stone goes to the contestant closest to the cursor |
+| `E` | Teleport blink — jump to the cursor (mouse devices) / blink along your move direction (touch) |
+| **Right click** (mouse devices) | Teleport blink — jump to the cursor |
 | `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard → Procedural |
 | `P` (menu) | Cycle contestant count: 4 → 8 (wraps back to 4) |
 | `C` (menu) | Start the campaign at the next unlocked level |
@@ -64,6 +70,7 @@ phase.
 | `Esc` | Bail back to the menu — any time, including mid-match and from the game-over screen |
 | Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
 | Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart (hidden while the menu is up) |
+| Tap the **BLINK** pad (beside PASS, touch devices) | Teleport blink |
 
 ### Command line
 
@@ -106,6 +113,12 @@ when the hound's charge reaches release strength): while the countdown ring
 runs around the carrier you **cannot pass again** — you run and hope it ends.
 The intended rhythm is catch → kite → charge ready → cooldown done →
 full-strength pass; the ring vanishing means the next pass is allowed.
+
+Every contestant also carries a **teleport blink** (10 s cooldown): the human
+jumps straight to the cursor (mouse) or blinks along the steering direction
+(touch), and the AI carriers blink away from the hound's projected spot as an
+emergency reflex when the estimated time-to-bite hits 0.5 s. Blinking is
+disabled in the headless checks so the AI runs stay deterministic.
 
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
 Levels scale on top: each round the hound's base speed climbs.
@@ -256,7 +269,7 @@ Scripts/
   Sfx.cs                Procedural sound effects — all synthesized at runtime, no audio assets
   VisualOptions.cs      Rendering options (smooth edges), persisted to user://settings.json
   Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
-  TouchPads.cs          On-screen PASS pad (touch devices only)
+  TouchPads.cs          On-screen PASS + BLINK pads (touch devices only)
   TouchStick.cs         On-screen move joystick (touch devices only)
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
@@ -273,7 +286,9 @@ Scripts/
   snapping), wrap-safe smoothed facing. **No collision shapes anywhere**: the
   true-circle arena has no wall bodies — containment is exact radial
   projection (bodies slide along the wall), contestants move *through* each
-  other by design, and the hound's bite is a swept distance test.
+  other by design, and the hound's bite is a swept distance test. The teleport
+  blink is a position jump (velocity untouched), projected back inside the
+  play circle.
 - **Polished physics**: turn-rate-limited hound (wide drifting arcs, radius
   capped at 200 px; the drawn gaze tracks the ball instantly, decoupled from
   the movement heading), charge-scaled pass-snap speed recovery; the physics
@@ -295,11 +310,14 @@ Scripts/
   per profile). The hound likewise commits to redirects with a difficulty-
   scaled reaction delay. Non-carriers hover near the carrier at standoff
   distance, spread out, and dodge walls. Human passes aim at the contestant
-  closest to the mouse cursor.
+  closest to the mouse cursor. Carriers also **blink away from the hound** as
+  an emergency teleport reflex when time-to-bite ≤ 0.5 s (disabled in the
+  headless checks).
 - **Audio**: procedural sound effects — everything synthesized at runtime (no
-  audio assets): pass whoosh, a dull denied blip on a pass attempted during
-  the cooldown, a bright your-catch chime vs. a muted others'-catch thud, the
-  charge hum + chant riding the hound, and the "HAAA" blast at the charge peak. All through an "SFX" bus with reverb; the 2D
+  audio assets): pass whoosh, a dull denied blip on a pass (or blink) attempted
+  during its cooldown, a bright your-catch chime vs. a muted others'-catch thud,
+  the charge hum + chant riding the hound, the "HAAA" blast at the charge peak,
+  and a warp chirp for the teleport blink. All through an "SFX" bus with reverb; the 2D
   listener is pinned to the arena centre (there is no camera). Headless dummy
   driver = silent no-ops.
 - **Rendering**: runtime-drawn circles (`CircleBlob`) with optional edge
@@ -312,7 +330,8 @@ Scripts/
   rung) and persists progress in `user://campaign.json`; the menu entry and
   `C` key are wired, per-level match parameters land in the campaign phase.
 - **Touch**: the PASS pad is a `TouchScreenButton` bound to the same `pass_p1`
-  input action as the Space key — one code path for both. The move joystick
+  input action as the Space key, and the BLINK pad is bound to `teleport_p1`
+  (same as the E key) — one code path for both. The move joystick
   (`TouchStick.cs`) is analog (deflection magnitude = speed) and feeds the same
   human-input path as the keyboard; it only listens for touches during play, so
   menu taps always reach the overlay. Both controls are created only on touch
