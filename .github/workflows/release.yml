@@ -179,7 +179,9 @@ jobs:
           {
             echo "## Hungry Hungry Fellhounds $TAG"
             echo ""
-            echo "A lightweight *Hungry Hungry Hippos*-style marble-grabber built with Godot 4.7.2 (.NET / C#)."
+            echo "A Godot 4.7.2 (.NET / C#) **replication of the Warcraft III custom map**"
+            echo "*Hungry Hungry Felhounds*: contestants keep passing the **felstone** while the"
+            echo "ravenous felhound, drawn to its dark energy, chases whoever carries it."
             echo ""
             echo "### How to play"
             echo "- 4 contestants; a random one starts each round holding the **felstone**."
