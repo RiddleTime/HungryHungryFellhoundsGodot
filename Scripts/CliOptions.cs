@@ -33,7 +33,7 @@ public sealed class CliOptions
     public bool CheckPhysics { get; private set; }
     public bool CheckGameplay { get; private set; }
     /// Headless DEMO CHECK (--check-demo): the all-AI demo with the containment
-    /// watchdog, a 30 s game-time budget and a PASS/FAIL exit code (CI gate).
+    /// watchdog, a 40 s game-time budget and a PASS/FAIL exit code (CI gate).
     public bool DemoCheck { get; private set; }
     /// Launch straight into demo (attract) mode, skipping the menu (--demo).
     public bool DemoLaunch { get; private set; }

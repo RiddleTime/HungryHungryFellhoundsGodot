@@ -1,44 +1,64 @@
 # Hungry Hungry Fellhounds
 
-A Godot 4.7.2 (.NET/C#) clone of the Warcraft III custom map **"Hungry Hungry
-Felhounds"**: in Death's gladiator arena, contestants must keep **passing the
-felstone** — the ravenous felhound is drawn to its power and chases whoever
-carries it. Last one standing goes home; the rest spend eternity in hell.
+A Godot 4.7.2 (.NET/C#) **replica** of the Warcraft III custom map **"Hungry
+Hungry Felhounds"** — and nothing else: in Death's gladiator arena, contestants
+must keep **passing the felstone** — the ravenous felhound is drawn to its
+power and chases whoever carries it. Last one standing goes home; the rest
+spend eternity in hell.
 
 Built with the **Compatibility (GL) renderer**, so it runs on old GPUs, ARM
 devices and Chromebooks, and plays with both **keyboard and touch** input.
 
 ## How to play
 
-- 4 contestants in a top-down arena. One of them starts each round holding the
-  **felstone** (the glowing orange orb).
-- The **felhound chases the carrier** — and it is faster than any runner. You
+- Up to **8 contestants** (4 by default — cycle in the menu with `P`, or
+  `--players 1..8`) in a true-circle arena with a hound-only band beyond the
+  wall.
+- Each round opens with a **3-2-1 countdown**: everyone picks a position while
+  the hound waits at its spawn. At **GO** a random survivor is revealed as the
+  carrier holding the **felstone** (the glowing orange orb).
+- The **felhound chases the carrier** — it aims at the stone itself (held or
+  mid-flight, so passes are interceptable) and is faster than any runner. You
   cannot outrun it forever.
 - **Pass the stone** to another contestant: the moment the stone leaves a hand,
-  the hound retargets the new carrier. Pass at the exact right moment (hound at
-  your heels) and it must re-cross the arena — that's the *sling*.
+  the hound snaps onto the new carrier. Pass at the exact right moment (hound
+  at your heels) and it must re-cross the arena — that's the *sling*.
+- While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**
+  (1.2 s of calm, then speed climbing up to ×1.60, shown as a live counter
+  above the hound) — pass before it peaks and bites.
 - The hound gets **faster during the round**, and every new round starts faster.
-- **Bitten** (or holding the stone too long — idling burns you): lose a life.
-  Three lives each. At zero lives you're eliminated.
+- **Bitten**: lose a life. Three lives each. At zero lives you're eliminated.
+  There is **no round timer** — the match is last-man-standing.
 - **Last contestant standing wins the match.**
 
 ### Main menu
 
 The game opens on a proper **main menu** with big buttons for mouse *and*
-touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, plus live **Difficulty**
-and **Players** cycle buttons and **QUIT**. Each button also has a keyboard
-alias (shown on its label). The demo additionally auto-starts after 25 s idle.
+touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, plus live **Difficulty**,
+**Players** and **Smooth edges** cycle buttons and **QUIT**. Each button also
+has a keyboard alias (shown on its label); `Esc` bails back to the menu from
+anywhere. The demo additionally auto-starts after 25 s idle.
+
+**CAMPAIGN** is the seeded procedural ladder: one seed per level defines its
+challenge (a rolled difficulty profile, fewer lives and shorter rounds on
+higher rungs), and progress persists in `user://campaign.json`. Groundwork
+stage: the level pick and saved progress are wired, but a campaign run still
+plays with the menu's picks — the per-level parameters land in the campaign
+phase.
 
 ### Controls
 
 | Input | Action |
 |---|---|
 | `WASD` / arrow keys | Move (P1) |
+| Move toward the **mouse cursor** (mouse devices) | Move (P1) — idles inside a 40 px dead zone; the keyboard wins whenever it is used |
 | `Space` | Pass the felstone (when you carry it) / start / restart |
+| **Left click** (mouse devices) | Pass — the stone goes to the contestant closest to the cursor |
 | `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard → Procedural |
-| `P` (menu) | Cycle contestant count: 4 → 8 |
+| `P` (menu) | Cycle contestant count: 4 → 8 (wraps back to 4) |
 | `C` (menu) | Start the campaign at the next unlocked level |
-| `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle) |
+| `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle); during the demo it leaves it |
+| `Esc` | Bail back to the menu — any time, including mid-match and from the game-over screen |
 | Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
 | Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart (hidden while the menu is up) |
 
@@ -51,9 +71,9 @@ Run `--cli-help` for the full list. The headline flags:
 | `--demo` | Launch **straight into the all-AI demo** (attract) mode, skipping the menu |
 | `--difficulty easy\|normal\|hard\|procedural` | AI difficulty (default `normal`) |
 | `--players 1..8` | Contestant count (default `4`) |
-| `--round-time SECS` | Round time limit (default `45`) |
-| `--hound-mode seek\|intercept\|cutoff\|mix` | Hound pursuit mode (default `mix`) |
-| `--check-physics` / `--check-gameplay` / `--check-demo` | Headless self-checks (CI gates; see below) |
+| `--round-time SECS` | Round time limit — default `0` = **last-man-standing** (no timer); the headless checks set it to resolve rounds fast |
+| `--hound-mode seek\|intercept\|cutoff\|mix` | Hound pursuit label for the round (default `mix`; see below) |
+| `--check-physics` / `--check-gameplay` / `--check-demo` | Headless self-checks (CI gates; budgets 6 s / 30 s / 40 s game time; see below) |
 | `--cli-help` | Print usage and quit |
 
 > `--cli-help`, not `--help`/`-h`: the Godot engine consumes `--help`/`-h`
@@ -62,14 +82,21 @@ Run `--cli-help` for the full list. The headline flags:
 ### Difficulty model
 
 The AI plays by the book — same rules as you — through a parameter profile:
-movement speed, reaction time, pass-timing threshold, hound prediction and
-pass-target smarts, plus the hound's own speed multiplier.
+movement speed, reaction time, pass-target smarts, steering jitter,
+panic-fumble chance, and the hound's own speed multiplier.
 
-| Profile | AI speed | Reaction | Pass trigger | Target smarts | Hound speed |
-|---|---|---|---|---|---|
-| Easy | 82% | 0.45 s | 150 px | 0.2 (near-safe handoffs) | ×0.8 |
-| Normal | 100% | 0.22 s | 220 px | 0.55 (blended) | ×1.0 |
-| Hard | 108% | 0.10 s | 300 px | 0.85 (best slings) | ×1.15 |
+| Profile | AI speed | Reaction | Target smarts | Jitter | Panic fumble | Hound speed |
+|---|---|---|---|---|---|---|
+| Easy | 82% | 0.45 s | 0.2 (near-safe handoffs) | 0.55 | 35% | ×0.8 |
+| Normal | 100% | 0.22 s | 0.55 (blended) | 0.2 | 12% | ×1.0 |
+| Hard | 108% | 0.10 s | 0.85 (best slings) | 0 | 2% | ×1.15 |
+
+The carrier's pass is the shared skill moment for every profile: the carrier
+**kites** the hound in a fixed-direction circle while its KAMEHAME-HAAA charge
+builds, then **releases** — the charge hitting ×1.25, or the hound's estimated
+time-to-bite dropping to 0.35 s, whichever comes first. The panic roll happens
+once per release window: a fumble freezes the carrier for 0.4 s — that's how
+weak AI gets bitten.
 
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
 Levels scale on top: each round the hound's base speed climbs.
@@ -80,32 +107,48 @@ A fourth menu slot — **Procedural** — re-rolls every parameter randomly betw
 the Easy and Hard bounds (seeded; the rolled seed is in the name), so no two
 runs play the same. CLI: `--difficulty procedural`.
 
-### Hound pursuit modes
+### Hound pursuit modes (labels)
 
-The hound's basic behaviour is a straight-line chase at the carrier (the WC3
-map's behaviour). Skill variants are mixed per round and weighted by
-difficulty:
+The hound always locks onto the **felstone** — the aim follows the ball, held
+or mid-flight, so passes can be intercepted. The old per-mode aim offsets were
+removed when the hound became a true ball-chaser, so Seek / Intercept / CutOff /
+Mix survive as **per-round labels** the HUD shows and difficulty weights
+(Easy ≈ mostly Seek, Hard uses all three) — telemetry of the round's flavor,
+not different run behaviours.
 
-| Mode | Behaviour |
-|---|---|
-| Seek | straight line at the carrier |
-| Intercept | aims ahead of the carrier's velocity (predictive chase) |
-| CutOff | aims past the carrier toward the walls, herding them into corners |
-| Mix | default: rolls per round (Easy ≈ mostly Seek, Hard uses all three) |
+CLI: `--hound-mode seek|intercept|cutoff|mix` fixes the label; the HUD round
+line shows it.
 
-CLI: `--hound-mode seek|intercept|cutoff|mix`; the HUD shows the round's mode.
+The hound's run keeps the frame-burst-analyzed WC3 feel — a fast, committed
+run at the **felstone itself** (held or mid-flight) — with the current move
+mechanic (settled after the v0.5.3.0 arc retune was reverted in favour of the
+drifting carve):
 
-The hound's run was frame-burst-analyzed from the reference footage: **constant
-speed (~250–300 u/s) with the heading re-aimed every tick** at the **felstone
-itself** (drawn to its dark energy — the aim follows the ball, held or mid-
-flight, so passes can be intercepted), WC3 unit semantics with no acceleration
-curve or velocity lag, committed medium-radius turns, and a **loop-around
-orbit** when closing in (tangential swing inside 140 u that fades inside 55 u
-bite range, direction alternating per round). The **body rotates organically**
-(rate-limited ~3 rad/s) while the movement tracks instantly. It is also
-**elastic**: a spring-driven squash & stretch (underdamped — it wobbles and
-overshoots like jelly) purely visual, physics stay rigid-body correct, and a
-bite fires a squash impulse that rebounds.
+- **Speed**: base 290 u/s (faster than any runner's 275), +22 per round,
+  +3.5 u/s per second within a round, × the difficulty multiplier, × the
+  KAMEHAME-HAAA charge (up to ×1.60).
+- **Drifting, lazy arcs**: it runs where its body points — the heading turns
+  toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
+  250 px so it still converges at high speed). Wide, lazy turns; circling
+  contestants can kite it. A **10° kite offset** keeps every approach cutting
+  slightly to one side, so the nose never fully locks.
+- **Gaze decoupled from movement**: the drawn hound always rotates toward the
+  ball instantly, wherever the body happens to be heading.
+- **Sling snap**: each pass snaps the heading straight onto the new target;
+  the speed then recovers from a charge-scaled start (45% at no charge, 90%
+  at max charge), ramping back at 500 px/s² — the higher the charge built
+  during the hold, the quicker the redirect.
+- **KAMEHAME-HAAA charge**: while the stone is held, after 1.2 s of calm the
+  charge climbs (+0.25/s, capped ×1.60). A live multiplier counter floats
+  above the hound (yellow → angry red, shouting KAMEHAME-HAAA at the cap); a
+  rising hum + chant rides the charge and a "HAAA" blast fires at the peak.
+  Every catch resets it to a fresh calm.
+- **Bites are swept**: the bite tests the hound's whole movement segment
+  (previous → current position), so it can't tunnel past the carrier at speed.
+- **Elastic**: a spring-driven squash & stretch (underdamped — it wobbles and
+  overshoots like jelly) purely visual, physics stay rigid-body correct; a
+  bite fires a squash impulse that rebounds.
+- **Demo only**: a dotted preview of the hound's own upcoming carve.
 
 ## Download & run
 
@@ -138,13 +181,14 @@ budget, since headless idle fps varies wildly per machine (~130-300+) and a
 too-small net kills the app before the check ever completes:
 
 ```powershell
-# Physics: contestants + hound stay in the arena, nobody NaNs, the stone tracks its carrier
+# Physics (6 s game-time budget): contestants + hound stay in the arena,
+# nobody NaNs, the stone tracks its carrier, speed caps respected
 ... --headless --path . --check-physics --quit-after 5000                  # -> PHYSICS CHECK: PASS
 
-# Gameplay: all-AI autoplay for 22 s — passes happen, rounds resolve, lives are lost
+# Gameplay (30 s budget): all-AI autoplay — passes happen, rounds resolve, lives are lost
 ... --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
 
-# Demo training: all-AI demo mode for 30 s with the containment watchdog —
+# Demo training (40 s budget): all-AI demo mode with the containment watchdog —
 # nobody escapes/disappears (violations must be 0), AI keeps passing + resolving rounds
 ... --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS
 ```
@@ -182,17 +226,21 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 ```
 scenes/Main.tscn        Main scene (game root)
 Scripts/
-  Main.cs               Game root: state machine, rounds, passes, lives
+  Main.cs               Game root: state machine, rounds + 3-2-1 countdown, passes, lives, campaign entry
   CliOptions.cs         Typed command-line parsing (--demo/--difficulty/--players/--round-time/--hound-mode/checks/--cli-help)
-  MatchConfig.cs        Per-match knobs (difficulty, lives, round time) — campaign builds one per level
-  CheckRunner.cs        Self-checks (physics/gameplay/demo), demo watchdog, physics-quality sampler
-  Arena.cs              Table bounds, walls, floor
-  Player.cs             Movable contestant: keyboard + AI steering, lives, carrier state
-  FelStone.cs           The hot-potato felstone: held / flying, pulse visuals
-  Felhound.cs           The chaser: seeks the carrier, speed ramps, bites
-  AiProfile.cs          Difficulty model (Easy/Normal/Hard parameter profiles)
-  Hud.cs                Life chips, carrier marker, round/difficulty, round timer
-  MenuScreen.cs         Main menu: Play/Demo/Campaign/difficulty/players/quit buttons
+  MatchConfig.cs        Per-match knobs (difficulty, lives, round time, round intro) — campaign builds one per level
+  CheckRunner.cs        Self-checks (physics 6 s / gameplay 30 s / demo 40 s budgets), demo watchdog, speed-cap sampler
+  Arena.cs              True-circle play area + hound-only outer band; palette variants per round
+  Player.cs             Movable contestant: keyboard/mouse/stick + AI steering, lives, carrier state, name tag
+  FelStone.cs           The hot-potato felstone: held / flying (2200 u/s), pulse visuals
+  Felhound.cs           The chaser: ball-lock drifting arcs, KAMEHAME-HAAA charge, swept bites, elastic body
+  AiProfile.cs          Difficulty model (Easy/Normal/Hard profiles + seeded Procedural rolls)
+  Hud.cs                Life chips, carrier marker, round/difficulty, 3-2-1 countdown, status card
+  MenuScreen.cs         Main menu: Play/Demo/Campaign/Difficulty/Players/Smooth-edges/Quit buttons
+  Campaign.cs           Seeded procedural campaign levels + saved progress (groundwork)
+  CircleBlob.cs         Runtime-drawn circles (optional edge anti-aliasing)
+  Sfx.cs                Procedural sound effects — all synthesized at runtime, no audio assets
+  VisualOptions.cs      Rendering options (smooth edges), persisted to user://settings.json
   Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
   TouchPads.cs          On-screen PASS pad (touch devices only)
   TouchStick.cs         On-screen move joystick (touch devices only)
@@ -206,21 +254,46 @@ Scripts/
 - **Renderer**: Compatibility (GL) — lightest footprint, works on old ARM GPUs.
 - **Stretch**: `canvas_items` + `aspect: expand`, landscape — the arena stays
   visible on phone/tablet/Chromebook aspect ratios.
-- **Movement**: `CharacterBody2D` + `MoveAndSlide` with circular collision
-  shapes (without a shape child, bodies would phase through the walls).
-- **Polished physics**: acceleration-limited velocity (contestants ramp up and
-  coast to a stop instead of snapping), turn-rate-limited hound (it arcs
-  instead of making instant 180s), wrap-safe smoothed facing; the physics
-  check samples speed caps and body interpenetration (>4 px overlap) every
-  frame, so momentum regressions fail the build. The speed-cap guard fails only
-  on *sustained* overshoot (>8 ticks): rare engine-level velocity transients
-  self-heal within a few ticks and must not red the build.
-- **Arena variants**: the floor/wall palette rotates per round (grass / ice /
-  lava / dirt), mirroring the reference footage's arena variety — visual only,
-  physics unchanged. Bites flash the victim red as feedback.
+- **Movement**: `CharacterBody2D` + `MoveAndSlide`, acceleration-limited
+  velocity (contestants ramp up at 2600 px/s² and coast to a stop instead of
+  snapping), wrap-safe smoothed facing. **No collision shapes anywhere**: the
+  true-circle arena has no wall bodies — containment is exact radial
+  projection (bodies slide along the wall), contestants move *through* each
+  other by design, and the hound's bite is a swept distance test.
+- **Polished physics**: turn-rate-limited hound (wide drifting arcs, radius
+  capped at 250 px; the drawn gaze tracks the ball instantly, decoupled from
+  the movement heading), charge-scaled pass-snap speed recovery; the physics
+  check samples speed caps every frame, so momentum regressions fail the build.
+  The speed-cap guard fails only on *sustained* overshoot (>8 ticks): rare
+  engine-level velocity transients self-heal within a few ticks and must not
+  red the build. (No interpenetration assertion — contestants pass through
+  each other by design.)
+- **Arena**: a mathematically true circle drawn as layered filled circles (no
+  polygon chords anywhere) plus a hound-only band beyond the wall. The
+  floor/wall palette rotates per round (grass / ice / lava / dirt), mirroring
+  the reference footage's arena variety — visual only, physics unchanged.
+  Bites flash the victim red as feedback.
 - **AI**: reaction-cadence decisions — carriers flee the hound's *future*
-  position and pass on a profile-timed trigger; non-carriers hover near the
-  carrier at standoff distance, spread out, and dodge walls.
+  position and **kite** it in a fixed-direction circle while its charge
+  builds, releasing at charge ≥ ×1.25 or time-to-bite ≤ 0.35 s (panic fumbles
+  per profile); non-carriers hover near the carrier at standoff distance,
+  spread out, and dodge walls. Human passes aim at the contestant closest to
+  the mouse cursor.
+- **Audio**: procedural sound effects — everything synthesized at runtime (no
+  audio assets): pass whoosh, a bright your-catch chime vs. a muted
+  others'-catch thud, the charge hum + chant riding the hound, and the "HAAA"
+  blast at the charge peak. All through an "SFX" bus with reverb; the 2D
+  listener is pinned to the arena centre (there is no camera). Headless dummy
+  driver = silent no-ops.
+- **Rendering**: runtime-drawn circles (`CircleBlob`) with optional edge
+  anti-aliasing — the Compatibility renderer has no 2D MSAA, so the feather
+  comes from the draw parameter; the menu's **Smooth edges** toggle persists
+  to `user://settings.json`. Draw output is engine-cached: the feather
+  geometry is generated once per state change, not per frame.
+- **Campaign**: groundwork — `Campaign.cs` defines seeded procedural levels
+  (rolled difficulty profile, lives, round budget, pinned arena variant per
+  rung) and persists progress in `user://campaign.json`; the menu entry and
+  `C` key are wired, per-level match parameters land in the campaign phase.
 - **Touch**: the PASS pad is a `TouchScreenButton` bound to the same `pass_p1`
   input action as the Space key — one code path for both. The move joystick
   (`TouchStick.cs`) is analog (deflection magnitude = speed) and feeds the same
@@ -235,10 +308,11 @@ Scripts/
   invariants continuously.
 - **Demo mode (AI training)**: an all-AI spectator mode (the menu's **WATCH
   DEMO** button / `Enter`, or auto-start after 25 s idle; loops after game
-  over). Launch it directly from the command line with `--demo`. A
-  once-per-second watchdog verifies every living contestant and the hound is
-  present, visible and inside the arena, logging a telemetry line every 10 s.
-  Headless: `--check-demo` runs it for a 30 s game-time budget and exits
-  `DEMO CHECK: PASS/FAIL` — the 2D scene is the validation stand-in for the
-  (future) 2D-coordinate game, so the same AI + watchdog harness trains and
-  gates it.
+  over; `Space` / `Enter` / `Esc` leave it). Demo-only teaching aid: a dotted
+  preview of the hound's own upcoming carve. Launch it directly from the
+  command line with `--demo`. A once-per-second watchdog verifies every living
+  contestant and the hound is present, visible and inside the arena, logging a
+  telemetry line every 10 s. Headless: `--check-demo` runs it for a 40 s
+  game-time budget and exits `DEMO CHECK: PASS/FAIL` — the 2D scene is the
+  validation stand-in for the (future) 2D-coordinate game, so the same AI +
+  watchdog harness trains and gates it.

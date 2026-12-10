@@ -3,8 +3,10 @@ using System.Collections.Generic;
 
 /// AI difficulty model: one profile = one "how well does the AI play" setting.
 /// The same profile model drives every contestant's brain (movement speed,
-/// reaction time, when the carrier decides to pass, how well it predicts the
-/// hound, and how smart its pass-target choice is).
+/// reaction time, pass-target smarts, steering jitter, panic-fumble chance,
+/// and the hound's speed multiplier). The carrier's release timing is shared
+/// across profiles (charge / time-to-bite loop — see Player.TryPass); the
+/// profile's PanicChance is what makes weak AI fumble it.
 public sealed class AiProfile
 {
 	public string Name { get; init; } = "Normal";
@@ -14,9 +16,6 @@ public sealed class AiProfile
 
 	/// Seconds between AI decisions (reaction time).
 	public float ReactionTime { get; init; } = 0.2f;
-
-	/// Carrier considers passing when the hound is within this many pixels.
-	public float PassThreshold { get; init; } = 220f;
 
 	/// 0..1 blend for pass-target choice: 0 = always the nearest contestant,
 	/// 1 = always the one farthest from the hound (best "sling" geometry).
@@ -37,7 +36,6 @@ public sealed class AiProfile
 		Name = "Easy",
 		SpeedMult = 0.82f,
 		ReactionTime = 0.45f,
-		PassThreshold = 150f,
 		TargetSmarts = 0.2f,
 		Jitter = 0.55f,
 		PanicChance = 0.35f,
@@ -49,7 +47,6 @@ public sealed class AiProfile
 		Name = "Normal",
 		SpeedMult = 1f,
 		ReactionTime = 0.22f,
-		PassThreshold = 220f,
 		TargetSmarts = 0.55f,
 		Jitter = 0.2f,
 		PanicChance = 0.12f,
@@ -61,7 +58,6 @@ public sealed class AiProfile
 		Name = "Hard",
 		SpeedMult = 1.08f,
 		ReactionTime = 0.1f,
-		PassThreshold = 300f,
 		TargetSmarts = 0.85f,
 		Jitter = 0f,
 		PanicChance = 0.02f,
@@ -93,7 +89,6 @@ public sealed class AiProfile
 			Name = $"Procedural #{seed % 100000:D5}",
 			SpeedMult = Between(Easy.SpeedMult, Hard.SpeedMult),
 			ReactionTime = Between(Easy.ReactionTime, Hard.ReactionTime),
-			PassThreshold = Between(Easy.PassThreshold, Hard.PassThreshold),
 			TargetSmarts = Between(Easy.TargetSmarts, Hard.TargetSmarts),
 			Jitter = Between(Easy.Jitter, Hard.Jitter),
 			PanicChance = Between(Easy.PanicChance, Hard.PanicChance),

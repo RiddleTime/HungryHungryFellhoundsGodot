@@ -1,9 +1,10 @@
 # AGENTS.md — instructions for AI agents working in this repo
 
-Hungry Hungry Fellhounds: a Godot 4.7.2 (.NET/C#) clone of the Warcraft III custom
-map **"Hungry Hungry Felhounds"** (hot-potato chase: a felhound chases whoever
-carries the felstone; players run, pass the stone to redirect the hound, and
-survive). See `PLAN.md` for the full plan and `README.md` for the player-facing docs.
+Hungry Hungry Fellhounds: a Godot 4.7.2 (.NET/C#) **replica** of the Warcraft
+III custom map **"Hungry Hungry Felhounds"** — and nothing else (hot-potato
+chase: a felhound chases whoever carries the felstone; players run, pass the
+stone to redirect the hound, and survive). See `PLAN.md` for the full plan and
+`README.md` for the player-facing docs.
 
 ## Release cadence — IMPORTANT (user rule)
 
@@ -73,10 +74,10 @@ dotnet build
 $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000   # expect PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # expect GAMEPLAY CHECK: PASS
-# The checks quit themselves after their game-time budget (6 s / 30 s);
-# --quit-after is only a safety net — keep it FAR above the budget, since
-# headless idle fps varies wildly per machine (~130-300+) and a too-small net
-# kills the app before the check ever completes.
+# The checks quit themselves after their game-time budget (6 s physics /
+# 30 s gameplay / 40 s demo); --quit-after is only a safety net — keep it
+# FAR above the budget, since headless idle fps varies wildly per machine
+# (~130-300+) and a too-small net kills the app before the check ever completes.
 ```
 
 CI runs the same self-checks on fresh checkouts (it must `dotnet build` first —
@@ -116,16 +117,26 @@ One-liners for the repeated operations. All GitHub calls use an in-memory token
 
 **Current state snapshot (update when it changes):** version `0.5.5.0`
 (release-notes rewrite describing the project as a WC3 *Hungry Hungry
-Felhounds* replication; cut via PR #22 → tag `v0.5.5.0`). Released before it:
-`v0.5.4.0` (the hound-arc REVERT back to the drifting carve, main `cdc8d1e`).
-The mistaken `v0.5.3.0` (tight "video-fidelity" arc) was DELETED (release +
-tag). Hound behaviour = the drifting/lazy carve (`MaxTurnRadius 250`,
-`MinTurnRate 1.25`, kite 10°, snap 0.45/0.9) — the tightened retune was
-reverted after live play showed it wrong. `dev` is synced with main after the
-v0.5.4.0 release. Next: commit small steps as they land, then **ask the
-user** before cutting the next release — keep bump sizes small for small
-batches. Bump both version fields BEFORE opening the PR so the release
-carries the new version.
+Felhounds* replication; cut via PR #22 → tag `v0.5.5.0`, main `5745474`).
+`dev` is synced with main after the v0.5.5.0 release. Docs were synced to the
+current gameplay standards on 2026-12-10 (README / PLAN / AGENTS + the
+release-notes template). Current gameplay standards — do not re-derive:
+last-man-standing (no round timer; `--round-time` is only a check/campaign
+accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
+KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
+×1.60, reset on every catch); hound = the drifting/lazy carve
+(`MaxTurnRadius 250`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
+instantly, snap recovery 45–90% @ 500 px/s²); true-circle arena + hound-only
+outer band; mouse controls (cursor-follow + left-click pass aiming at the
+cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
+option (persisted); name tags; campaign = groundwork only (`Campaign.cs`
+seeded levels — per-level match params not yet applied); check budgets
+6 s / 30 s / 40 s game time. Hound-arc history: the mistaken `v0.5.3.0`
+(tight "video-fidelity" arc) was DELETED (release + tag); `v0.5.4.0` REVERTED
+to the drifting carve (main `cdc8d1e`) after live play showed the retune
+wrong. Next: commit small steps as they land, then **ask the user** before
+cutting the next release — keep bump sizes small for small batches. Bump both
+version fields BEFORE opening the PR so the release carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.
@@ -173,9 +184,11 @@ never block silently. Same rule for PR CI: one-shot status check, report,
 merge when green — and if the user says it is green, merge immediately.
 
 **Don't redo:** CI workflow fixes (quit-after nets are 5000/60000 — settled);
-export template paths; mono binary discovery; release-notes generation (all
-working since v0.0.0.0/v0.0.0.1). Don't push tags from `dev`; don't open a PR
-whose head isn't CI-verified; don't run more than one full CI round per batch.
+check budgets are settled at 6 s / 30 s / 40 s game time (docs + workflow
+comments synced — don't "fix" them back to 3/22/30); export template paths;
+mono binary discovery; release-notes generation (all working since
+v0.0.0.0/v0.0.0.1). Don't push tags from `dev`; don't open a PR whose head
+isn't CI-verified; don't run more than one full CI round per batch.
 
 ## Misc
 
@@ -185,6 +198,6 @@ whose head isn't CI-verified; don't run more than one full CI round per batch.
   Local commits are free — pushes still follow the CI-batching rule above.
 - Keep the game lightweight: Compatibility (GL) renderer, no heavy assets,
   custom shaders only if needed.
-- Touch-playable is a goal (Chromebook ARM + Android): keyboard AND touch
-  paths must both work; the CHOMP/pad action is bound to the same input action
+- Touch-playable is a goal (Chromebook ARM + Android): keyboard, mouse AND
+  touch paths must all work; the PASS pad is bound to the same input action
   as the Space key.
