@@ -8,6 +8,10 @@ public sealed class MatchStats
 {
     public int Passes;
     public int Bites;
+    // Real hound bites only (excludes the round-timeout "stone burn"): the
+    // catch check asserts the hound actually CONVERGES on carriers instead
+    // of looping around them until the timer fires.
+    public int HoundBites;
     public int RoundsCompleted;
     public int DemoChecks;
     public int DemoViolations;
@@ -27,6 +31,10 @@ public sealed class CheckRunner
     // 30 s (was 22): the 3 s round countdown pushes the worst case of two
     // timeout rounds to exactly 22 s — the budget needs headroom again.
     public const float GameplayCheckSeconds = 30f;
+    // 20 s: the catch check forces a carrier to HOLD + kite (no passes), so
+    // the hound converges on ONE stable target. Headroom covers the 3 s
+    // countdown plus the chase; the assertion is a single bite.
+    public const float CatchCheckSeconds = 20f;
     // 40 s (was 30): rounds resolve by bites now that the 3 s countdown eats
     // into the window — headroom keeps the check from flaking.
     public const float DemoCheckSeconds = 40f;
@@ -41,6 +49,7 @@ public sealed class CheckRunner
 
     private readonly bool _checkPhysics;
     private readonly bool _checkGameplay;
+    private readonly bool _checkCatch;
     private readonly bool _demoCheck;
 
     // Physics-quality sampler state (speed cap uses a sustained-overshoot
@@ -66,6 +75,7 @@ public sealed class CheckRunner
         _stats = stats;
         _checkPhysics = cli.CheckPhysics;
         _checkGameplay = cli.CheckGameplay;
+        _checkCatch = cli.CheckCatch;
         _demoCheck = cli.DemoCheck;
     }
 
@@ -89,6 +99,10 @@ public sealed class CheckRunner
         if (_checkGameplay && elapsedGameTime >= GameplayCheckSeconds)
         {
             return RunGameplay() ? 0 : 1;
+        }
+        if (_checkCatch && elapsedGameTime >= CatchCheckSeconds)
+        {
+            return RunCatch() ? 0 : 1;
         }
         if (_demoCheck && elapsedGameTime >= DemoCheckSeconds)
         {
@@ -344,8 +358,29 @@ public sealed class CheckRunner
             GD.PrintErr("GAMEPLAY CHECK FAIL: " + error);
         }
         GD.Print($"GAMEPLAY CHECK: {(passed ? "PASS" : "FAIL")} " +
-            $"(passes={_stats.Passes}, lifeLosses={_stats.Bites}, rounds={_stats.RoundsCompleted}, " +
-            $"survivors={Survivors()}, difficulty={_config.Difficulty.Name})");
+            $"(passes={_stats.Passes}, lifeLosses={_stats.Bites}, houndBites={_stats.HoundBites}, " +
+            $"rounds={_stats.RoundsCompleted}, survivors={Survivors()}, difficulty={_config.Difficulty.Name})");
+        return passed;
+    }
+
+    private bool RunCatch()
+    {
+        var errors = new List<string>();
+
+        // The forced carrier must be CAUGHT: the hound converges on the
+        // holding/kiting carrier and bites it — it does not loop forever.
+        if (_stats.HoundBites < 1)
+        {
+            errors.Add($"the hound never caught the holding/kiting carrier (houndBites={_stats.HoundBites})");
+        }
+
+        bool passed = errors.Count == 0;
+        foreach (string error in errors)
+        {
+            GD.PrintErr("CATCH CHECK FAIL: " + error);
+        }
+        GD.Print($"CATCH CHECK: {(passed ? "PASS" : "FAIL")} " +
+            $"(houndBites={_stats.HoundBites}, passes={_stats.Passes}, rounds={_stats.RoundsCompleted})");
         return passed;
     }
 

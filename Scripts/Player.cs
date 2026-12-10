@@ -17,6 +17,10 @@ public partial class Player : CharacterBody2D
 
 	public int Lives { get; set; } = 3;
 	public bool IsHolder { get; set; }
+	/// Catch-check only (--check-catch): the carrier FORCES a hold — it never
+	/// passes — so the hound's convergence on a holding/kiting carrier is
+	/// testable deterministically. Never set outside the catch check.
+	public bool ForceHold { get; set; }
 	public bool Eliminated { get; private set; }
 
 	/// Main freezes simulation during the menu / round intro.
@@ -390,6 +394,10 @@ public partial class Player : CharacterBody2D
 	/// that is a bite.
 	private void TryPass(float dt)
 	{
+		if (ForceHold)
+		{
+			return; // catch check: the carrier holds and kites, never passes.
+		}
 		if (!IsHolder || Hound == null)
 		{
 			return;

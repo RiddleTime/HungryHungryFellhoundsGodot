@@ -16,6 +16,9 @@ public sealed class CliOptions
                                skipping the menu
           --check-physics      headless physics self-check (6 s game-time budget)
           --check-gameplay     headless all-AI gameplay self-check (30 s budget)
+          --check-catch        headless convergence check: forces a carrier to
+                               HOLD + kite and asserts the hound bites within
+                               the budget (anti-loop regression gate)
           --check-demo         headless demo self-check with containment watchdog
                                (40 s budget); aliases: --demo-check
           --cli-help           show this help (NOT --help/-h: the engine grabs
@@ -32,6 +35,10 @@ public sealed class CliOptions
 
     public bool CheckPhysics { get; private set; }
     public bool CheckGameplay { get; private set; }
+    /// Headless CATCH CHECK (--check-catch): forces a carrier to HOLD (never
+    /// pass) and kites, asserting the hound CONVERGES and bites within the
+    /// budget — the anti-loop regression gate (CI).
+    public bool CheckCatch { get; private set; }
     /// Headless DEMO CHECK (--check-demo): the all-AI demo with the containment
     /// watchdog, a 40 s game-time budget and a PASS/FAIL exit code (CI gate).
     public bool DemoCheck { get; private set; }
@@ -51,7 +58,7 @@ public sealed class CliOptions
     public int PlayerCount { get; private set; } = 4;
 
     /// Any headless self-check mode active (checks run the sim all-AI).
-    public bool AnyCheck => CheckPhysics || CheckGameplay || DemoCheck;
+    public bool AnyCheck => CheckPhysics || CheckGameplay || CheckCatch || DemoCheck;
 
     public static CliOptions Parse(string[] args)
     {
@@ -59,6 +66,7 @@ public sealed class CliOptions
         {
             CheckPhysics = HasFlag(args, "--check-physics"),
             CheckGameplay = HasFlag(args, "--check-gameplay"),
+            CheckCatch = HasFlag(args, "--check-catch"),
             // The demo check keeps its historical alias; --demo itself now
             // means "launch demo mode" (DemoLaunch below).
             DemoCheck = HasFlag(args, "--check-demo") || HasFlag(args, "--demo-check"),

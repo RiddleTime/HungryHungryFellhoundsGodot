@@ -115,12 +115,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.7.0`
-(feel/AI batch: softened post-pass speed snap + human-like bot reactions; cut
-via PR #24 → tag `v0.5.7.0`, main `4d1cb9c`). On `dev` past that release: the
-too-soft reaction-time fix (emergency sling = immediate reflex, planned delay
-halved) committed `b5b798e` — rides the next batch. Current gameplay standards
-— do not re-derive:
+**Current state snapshot (update when it changes):** version `0.5.8.0`
+(AI reaction-time batch: emergency sling = immediate reflex + planned sling
+delay halved; cut via PR #25 → tag `v0.5.8.0`, main `b016100`). `dev` is in
+sync with `main` past that release. Current gameplay standards — do not
+re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped

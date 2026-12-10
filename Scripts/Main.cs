@@ -166,9 +166,13 @@ public partial class Main : Node2D
 			// Headless checks run the full simulation with every contestant on AI.
 			StartGame(demo: _cli.DemoCheck);
 			_checks.RecordSpawnPositions();
-			string mode = _cli.DemoCheck ? "demo" : (_cli.CheckPhysics ? "physics" : "gameplay");
+			string mode = _cli.DemoCheck ? "demo"
+				: (_cli.CheckPhysics ? "physics"
+					: (_cli.CheckCatch ? "catch" : "gameplay"));
 			float budget = _cli.DemoCheck ? CheckRunner.DemoCheckSeconds
-				: (_cli.CheckPhysics ? CheckRunner.PhysicsCheckSeconds : CheckRunner.GameplayCheckSeconds);
+				: (_cli.CheckPhysics ? CheckRunner.PhysicsCheckSeconds
+					: (_cli.CheckCatch ? CheckRunner.CatchCheckSeconds
+						: CheckRunner.GameplayCheckSeconds));
 			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
@@ -360,6 +364,7 @@ public partial class Main : Node2D
 		{
 			player.Lives = _config.StartingLives;
 			player.IsHolder = false;
+			player.ForceHold = false;
 			player.Velocity = Vector2.Zero;
 			player.SimEnabled = false;
 			player.ResetForNewGame();
@@ -369,6 +374,7 @@ public partial class Main : Node2D
 
 		_stats.Passes = 0;
 		_stats.Bites = 0;
+		_stats.HoundBites = 0;
 		_stats.RoundsCompleted = 0;
 		_stats.DemoChecks = 0;
 		_stats.DemoViolations = 0;
@@ -421,6 +427,9 @@ public partial class Main : Node2D
 		_hound.GlobalPosition = _houndSpawn;
 		_hound.Velocity = Vector2.Zero;
 		_hound.ResetForRound(_round, _config.Difficulty.HoundSpeedMult);
+		// Difficulty-scaled reaction (user): the hound's redirect reaction time
+		// mirrors the difficulty profile's ReactionTime (Hard fast, Easy slow).
+		_hound.HoundReactionTime = _config.Difficulty.ReactionTime;
 		_hound.Mode = ResolveHoundMode();
 		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
@@ -439,11 +448,17 @@ public partial class Main : Node2D
 		// Random carrier among the survivors (WC3: "a random player begins each
 		// round holding the felstone").
 		var survivors = _players.Where(p => !p.Eliminated).ToList();
-		Player holder = survivors[(int)GD.RandRange(0, survivors.Count - 1)];
+		// Catch check: force a DETERMINISTIC holder that HOLDS (ForceHold — it
+		// never passes) so the hound's convergence on a kiting carrier is
+		// testable. Normal play picks a random carrier.
+		Player holder = _cli.CheckCatch
+			? survivors[0]
+			: survivors[(int)GD.RandRange(0, survivors.Count - 1)];
 		foreach (Player player in _players)
 		{
 			player.IsHolder = false;
 			player.HoldPosition = false;
+			player.ForceHold = _cli.CheckCatch && ReferenceEquals(player, holder);
 		}
 		holder.IsHolder = true;
 		_hound.Target = holder;
@@ -546,9 +561,10 @@ public partial class Main : Node2D
 		_sfx.Throw(from.GlobalPosition); // the sling's whoosh (user)
 		_hound.Target = target;
 		// The sling (user): the moment the stone leaves a hand, the hound
-		// changes direction IMMEDIATELY and runs straight towards the new
-		// target (the drift/carve resumes from there on later ticks).
-		_hound.SnapHeadingAtTarget();
+		// REACTS to the redirect — it keeps its old heading for a short
+		// difficulty-scaled reaction time, then commits to the new target
+		// (the drift/carve resumes from there on later ticks).
+		_hound.ReactToRedirect();
 		_stats.Passes++;
 
 		if (_cli.CheckPhysics || _cli.CheckGameplay)
@@ -838,6 +854,7 @@ public partial class Main : Node2D
 				{
 					if (_hound.Bites(carrier))
 					{
+						_stats.HoundBites++;
 						Bite(carrier, "was bitten");
 					}
 					else if (_config.RoundTimeLimit > 0f && _roundTime <= 0f)
