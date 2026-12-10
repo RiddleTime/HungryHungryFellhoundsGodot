@@ -26,7 +26,11 @@ public partial class Felhound : CharacterBody2D
 	// Faster than a runner (Player.BaseSpeed = 275): the hound IS the threat —
 	// you cannot outrun it forever, you must pass the stone. Easy difficulty
 	// scales it back down (AiProfile.HoundSpeedMult).
-	public const float BaseSpeed = 290f;
+	// Convergence fix (user): a TINY speed bump (290 -> 310) plus the tighter
+	// turn cap (MaxTurnRadius) and faster ice ramp (IceAccel) so the hound
+	// closes on kiters instead of orbiting them. The --check-catch gate asserts
+	// a bite on a holding/kiting carrier within the budget (anti-loop regression).
+	public const float BaseSpeed = 310f;
 	private const float InRoundRampPerSecond = 3.5f; // "speed rises steadily as the round goes on"
 	private const float PerRoundGain = 22f;          // level progression between rounds
 	// Frame-burst analysis of the reference video (0.3 s intervals): the hound
@@ -83,7 +87,10 @@ public partial class Felhound : CharacterBody2D
 	// MaxTurnRadius keeps the drift but lets the hound still converge — the
 	// cap stays under the arena's inscribed radius (280), so kiting is hard
 	// for the hound to break, not impossible.
-	private const float MaxTurnRadius = 250f;
+	// Convergence fix (user): 250 -> 200. The hound was orbiting kiters at
+	// ~50-77px — just OUTSIDE the 48px bite range — so it brushed past without
+	// contact. A tighter turn cap lets it cut inward and close that last gap.
+	private const float MaxTurnRadius = 200f;
 	// Kite offset (user): the heading target sits a few degrees OFF the ball
 	// direction — the hound never fully rotates onto the nose angle, so its
 	// approach always cuts slightly to one side and circling contestants can
@@ -104,7 +111,11 @@ public partial class Felhound : CharacterBody2D
 	// hound has NO KAMEHAME charge — a "skate on ice" feel — and climbs back to
 	// SnapAcceleration as the charge builds, so a wound-up hound still redirects
 	// quickly. Lerp factor = chargeBonus / MaxChargeBonus.
-	private const float IceAccel = 150f;           // px/s² uncharged ramp (ice feel)
+	// Convergence fix (user): the hound was looping around kiters instead of
+	// biting them (gameplay check showed bites were all round-timeout burns) —
+	// the uncharged ramp was too sluggish to close. 150 -> 300 lets the hound
+	// converge and bite sooner while keeping the ice feel.
+	private const float IceAccel = 300f;           // px/s² uncharged ramp (ice feel)
 	private const float SnapAcceleration = 500f;   // px/s² ramp at max charge
 	private const float SnapStartMinFrac = 0.30f;  // no charge: 30% of full speed
 	private const float SnapStartMaxFrac = 0.60f;  // max charge: 60% of full speed
