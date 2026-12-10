@@ -115,16 +115,17 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.8.0`
-(AI reaction-time batch: emergency sling = immediate reflex + planned sling
-delay halved; cut via PR #25 → tag `v0.5.8.0`, main `b016100`). `dev` is in
-sync with `main` past that release. Current gameplay standards — do not
-re-derive:
+**Current state snapshot (update when it changes):** version `0.5.9.0`
+(hound convergence batch: the hound now BITES kiters instead of orbiting them —
+tighter turn cap + faster ice ramp + tiny speed bump; new `--check-catch`
+anti-loop regression gate in CI; cut via PR #26 → tag `v0.5.9.0`, main
+`13a61e4`). `dev` is in sync with `main` past that release. Current gameplay
+standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
 ×1.60, reset on every catch); hound = the drifting/lazy carve
-(`MaxTurnRadius 250`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
+(`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
 instantly, snap recovery 30–60% @ 500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
 cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
@@ -132,7 +133,7 @@ option (persisted); name tags; AI reactions are human-like (emergency sling
 fires immediately as a reflex, planned sling after a short scaled delay,
 carrier flees from a stale hound spot); campaign = groundwork only (`Campaign.cs`
 seeded levels — per-level match params not yet applied); check budgets
-6 s / 30 s / 40 s game time. Hound-arc history: the mistaken `v0.5.3.0`
+6 s / 30 s / 20 s / 40 s game time (physics / gameplay / catch / demo). Hound-arc history: the mistaken `v0.5.3.0`
 (tight "video-fidelity" arc) was DELETED (release + tag); `v0.5.4.0` REVERTED
 to the drifting carve (main `cdc8d1e`) after live play showed the retune
 wrong. Next: commit small steps as they land, then **ask the user** before
@@ -185,7 +186,7 @@ never block silently. Same rule for PR CI: one-shot status check, report,
 merge when green — and if the user says it is green, merge immediately.
 
 **Don't redo:** CI workflow fixes (quit-after nets are 5000/60000 — settled);
-check budgets are settled at 6 s / 30 s / 40 s game time (docs + workflow
+check budgets are settled at 6 s / 30 s / 20 s / 40 s game time (docs + workflow
 comments synced — don't "fix" them back to 3/22/30); export template paths;
 mono binary discovery; release-notes generation (all working since
 v0.0.0.0/v0.0.0.1). Don't push tags from `dev`; don't open a PR whose head

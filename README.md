@@ -98,6 +98,12 @@ time-to-bite dropping to 0.35 s, whichever comes first. The panic roll happens
 once per release window: a fumble freezes the carrier for 0.4 s — that's how
 weak AI gets bitten.
 
+Throwing the stone starts a **pass cooldown** (2.2 s — tuned so it ends exactly
+when the hound's charge reaches release strength): while the countdown ring
+runs around the carrier you **cannot pass again** — you run and hope it ends.
+The intended rhythm is catch → kite → charge ready → cooldown done →
+full-strength pass; the ring vanishing means the next pass is allowed.
+
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
 Levels scale on top: each round the hound's base speed climbs.
 Contestant count: 4 by default; `--players 1..8` scales the ring layout,
@@ -280,9 +286,9 @@ Scripts/
   spread out, and dodge walls. Human passes aim at the contestant closest to
   the mouse cursor.
 - **Audio**: procedural sound effects — everything synthesized at runtime (no
-  audio assets): pass whoosh, a bright your-catch chime vs. a muted
-  others'-catch thud, the charge hum + chant riding the hound, and the "HAAA"
-  blast at the charge peak. All through an "SFX" bus with reverb; the 2D
+  audio assets): pass whoosh, a dull denied blip on a pass attempted during
+  the cooldown, a bright your-catch chime vs. a muted others'-catch thud, the
+  charge hum + chant riding the hound, and the "HAAA" blast at the charge peak. All through an "SFX" bus with reverb; the 2D
   listener is pinned to the arena centre (there is no camera). Headless dummy
   driver = silent no-ops.
 - **Rendering**: runtime-drawn circles (`CircleBlob`) with optional edge
