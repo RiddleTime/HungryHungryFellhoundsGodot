@@ -79,8 +79,9 @@ jobs:
           set -euo pipefail
           # NOTE: --quit-after is ONLY a safety net and must stay far above what
           # the checks need: they quit themselves after their game-time budget
-          # (3 s / 22 s), and headless idle fps varies wildly per machine
-          # (~130-300+). Too small a net kills the app before the check runs.
+          # (6 s physics / 30 s gameplay), and headless idle fps varies wildly
+          # per machine (~130-300+). Too small a net kills the app before the
+          # check runs.
           "${GODOT_EXEC}" --headless --path . --check-physics --quit-after 5000 2>&1 | tee physics.log
           grep -q "PHYSICS CHECK: PASS" physics.log
           "${GODOT_EXEC}" --headless --path . --check-gameplay --round-time 8 --quit-after 60000 2>&1 | tee gameplay.log
@@ -184,11 +185,13 @@ jobs:
             echo "ravenous felhound, drawn to its dark energy, chases whoever carries it."
             echo ""
             echo "### How to play"
-            echo "- 4 contestants; a random one starts each round holding the **felstone**."
-            echo "- The felhound chases the carrier and is faster than any runner."
-            echo "- **Pass** (SPACE / PASS pad) to redirect the hound; sling it by passing at the last moment."
-            echo "- A bite (or holding the stone too long) burns a life; 3 lives each; last contestant standing wins."
-            echo "- Desktop: WASD/arrows + SPACE. Touch: move stick + PASS pad."
+            echo "- Up to **8 contestants** (4 by default — menu \`P\` or \`--players\`); a random survivor starts each round holding the **felstone**."
+            echo "- Each round opens with a **3-2-1 countdown**: pick your position while the hound waits; the carrier is revealed at GO."
+            echo "- The felhound chases the carrier (it aims at the stone itself) and is faster than any runner."
+            echo "- **Pass** (SPACE / left click / PASS pad) to redirect the hound; sling it by passing at the last moment."
+            echo "- While you hold the stone the hound winds up a **KAMEHAME-HAAA charge** (up to ×1.60) — pass before it peaks and bites."
+            echo "- A bite burns a life; 3 lives each; **last-man-standing** — no round timer."
+            echo "- Desktop: WASD/arrows or mouse-follow + SPACE/left-click. Touch: move stick + PASS pad."
             echo "- All-AI **demo mode**: press ENTER in the menu (or wait 25 s) to watch the AI train."
             echo ""
             # One line per commit: subject + short sha + the #<PR> that
