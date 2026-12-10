@@ -114,16 +114,18 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.2.0`
-(released — tag `v0.5.2.0` on main: true-circle arena (no polygon anywhere),
-optional smooth edges (menu toggle, persisted to user://), Players cycle no
-longer re-enters a CLI auto-launch after a scene reload, and quiet floating
-name tags with marquee scroll for over-long names). Before it: `v0.5.1.0`
-(procedural SFX, cursor-aimed passes, 3-2-1 countdown, last-man-standing,
-KAMEHAME-HAAA at a x1.60 cap). `dev` is synced with main after this release.
-Next: commit small steps as they land, then **ask the user** before cutting
-the next release — keep bump sizes small for small batches. Bump both
-version fields BEFORE opening the PR so the release carries the new version.
+**Current state snapshot (update when it changes):** version `0.5.5.0`
+(release-notes rewrite describing the project as a WC3 *Hungry Hungry
+Felhounds* replication; cut via PR #22 → tag `v0.5.5.0`). Released before it:
+`v0.5.4.0` (the hound-arc REVERT back to the drifting carve, main `cdc8d1e`).
+The mistaken `v0.5.3.0` (tight "video-fidelity" arc) was DELETED (release +
+tag). Hound behaviour = the drifting/lazy carve (`MaxTurnRadius 250`,
+`MinTurnRate 1.25`, kite 10°, snap 0.45/0.9) — the tightened retune was
+reverted after live play showed it wrong. `dev` is synced with main after the
+v0.5.4.0 release. Next: commit small steps as they land, then **ask the
+user** before cutting the next release — keep bump sizes small for small
+batches. Bump both version fields BEFORE opening the PR so the release
+carries the new version.
 Known quirk: rare engine-level velocity transients (over-cap at tick start,
 self-healing) — the physics check tolerates them via the sustained-overshoot
 guard; don't "fix" by loosening containment.
