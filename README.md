@@ -26,8 +26,9 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**,
   but it only speeds up **slightly** while charging (up to ×1.15, shown as a
   live counter above the hound). Its **real speed is unleashed when you pass**:
-  the hound jumps to ×2.00 toward the new carrier with a "HAAA" blast — and when
-  the next player catches, the hound relieves (back to base + a fresh calm).
+  the hound spikes to ×2.00 toward the new carrier with a "HAAA" blast, then
+  **ramps back down toward base over ~1.5 s** — a catch does not cut it short
+  (the stone moves too fast for that); each new pass re-spikes it.
 - Every throw starts a **2.2 s pass cooldown**: while the countdown ring runs
   around the carrier you **cannot pass again** — run and hope it ends (the
   ring vanishing = ready to pass).
@@ -150,8 +151,8 @@ drifting carve):
 
 - **Speed**: base 310 u/s (faster than any runner's 275), +22 per round,
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
-  KAMEHAME-HAAA multiplier (slight build up to ×1.15 while held; ×2.00
-  unleashed on the pass).
+  KAMEHAME-HAAA multiplier (slight build up to ×1.15 while held; ×2.00 spike
+  on the pass that ramps down toward base over ~1.5 s).
 - **Drifting, lazy arcs**: it runs where its body points — the heading turns
   toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
   200 px so it still converges at high speed). Wide, lazy turns; circling
@@ -161,16 +162,17 @@ drifting carve):
   ball instantly, wherever the body happens to be heading.
 - **Sling snap**: each pass snaps the heading straight onto the new target.
   Under the KAMEHAME rework the redirect **arrives fast** — it starts at 85%
-  of the ×2.00 unleashed speed and ramps up quickly (the pass-unleash is the
-  lethal moment).
+  of the unleashed speed and ramps up quickly (the pass-unleash is the lethal
+  moment).
 - **KAMEHAME-HAAA charge (two stages)**: while the stone is held, after 1.2 s
   of calm the charge climbs (+0.25/s) but caps at a **slight ×1.15** — only a
   small speed-up. A live multiplier counter floats above the hound (yellow →
   angry red); a rising hum + chant rides the build. When the stone is
-  **passed**, the hound **unleashes its real speed** — jumping to ×2.00 toward
-  the new carrier with a fast snap and a "HAAA" blast. When the next player
-  **catches**, the unleash is consumed (a relief beat): the hound slows back to
-  base + a fresh calm.
+  **passed**, the hound **unleashes its real speed** — spiking to ×2.00 toward
+  the new carrier with a fast snap and a "HAAA" blast, then **ramping back down
+  toward base over ~1.5 s**. A catch does not cut the burst short (the stone is
+  passed/caught immediately, so a catch-reset would end it instantly) — it just
+  decays on its own timer, and each new pass re-spikes it.
 - **Bites are swept**: the bite tests the hound's whole movement segment
   (previous → current position), so it can't tunnel past the carrier at speed.
 - **Elastic**: a spring-driven squash & stretch (underdamped — it wobbles and

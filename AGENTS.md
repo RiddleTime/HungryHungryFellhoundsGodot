@@ -127,8 +127,10 @@ standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge — two stages: slight build to ×1.15 while held (1.2 s
-calm, +0.25/s), then ×2.00 UNLEASHED on the pass (fast snap + "HAAA" blast
-there); a catch is the relief beat (unleash consumed, reset on every catch);
+calm, +0.25/s), then ×2.00 SPIKE on the pass (fast snap + "HAAA" blast there)
+that RAMPS DOWN toward base over ~1.5 s; a catch does NOT reset it (the stone
+is passed/caught immediately, so a catch-reset would kill it instantly) — the
+burst decays on its own timer, each new pass re-spikes it;
 pass-skill cooldown (fixed 2.2 s skill cooldown, decoupled from the charge;
 the carrier cannot re-pass while the countdown ring runs, reset at round
 start); AI release threshold resynced to ×1.10; teleport blink (E key /
