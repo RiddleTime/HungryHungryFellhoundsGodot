@@ -114,6 +114,9 @@ public partial class Main : Node2D
 
 		RegisterInput();
 
+		// Rendering options (smooth edges) load before the first draw.
+		VisualOptions.Load();
+
 		_arena = new Arena();
 		AddChild(_arena);
 
@@ -137,6 +140,7 @@ public partial class Main : Node2D
 		_menu.CampaignRequested += StartCampaign;
 		_menu.DifficultyRequested += CycleDifficulty;
 		_menu.PlayersRequested += CyclePlayers;
+		_menu.SmoothEdgesRequested += CycleSmoothEdges;
 		_menu.QuitRequested += () => GetTree().Quit();
 		_menu.SetAutoDemoHint(MenuAutoDemoSeconds);
 		SyncMenuLabels();
@@ -289,6 +293,7 @@ public partial class Main : Node2D
 		_menu.SetDifficulty(_config.Difficulty.Name);
 		_menu.SetPlayers(_config.PlayerCount);
 		_menu.SetCampaignLevel(Campaign.UnlockedLevel);
+		_menu.SetSmoothEdges(VisualOptions.Antialiased);
 	}
 
 	/// Menu actions — shared by the buttons (MenuScreen events) and the
@@ -315,6 +320,14 @@ public partial class Main : Node2D
 			? 4
 			: _config.PlayerCount + 1;
 		GetTree().ReloadCurrentScene();
+	}
+
+	private void CycleSmoothEdges()
+	{
+		_menuIdle = 0f;
+		// The setter persists the pick and repaints every canvas item.
+		VisualOptions.Antialiased = !VisualOptions.Antialiased;
+		SyncMenuLabels();
 	}
 
 	private void StartCampaign()

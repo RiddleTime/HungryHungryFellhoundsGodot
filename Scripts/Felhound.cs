@@ -118,7 +118,7 @@ public partial class Felhound : CharacterBody2D
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
-	private Polygon2D _body = null!;
+	private CircleBlob _body = null!;
 	// The visual's rotation: ALWAYS toward the ball (user: the hound visually
 	// looks at the ball), independent of the movement heading.
 	private float _lookAngle;
@@ -402,41 +402,34 @@ public partial class Felhound : CharacterBody2D
 	{
 		// Placeholder visuals: dark hound blob + snout + eyes, all under one
 		// root that gets the elastic scale + the always-ball-facing rotation
-		// (see UpdateElasticBody). Sprites/shaders later.
+		// (see UpdateElasticBody). Sprites/shaders later. CircleBlobs draw
+		// runtime circles (optionally anti-aliased) in place of Polygon2Ds.
 		_visualRoot = new Node2D { Name = "VisualRoot" };
 		AddChild(_visualRoot);
 
-		_body = new Polygon2D
+		_body = new CircleBlob
 		{
 			Color = new Color(0.55f, 0.12f, 0.12f),
-			Polygon = CirclePoints(Radius, 20),
+			Radius = Radius,
 		};
 		_visualRoot.AddChild(_body);
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(0.4f, 0.08f, 0.08f),
-			Polygon = CirclePoints(10f, 12, new Vector2(Radius - 6f, 0f)),
+			Radius = 10f,
+			Offset = new Vector2(Radius - 6f, 0f),
 		});
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
-			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, -Radius * 0.4f)),
+			Radius = 4f,
+			Offset = new Vector2(Radius * 0.4f, -Radius * 0.4f),
 		});
-		_visualRoot.AddChild(new Polygon2D
+		_visualRoot.AddChild(new CircleBlob
 		{
 			Color = new Color(1f, 0.85f, 0.2f),
-			Polygon = CirclePoints(4f, 8, new Vector2(Radius * 0.4f, Radius * 0.4f)),
+			Radius = 4f,
+			Offset = new Vector2(Radius * 0.4f, Radius * 0.4f),
 		});
-	}
-
-	private static Vector2[] CirclePoints(float radius, int segments, Vector2 offset = new Vector2())
-	{
-		var points = new Vector2[segments];
-		for (int i = 0; i < segments; i++)
-		{
-			float angle = Mathf.Tau * i / segments;
-			points[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius + offset;
-		}
-		return points;
 	}
 }

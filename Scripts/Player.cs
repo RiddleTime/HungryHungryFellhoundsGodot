@@ -58,8 +58,8 @@ public partial class Player : CharacterBody2D
 	private bool _wasHolder;      // catch detection (kite direction per hold)
 	private bool _releaseRolled;  // panic rolled for the current release window
 	private float _fumble;        // s left of a panicked hesitation
-	private Polygon2D _body = null!;
-	private Polygon2D _holderGlow = null!;
+	private CircleBlob _body = null!;
+	private CircleBlob _holderGlow = null!;
 
 	/// Bite feedback: brief red flash on the victim (visual only).
 	public void Flash() => _flash = 0.35f;
@@ -96,22 +96,25 @@ public partial class Player : CharacterBody2D
 	private void BuildVisuals()
 	{
 		// Placeholder visuals: body blob + holder glow. Sprites/shaders come later.
-		_holderGlow = new Polygon2D
+		// CircleBlobs draw runtime circles (optionally anti-aliased) in place
+		// of the old circular Polygon2Ds.
+		_holderGlow = new CircleBlob
 		{
 			Color = new Color(0.95f, 0.55f, 0.15f, 0.35f),
-			Polygon = CirclePoints(Radius + 10f, 20),
+			Radius = Radius + 10f,
 			Visible = false,
 		};
 		AddChild(_holderGlow);
 
-		_body = new Polygon2D { Color = PlayerColor, Polygon = CirclePoints(Radius, 18) };
+		_body = new CircleBlob { Color = PlayerColor, Radius = Radius };
 		AddChild(_body);
 
 		// Nose marker shows facing/movement direction.
-		AddChild(new Polygon2D
+		AddChild(new CircleBlob
 		{
 			Color = PlayerColor.Lightened(0.4f),
-			Polygon = CirclePoints(7f, 10, new Vector2(Radius - 4f, 0f)),
+			Radius = 7f,
+			Offset = new Vector2(Radius - 4f, 0f),
 		});
 	}
 
@@ -173,11 +176,13 @@ public partial class Player : CharacterBody2D
 		if (_flash > 0f)
 		{
 			_flash -= dt;
-			_body.Modulate = Colors.White.Lerp(Colors.Red, Mathf.Clamp(_flash / 0.35f, 0f, 1f));
+			// The old Polygon2D flash tinted via Modulate; with CircleBlob the
+			// colour carries it (player colour × white→red tint).
+			_body.Color = PlayerColor * Colors.White.Lerp(Colors.Red, Mathf.Clamp(_flash / 0.35f, 0f, 1f));
 		}
 		else
 		{
-			_body.Modulate = Colors.White;
+			_body.Color = PlayerColor;
 		}
 	}
 
@@ -482,16 +487,5 @@ public partial class Player : CharacterBody2D
 			}
 		}
 		return dir;
-	}
-
-	private static Vector2[] CirclePoints(float radius, int segments, Vector2 offset = new Vector2())
-	{
-		var points = new Vector2[segments];
-		for (int i = 0; i < segments; i++)
-		{
-			float angle = Mathf.Tau * i / segments;
-			points[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius + offset;
-		}
-		return points;
 	}
 }

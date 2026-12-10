@@ -64,6 +64,12 @@ public partial class Arena : Node2D
 		InnerRadius = Mathf.Min(Bounds.Size.X, Bounds.Size.Y) * 0.5f;
 		OuterRadius = InnerRadius + HoundBand;
 		ApplyVariant(0);
+		VisualOptions.Changed += QueueRedraw;
+	}
+
+	public override void _ExitTree()
+	{
+		VisualOptions.Changed -= QueueRedraw;
 	}
 
 	/// Campaign pins one palette for a whole level (theme per rung).
@@ -135,9 +141,11 @@ public partial class Arena : Node2D
 		// rings: outer wall band, hound-only floor, inner wall band, play
 		// floor. The 2D rasteriser runs the draw commands at the current
 		// canvas scale, so the circles stay crisp at any window size.
-		DrawCircle(Center, OuterRadius + WallThickness, _outerWallColor);
-		DrawCircle(Center, OuterRadius, _outerFloorColor);
-		DrawCircle(Center, InnerRadius + WallThickness, _wallColor);
-		DrawCircle(Center, InnerRadius, _floorColor);
+		// `antialiased` adds edge feathers when the option is on.
+		bool aa = VisualOptions.Antialiased;
+		DrawCircle(Center, OuterRadius + WallThickness, _outerWallColor, true, -1f, aa);
+		DrawCircle(Center, OuterRadius, _outerFloorColor, true, -1f, aa);
+		DrawCircle(Center, InnerRadius + WallThickness, _wallColor, true, -1f, aa);
+		DrawCircle(Center, InnerRadius, _floorColor, true, -1f, aa);
 	}
 }

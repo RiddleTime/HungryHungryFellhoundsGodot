@@ -31,7 +31,7 @@ public partial class FelStone : Node2D
 	private float _flyT;
 	private float _flyDist;
 	private float _pulse;
-	private Polygon2D _glow = null!;
+	private CircleBlob _glow = null!;
 
 	public override void _Ready()
 	{
@@ -90,32 +90,24 @@ public partial class FelStone : Node2D
 
 	private void BuildVisuals()
 	{
-		_glow = new Polygon2D
+		// CircleBlobs draw runtime circles (optionally anti-aliased) in place
+		// of the old circular Polygon2Ds.
+		_glow = new CircleBlob
 		{
 			Color = new Color(0.95f, 0.45f, 0.1f, 0.4f),
-			Polygon = CirclePoints(Radius + 8f, 18),
+			Radius = Radius + 8f,
 		};
 		AddChild(_glow);
-		AddChild(new Polygon2D
+		AddChild(new CircleBlob
 		{
 			Color = new Color(0.9f, 0.55f, 0.2f),
-			Polygon = CirclePoints(Radius, 16),
+			Radius = Radius,
 		});
-		AddChild(new Polygon2D
+		AddChild(new CircleBlob
 		{
 			Color = new Color(1f, 0.85f, 0.5f, 0.8f),
-			Polygon = CirclePoints(Radius * 0.4f, 10, new Vector2(-Radius * 0.3f, -Radius * 0.3f)),
+			Radius = Radius * 0.4f,
+			Offset = new Vector2(-Radius * 0.3f, -Radius * 0.3f),
 		});
-	}
-
-	private static Vector2[] CirclePoints(float radius, int segments, Vector2 offset = new Vector2())
-	{
-		var points = new Vector2[segments];
-		for (int i = 0; i < segments; i++)
-		{
-			float angle = Mathf.Tau * i / segments;
-			points[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius + offset;
-		}
-		return points;
 	}
 }
