@@ -57,7 +57,15 @@ public partial class Player : CharacterBody2D
 	private float _kiteSign = 1f; // circle direction, fixed per hold
 	private bool _wasHolder;      // catch detection (kite direction per hold)
 	private bool _releaseRolled;  // panic rolled for the current release window
+	private bool _releasePending; // a human reaction delay is counting down to the sling
+	private float _releaseDelay;  // s left before the sling fires (reaction time)
 	private float _fumble;        // s left of a panicked hesitation
+	// Human perception lag (user): the bot steers from the hound's LAST-seen
+	// spot (sampled one decision-beat earlier), not the live omniscient
+	// position — it reacts to slightly stale information like a human does.
+	private Vector2 _seenHoundPos;
+	private Vector2 _seenHoundVel;
+	private bool _seenHound;      // false until the first sample
 	private CircleBlob _body = null!;
 	private CircleBlob _holderGlow = null!;
 	private Label _tag = null!;
@@ -332,9 +340,9 @@ public partial class Player : CharacterBody2D
 			return Vector2.Zero;
 		}
 
-		// The pass decision is evaluated EVERY tick, outside the reaction
-		// gate (user: the throw must be calculated and prompt): the carrier
-		// kites, the charge builds, and the release fires at the right time.
+		// The pass window is checked EVERY tick, but the sling fires after a
+		// human reaction delay (~ReactionTime) — see TryPass. The carrier
+		// kites, the charge builds, and the release waits for the bot to react.
 		TryPass(dt);
 
 		_aiThink -= dt;
@@ -345,6 +353,15 @@ public partial class Player : CharacterBody2D
 		_aiThink = Profile.ReactionTime * (float)GD.RandRange(0.7, 1.3);
 
 		Vector2 dir = IsHolder ? FleeDirection() : SupportDirection();
+
+		// Sample the hound's CURRENT spot for the NEXT decision beat: the
+		// steering above used the previous beat's sample (human perception lag).
+		if (Hound != null && GodotObject.IsInstanceValid(Hound))
+		{
+			_seenHoundPos = Hound.GlobalPosition;
+			_seenHoundVel = Hound.Velocity;
+			_seenHound = true;
+		}
 
 		if (Profile.Jitter > 0f)
 		{
@@ -361,9 +378,11 @@ public partial class Player : CharacterBody2D
 	/// right time: the charge climbing to ReleaseCharge, or the hound's
 	/// estimated time-to-bite dropping to ReleaseMargin (adapts to the
 	/// charge: a faster hound forces an earlier sling), whichever comes
-	/// first. The panic roll happens ONCE per release window (per-tick
-	/// rolls would be meaningless at 60 Hz): a fumble freezes the carrier
-	/// for FumbleTime — with the hound at margin distance, that is a bite.
+	/// first. The release fires after a human REACTION DELAY (~ReactionTime,
+	/// difficulty-scaled) rather than the instant the window opens — Hard
+	/// slings F1-fast, Easy slings late/human. The panic roll happens ONCE
+	/// per release window: a fumble freezes the carrier for FumbleTime —
+	/// with the hound at margin distance, that is a bite.
 	private void TryPass(float dt)
 	{
 		if (!IsHolder || Hound == null)
@@ -389,7 +408,9 @@ public partial class Player : CharacterBody2D
 
 		if (!chargeReady && !danger)
 		{
-			_releaseRolled = false; // window closed — re-roll next time
+			// Window closed — cancel any pending sling; re-roll next window.
+			_releaseRolled = false;
+			_releasePending = false;
 			return;
 		}
 		if (!_releaseRolled)
@@ -400,8 +421,22 @@ public partial class Player : CharacterBody2D
 				_fumble = FumbleTime;
 				return;
 			}
+			// Human reaction delay (user): the bot does NOT sling the instant
+			// the window opens — it reacts after ~ReactionTime (difficulty-
+			// scaled, jittered). Hard (0.10 s) slings like an F1 driver; Easy
+			// (0.45 s) slings late/human and gets bitten more.
+			_releasePending = true;
+			_releaseDelay = Profile.ReactionTime * (float)GD.RandRange(0.7, 1.3);
 		}
-		PassRequested?.Invoke(this);
+		if (_releasePending)
+		{
+			_releaseDelay -= dt;
+			if (_releaseDelay <= 0f)
+			{
+				_releasePending = false;
+				PassRequested?.Invoke(this);
+			}
+		}
 	}
 
 	/// Carrier: run away from the hound, off the walls, and clear of rivals.
@@ -416,15 +451,22 @@ public partial class Player : CharacterBody2D
 
 		if (Hound != null)
 		{
-			// Flee from where the hound is heading (it seeks us), not just where it is.
-			Vector2 houndFuture = Hound.GlobalPosition + Hound.Velocity * 0.35f;
+			// Flee from where the hound is heading (it seeks us), not just
+			// where it is. Human perception (user): use the LAST-seen spot
+			// (sampled one decision-beat earlier), not the live position — the
+			// bot reacts to slightly stale info. Falls back to live on the
+			// first beat (no sample yet).
+			Vector2 seenPos = _seenHound ? _seenHoundPos : Hound.GlobalPosition;
+			Vector2 seenVel = _seenHound ? _seenHoundVel : Hound.Velocity;
+			Vector2 houndFuture = seenPos + seenVel * 0.35f;
 			Vector2 away = (GlobalPosition - houndFuture).Normalized();
 			dir += away * 2f;
 
 			if (GlobalPosition.DistanceTo(Hound.GlobalPosition) < KiteRadius)
 			{
 				// Tangential: perpendicular to the away-vector in our fixed
-				// circle direction — the circling component.
+				// circle direction — the circling component. (Kite trigger uses
+				// the LIVE distance so kiting stays reliable.)
 				dir += new Vector2(-away.Y, away.X) * (_kiteSign * KiteWeight);
 			}
 		}
