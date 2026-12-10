@@ -102,27 +102,22 @@ public partial class Felhound : CharacterBody2D
 	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
-	// up — after a calm of >=1s (ChargeDelay) the charge climbs (the live
-	// multiplier counter floats above the hound). The charge is POTENTIAL
-	// energy: it does NOT speed the hound up while the carrier kites — the
-	// moment the stone leaves a hand, the accumulated charge is released as
-	// a speed boost toward the new target until the next catch. Reset on
-	// every catch (Main) and at round start.
-	private const float ChargeDelay = 1.2f; // seconds of calm before charging starts
-	private const float ChargeRate = 1.2f;  // multiplier gained per second of holding
-	// The cap: 50x was "indeed ridiculous" (user) — toned down to a dramatic
-	// but sane x10 lunge. At boost speeds the hound crosses the arena in a
-	// couple of ticks, so Bites() is swept (segment-based): a point check
-	// would tunnel past the carrier between frames.
-	private const float MaxChargeBonus = 9f; // the boost caps at x10.00
+	// up — after a calm of >=1s (ChargeDelay) the charge climbs and the run
+	// speed grows with it — a LITTLE acceleration, capped modest (user:
+	// "not insane"; the 50x era is reverted). The live multiplier counter
+	// floats above the hound. Reset on every catch (Main) and at round start.
+	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
+	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
+	// The cap: a modest x1.60 — "a little speed-up, not insane" (user).
+	// Bites() stays swept (segment-based) regardless: it is exact at any
+	// speed and costs nothing.
+	private const float MaxChargeBonus = 0.6f; // speed multiplier caps at 1.60x
 	private float _chargeDelay;
 	private float _chargeBonus;
-	private bool _boostActive; // the released boost: pass -> next catch
 	private bool _blastFired; // the "HAAA" blast fires once per charge cycle
 	private Label _chargeLabel = null!;
 
-	/// The KAMEHAME-HAAA charge multiplier (1.0 = no charge yet). While the
-	/// stone is held this is potential; it becomes speed at the pass.
+	/// The KAMEHAME-HAAA speed multiplier (1.0 = no charge yet).
 	public float ChargeMultiplier => 1f + _chargeBonus;
 
 	private float _roundTime;
@@ -192,7 +187,6 @@ public partial class Felhound : CharacterBody2D
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
 		_blastFired = false;
-		_boostActive = false; // the catch ends the boost
 		// KAMEHAME-HAAA audio: the hum + chant stop with the charge.
 		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
 		// The speed snaps to the (now uncharged) target — the recovery ramp
@@ -201,12 +195,11 @@ public partial class Felhound : CharacterBody2D
 		_currentSpeed = CurrentSpeed();
 	}
 
-	/// Current chase speed: base for this round + the in-round ramp, times
-	/// the KAMEHAME-HAAA boost ONLY while it is released (after a pass,
-	/// until the next catch). While the stone is held the charge is
-	/// potential and the hound runs at base speed — kiting must work (user).
+	/// Current chase speed (base for this round + the in-round ramp, times
+	/// the KAMEHAME-HAAA charge multiplier — the charge grows while the
+	/// stone is held, capped at a modest x1.60).
 	public float CurrentSpeed() =>
-		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * (_boostActive ? ChargeMultiplier : 1f);
+		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
 
 	/// True when this hound is biting the given contestant right now.
 	/// SWEPT (user: 50x KAMEHAME-HAAA): at those speeds the hound crosses the
@@ -245,9 +238,6 @@ public partial class Felhound : CharacterBody2D
 	/// pass.
 	public void SnapHeadingAtTarget()
 	{
-		// The pass moment (user): the held charge is RELEASED as a speed
-		// boost toward the new target, until the next catch resets it.
-		_boostActive = true;
 		Player? target = Target;
 		Vector2 aim = target != null && GodotObject.IsInstanceValid(target) && !target.Eliminated
 			? target.GlobalPosition
