@@ -65,8 +65,10 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
 ### Controls
 
 - Desktop: WASD/arrows or mouse-follow to move; `Space` / left-click to pass
-  (the stone goes to the contestant closest to the cursor). Touch: move
-  joystick + PASS pad. Keyboard and the pad bind to one input action each.
+  (the stone goes to the contestant closest to the cursor); `E` / right-click
+  to teleport-blink (jump straight to the cursor, 10 s cooldown). Touch: move
+  joystick + PASS pad + BLINK pad. Keyboard and the pads bind to one input
+  action each.
 
 ## Architecture — growth seams (v0.2.4.0 refactor)
 
