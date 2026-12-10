@@ -137,31 +137,39 @@ public partial class Felhound : CharacterBody2D
 	// KAMEHAME-HAAA charge (user rework): while the stone is HELD the hound
 	// winds up — after a calm of >=1s (ChargeDelay) the charge climbs, but it
 	// only speeds the hound up SLIGHTLY (cap ×1.15). The REAL speed is
-	// UNLEASHED when the stone is PASSED: the redirect jumps the hound to
-	// ×2.00 toward the new carrier (the "HAAA" blast fires there), and a catch
-	// RESETS it (a relief beat — the hound slows to base + a fresh calm). The
-	// live multiplier counter floats above the hound. Reset on every catch
-	// (Main) and at round start.
+	// UNLEASHED when the stone is PASSED: the redirect spikes the hound to
+	// ×2.00 toward the new carrier (the "HAAA" blast fires there), and the
+	// speed then RAMPS DOWN back toward base over UnleashDuration (~1.5 s).
+	// A catch does NOT cut the burst short — the stone is passed/caught
+	// immediately, so a catch-reset would kill it instantly; the burst just
+	// decays on its own timer and each new pass re-spikes it. The live
+	// multiplier counter floats above the hound. Reset at round start.
 	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
 	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
 	// The hold cap: ×1.15 — a slight build while the stone is held (user:
 	// "speed up only slightly while charging"). Bites() stays swept
 	// (segment-based) regardless: it is exact at any speed and costs nothing.
 	private const float MaxChargeBonus = 0.15f; // hold multiplier caps at 1.15x
-	private const float UnleashBonus = 1.0f;    // pass unleash: ×2.00 true speed
+	private const float UnleashBonus = 1.0f;    // pass-unleash peak: ×2.00 true speed
+	private const float UnleashDuration = 1.5f; // s for the ×2.00 to ramp down to base
 	private float _chargeDelay;
 	private float _chargeBonus;
-	private bool _unleashed;       // armed on the pass, cleared on the catch
-	private bool _blastFired;      // the "HAAA" blast fires once per cycle (on the unleash)
+	private float _unleashTimer;   // s of burst left; spikes on the pass, decays to 0
 	private Label _chargeLabel = null!;
 
 	/// The KAMEHAME-HAAA speed multiplier: the slight hold build (×1.15 cap)
-	/// while the stone is held, or the ×2.00 UNLEASH while chasing post-pass.
-	public float ChargeMultiplier => _unleashed ? 1f + UnleashBonus : 1f + _chargeBonus;
+	/// PLUS the decaying pass-unleash — spikes to ×2.00 on the pass and ramps
+	/// down toward base over UnleashDuration.
+	public float ChargeMultiplier => 1f + _chargeBonus + UnleashBonus * UnleashIntensity;
 
-	/// The 0-1 charge progress for the hum/chant/label/color: the build rides
-	/// 0->1 while held, pinned at 1 once unleashed.
-	private float ChargeProgress => _unleashed ? 1f : Mathf.Clamp(_chargeBonus / MaxChargeBonus, 0f, 1f);
+	/// The 0-1 burst intensity: 1 at the ×2.00 spike, ramping to 0 as it
+	/// decays back toward base (drives the multiplier, label color, shout).
+	private float UnleashIntensity => Mathf.Clamp(_unleashTimer / UnleashDuration, 0f, 1f);
+
+	/// The 0-1 charge progress for the hum/chant/label/color: the dominant of
+	/// the hold build and the (decaying) unleash.
+	private float ChargeProgress => Mathf.Max(UnleashIntensity,
+		Mathf.Clamp(_chargeBonus / MaxChargeBonus, 0f, 1f));
 
 	private float _roundTime;
 	private Node2D _visualRoot = null!;
@@ -215,27 +223,28 @@ public partial class Felhound : CharacterBody2D
 		// Face the ball on the first active tick instead of arcing in from a
 		// stale heading.
 		_hasHeading = false;
+		// A fresh round starts with no active pass-unleash burst.
+		_unleashTimer = 0f;
 		ResetCharge();
 	}
 
-	/// Reset the KAMEHAME-HAAA charge: a fresh calm before the next charge
-	/// (Main calls this on every catch; ResetForRound calls it per round).
+	/// Reset the KAMEHAME-HAAA HOLD charge: a fresh calm before the next
+	/// build (Main calls this on every catch; ResetForRound calls it per
+	/// round). The pass-unleash is NOT reset here — the stone is passed/caught
+	/// immediately, so a catch-reset would kill the burst instantly; it just
+	/// decays on its own timer (and each new pass re-spikes it).
 	public void ResetCharge()
 	{
 		_chargeDelay = ChargeDelay;
 		_chargeBonus = 0f;
-		// The catch is the RELIEF beat (user): the pass-unleash is consumed —
-		// the hound slows back to base + a fresh calm.
-		_unleashed = false;
-		_blastFired = false;
 		// A pending redirect reaction is cancelled by the catch / round reset.
 		_reactPending = false;
 		_reactDelay = 0f;
-		// KAMEHAME-HAAA audio: the hum + chant stop with the charge.
+		// KAMEHAME-HAAA audio: the hold hum + chant stop with the build.
 		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
-		// The speed snaps to the (now uncharged) target — the recovery ramp
-		// only applies to the sling redirect, and snapping here keeps the
-		// speed within the cap the checks assert.
+		// The speed snaps to the current target — the recovery ramp only
+		// applies to the sling redirect, and snapping here keeps the speed
+		// within the cap the checks assert.
 		_currentSpeed = CurrentSpeed();
 	}
 
@@ -278,15 +287,13 @@ public partial class Felhound : CharacterBody2D
 	/// commits via SnapHeadingAtTarget. The redirect is gated by this reaction.
 	public void ReactToRedirect()
 	{
-		// The pass UNLEASHES the hound (user): the redirect jumps it to the
-		// ×2.00 true speed toward the new carrier, and the "HAAA" blast fires
-		// here (once per cycle — ResetCharge clears it on the catch).
-		_unleashed = true;
-		if (!_blastFired)
-		{
-			_blastFired = true;
-			Sfx.Instance?.KameBlast(GlobalPosition);
-		}
+		// The pass UNLEASHES the hound (user): the built hold-charge is spent
+		// and the speed SPIKES to ×2.00 toward the new carrier, then ramps down
+		// toward base over UnleashDuration. The "HAAA" blast fires here. Each
+		// new pass re-spikes the burst — the catch does NOT cut it short.
+		_chargeBonus = 0f;
+		_unleashTimer = UnleashDuration;
+		Sfx.Instance?.KameBlast(GlobalPosition);
 		_reactPending = true;
 		_reactDelay = HoundReactionTime * (float)GD.RandRange(0.7, 1.3);
 	}
@@ -312,9 +319,9 @@ public partial class Felhound : CharacterBody2D
 			_heading = to.Angle();
 			_hasHeading = true;
 		}
-		// The redirect ARRIVES FAST when unleashed (user rework): start near
-		// the ×2.00 speed instead of the soft 30-60% charge-scaled start.
-		float startFrac = _unleashed
+		// The redirect ARRIVES FAST while the burst is active (user rework):
+		// start near the unleashed speed instead of the soft 30-60% start.
+		float startFrac = _unleashTimer > 0f
 			? SnapStartUnleashedFrac
 			: Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, _chargeBonus / MaxChargeBonus);
 		_currentSpeed = CurrentSpeed() * startFrac;
@@ -353,6 +360,14 @@ public partial class Felhound : CharacterBody2D
 		_prevPosition = GlobalPosition; // the swept-bite segment start (Bites)
 		_roundTime += dt;
 		UpdateCharge(dt);
+		// The pass-unleash burst ramps DOWN toward base over UnleashDuration.
+		// The catch does NOT reset it (the stone is passed/caught immediately,
+		// so a catch-reset would kill it instantly) — it runs its course, and
+		// each new pass re-spikes it.
+		if (_unleashTimer > 0f)
+		{
+			_unleashTimer = Mathf.Max(0f, _unleashTimer - dt);
+		}
 
 		if (chasing)
 		{
@@ -400,9 +415,10 @@ public partial class Felhound : CharacterBody2D
 			// (user) — MoveToward never overshoots the cap on the way up. The
 			// ramp is charge-scaled (user): SLOW ("skate on ice") when uncharged,
 			// climbing back to SnapAcceleration as the charge builds.
-			// The ramp is fast when unleashed (the ×2.00 redirect climbs quickly);
-			// charge-scaled (slow "ice" -> SnapAcceleration) while merely building.
-			float accel = _unleashed
+			// The ramp is fast while the burst is active (the ×2.00 redirect
+			// climbs quickly); charge-scaled (slow "ice" -> SnapAcceleration)
+			// while merely building.
+			float accel = _unleashTimer > 0f
 				? SnapAcceleration
 				: Mathf.Lerp(IceAccel, SnapAcceleration, _chargeBonus / MaxChargeBonus);
 			_currentSpeed = Mathf.MoveToward(_currentSpeed, CurrentSpeed(), accel * dt);
@@ -521,23 +537,24 @@ public partial class Felhound : CharacterBody2D
 	}
 
 	/// The live multiplier counter (user): floats above the hound once the
-	/// charge starts; shouts KAMEHAME-HAAA at the cap.
+	/// charge starts or the burst is active; shouts KAMEHAME-HAAA during the
+	/// ×2.00 release and counts down as it ramps back toward base.
 	private void UpdateChargeLabel()
 	{
-		// Hide only when there is no build AND no unleash.
-		if (_chargeBonus <= 0f && !_unleashed)
+		// Hide only when there is no build AND no active burst.
+		if (_chargeBonus <= 0f && _unleashTimer <= 0f)
 		{
 			_chargeLabel.Visible = false;
 			return;
 		}
-		// The KAMEHAME-HAAA shout is reserved for the UNLEASH (the ×2.00
-		// release) — the slight build just counts up.
-		bool maxed = _unleashed;
+		// The KAMEHAME-HAAA shout rides the burst (the ×2.00 release) and
+		// counts down with it; the slight hold build just counts up.
+		bool bursting = _unleashTimer > 0f;
 		_chargeLabel.Visible = true;
-		_chargeLabel.Text = maxed
+		_chargeLabel.Text = bursting
 			? $"KAMEHAME-HAAA! x{ChargeMultiplier:0.00}"
 			: $"x{ChargeMultiplier:0.00}";
-		// Yellow -> angry red as the charge builds / unleashes.
+		// Yellow -> angry red with the charge intensity (build or burst).
 		_chargeLabel.Modulate = new Color(1f, 0.95f, 0.4f)
 			.Lerp(new Color(1f, 0.25f, 0.15f), ChargeProgress);
 	}
