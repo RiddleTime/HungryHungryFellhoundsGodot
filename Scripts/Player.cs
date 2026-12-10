@@ -47,6 +47,11 @@ public partial class Player : CharacterBody2D
 	private const float ReleaseCharge = 1.25f; // release once the hound's charge hits this
 	private const float ReleaseMargin = 0.35f; // s of time-to-bite that forces a release
 	private const float FumbleTime = 0.4f;     // s a panicked carrier hesitates (≈ lethal)
+	// Planned-sling reaction delay is a FRACTION of ReactionTime (user: the
+	// soft delay was insta-killing the bots — they were bitten before the
+	// delayed sling could fire). Scaled down so planned slings land in time;
+	// the EMERGENCY (danger) sling has no delay at all (fast reflex).
+	private const float PlannedReactionScale = 0.5f;
 	private const float KiteRadius = 340f;     // hound closer than this -> kite it
 	private const float KiteWeight = 1.3f;     // tangential (circling) pull strength
 
@@ -374,15 +379,15 @@ public partial class Player : CharacterBody2D
 	}
 
 	/// The carrier's skill moment, calculated (user): HOLD while kiting the
-	/// hound — let its KAMEHAME-HAAA charge build — then RELEASE at the
-	/// right time: the charge climbing to ReleaseCharge, or the hound's
-	/// estimated time-to-bite dropping to ReleaseMargin (adapts to the
-	/// charge: a faster hound forces an earlier sling), whichever comes
-	/// first. The release fires after a human REACTION DELAY (~ReactionTime,
-	/// difficulty-scaled) rather than the instant the window opens — Hard
-	/// slings F1-fast, Easy slings late/human. The panic roll happens ONCE
-	/// per release window: a fumble freezes the carrier for FumbleTime —
-	/// with the hound at margin distance, that is a bite.
+	/// hound — let its KAMEHAME-HAAA charge build — then RELEASE. The
+	/// EMERGENCY release (time-to-bite <= ReleaseMargin — the hound is about
+	/// to bite) fires IMMEDIATELY as a fast human reflex (no delay — a soft
+	/// delay here insta-kills the bot). The PLANNED release (charge >=
+	/// ReleaseCharge) fires after a SHORT reaction delay (ReactionTime *
+	/// PlannedReactionScale, difficulty-scaled) — Hard stays F1-fast, Easy a
+	/// touch slow. The panic roll happens ONCE per release window: a fumble
+	/// freezes the carrier for FumbleTime — with the hound at margin distance,
+	/// that is a bite.
 	private void TryPass(float dt)
 	{
 		if (!IsHolder || Hound == null)
@@ -421,21 +426,27 @@ public partial class Player : CharacterBody2D
 				_fumble = FumbleTime;
 				return;
 			}
-			// Human reaction delay (user): the bot does NOT sling the instant
-			// the window opens — it reacts after ~ReactionTime (difficulty-
-			// scaled, jittered). Hard (0.10 s) slings like an F1 driver; Easy
-			// (0.45 s) slings late/human and gets bitten more.
-			_releasePending = true;
-			_releaseDelay = Profile.ReactionTime * (float)GD.RandRange(0.7, 1.3);
 		}
-		if (_releasePending)
+		// EMERGENCY reflex (user): the hound is about to bite — a human reacts
+		// FAST. Sling IMMEDIATELY (no reaction delay); a soft delay here is
+		// what was insta-killing the bots.
+		if (danger)
 		{
-			_releaseDelay -= dt;
-			if (_releaseDelay <= 0f)
-			{
-				_releasePending = false;
-				PassRequested?.Invoke(this);
-			}
+			PassRequested?.Invoke(this);
+			return;
+		}
+		// Planned (charge) sling: a SHORT human reaction delay (scaled down so
+		// it lands in time) — Hard stays F1-fast, Easy still a touch slow.
+		if (!_releasePending)
+		{
+			_releasePending = true;
+			_releaseDelay = Profile.ReactionTime * PlannedReactionScale * (float)GD.RandRange(0.7, 1.3);
+		}
+		_releaseDelay -= dt;
+		if (_releaseDelay <= 0f)
+		{
+			_releasePending = false;
+			PassRequested?.Invoke(this);
 		}
 	}
 
