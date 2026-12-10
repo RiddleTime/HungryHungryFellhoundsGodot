@@ -187,8 +187,8 @@ public partial class Main : Node2D
 
 		bool allAi = _cli.AnyCheck;
 		// Contestants start spread evenly on a ring inside the arena — scales to
-		// any player count (1..8). The radius derives from the diamond's
-		// inscribed circle, so every spawn is clear of all 8 wall faces.
+		// any player count (1..8). The radius derives from the arena's
+		// inscribed circle, so every spawn is clear of the wall.
 		Vector2 ringCenter = _arena.Bounds.GetCenter();
 		float ringRadius = _arena.InscribedRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)

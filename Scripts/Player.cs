@@ -9,9 +9,6 @@ public partial class Player : CharacterBody2D
 {
 	public const float Radius = 22f;
 	public const float BaseSpeed = 275f;
-	/// Collision layer bit: players. They mask the inner walls ONLY — players
-	/// move THROUGH each other (user) and the hound runs through players too.
-	public const uint PlayerLayer = 2;
 
 	public string PlayerName { get; private set; } = "";
 	public Color PlayerColor { get; private set; } = Colors.White;
@@ -74,14 +71,10 @@ public partial class Player : CharacterBody2D
 		IsHuman = isHuman;
 		Profile = profile;
 
-		// CharacterBody2D has no built-in shape: MoveAndSlide only collides
-		// (with the arena walls) when a shape child exists.
-		// Layers: players block the INNER walls ONLY — contestants move
-		// THROUGH each other when they want to (user), and the hound runs
-		// through players too (its bite is distance-based; see Felhound.Bites).
-		CollisionLayer = PlayerLayer;
-		CollisionMask = Arena.InnerWallLayer;
-		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
+		// No collision geometry: the true-circle arena has no wall bodies —
+		// containment is exact radial projection (ContainToArena below),
+		// contestants move THROUGH each other (user), and the hound's bite is
+		// distance-based (see Felhound.Bites), so nothing ever blocks anyone.
 
 		BuildVisuals();
 	}
@@ -165,6 +158,7 @@ public partial class Player : CharacterBody2D
 				$"dirLen={direction.Length():F3} dt={dt:F4}");
 		}
 		MoveAndSlide();
+		ContainToArena();
 		ContainmentWatchdog();
 
 		_holderGlow.Visible = IsHolder;
@@ -187,10 +181,23 @@ public partial class Player : CharacterBody2D
 		}
 	}
 
+	/// True-circle containment: keep the contestant's disc inside the play
+	/// circle — project back onto it and cancel the outward velocity so the
+	/// body slides along the wall (the same feel the old chord colliders
+	/// gave via MoveAndSlide).
+	private void ContainToArena()
+	{
+		if (GetParent() is Arena arena)
+		{
+			arena.Contain(this, arena.InnerRadius - Radius);
+		}
+	}
+
 	/// Hard guarantee: a contestant can never escape the arena or disappear.
-	/// Walls should already do this — the watchdog is the belt-and-braces net
-	/// (solver glitches, NaN physics, visibility bugs): anything off-model is
-	/// corrected and logged, so the sim self-heals instead of losing a player.
+	/// ContainToArena should already do this — the watchdog is the
+	/// belt-and-braces net (solver glitches, NaN physics, visibility bugs):
+	/// anything off-model is corrected and logged, so the sim self-heals
+	/// instead of losing a player.
 	private void ContainmentWatchdog()
 	{
 		Vector2 pos = GlobalPosition;
@@ -208,8 +215,8 @@ public partial class Player : CharacterBody2D
 
 		if (GetParent() is Arena table)
 		{
-			// The arena is a circle: clamp to its wall faces (the circle sits
-			// inside Bounds).
+			// The arena is a true circle: ClampInside projects back onto it
+			// exactly (ContainToArena already keeps everyone inside).
 			Vector2 clamped = table.ClampInside(pos);
 			if (clamped.DistanceSquaredTo(pos) > 0.01f)
 			{
@@ -433,23 +440,28 @@ public partial class Player : CharacterBody2D
 		return null;
 	}
 
-	/// Steer back inside the arena when close to any wall face.
+	/// Steer back inside the arena when close to the (true-circle) wall.
 	private Vector2 WallAvoidance()
 	{
 		if (GetParent() is not Arena arena)
 		{
 			return Vector2.Zero;
 		}
-		Vector2 dir = Vector2.Zero;
-		foreach (Arena.Face face in arena.Faces)
+		// Distance from the body's centre to the wall, along the radius.
+		float wallDistance = arena.InnerRadius - GlobalPosition.DistanceTo(arena.Center);
+		if (wallDistance >= WallMargin)
 		{
-			float d = (GlobalPosition - face.A).Dot(face.InwardNormal);
-			if (d < WallMargin)
-			{
-				dir += face.InwardNormal * (1f - Mathf.Clamp(d, 0f, WallMargin) / WallMargin);
-			}
+			return Vector2.Zero;
 		}
-		return dir;
+		Vector2 toCenter = arena.Center - GlobalPosition;
+		float len = toCenter.Length();
+		if (len < 0.001f)
+		{
+			return Vector2.Zero; // at the centre: nowhere to steer to
+		}
+		// Stronger the closer to the wall (same ramp as the old face loop).
+		float strength = 1f - Mathf.Clamp(wallDistance, 0f, WallMargin) / WallMargin;
+		return toCenter / len * strength;
 	}
 
 	/// Push away from crowded rivals (keeps receiving options spread out).

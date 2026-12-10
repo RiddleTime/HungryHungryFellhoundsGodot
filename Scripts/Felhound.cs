@@ -22,10 +22,6 @@ public enum HoundMode
 public partial class Felhound : CharacterBody2D
 {
 	public const float Radius = 26f;
-	/// Collision layer bit: the hound. Its mask is the OUTER walls ONLY (see
-	/// _Ready) — it runs through players and the inner walls, roaming the
-	/// hound-only band beyond the arena.
-	public const uint HoundLayer = 4;
 	// Faster than a runner (Player.BaseSpeed = 275): the hound IS the threat —
 	// you cannot outrun it forever, you must pass the stone. Easy difficulty
 	// scales it back down (AiProfile.HoundSpeedMult).
@@ -137,16 +133,11 @@ public partial class Felhound : CharacterBody2D
 
 	public override void _Ready()
 	{
-		// CharacterBody2D has no built-in shape: without this the hound would
-		// run straight through the arena walls.
-		AddChild(new CollisionShape2D { Shape = new CircleShape2D { Radius = Radius } });
-		// Layers (user ideas): the hound runs THROUGH players and THROUGH the
-		// inner arena walls — its mask is the OUTER walls ONLY, the limit of
-		// the hound-only band beyond the arena (Arena.HoundBand). Its bite is
-		// distance-based (Bites), so passing through contestants changes
-		// nothing about the threat; bodies just never block it.
-		CollisionLayer = HoundLayer;
-		CollisionMask = Arena.OuterWallLayer;
+		// No collision geometry: the true-circle arena has no wall bodies —
+		// the hound runs THROUGH players and through the inner circle (its
+		// bite is distance-based, see Bites); ContainToArena below stops it
+		// exactly at the outer circle, the limit of the hound-only band
+		// beyond the arena (Arena.HoundBand).
 		BuildVisuals();
 		BuildChargeLabel();
 	}
@@ -323,8 +314,21 @@ public partial class Felhound : CharacterBody2D
 			_currentSpeed = 0f;
 		}
 		MoveAndSlide();
+		ContainToArena();
 		UpdateElasticBody(dt);
 		UpdateChargeLabel();
+	}
+
+	/// True-circle containment: keep the hound's disc inside the OUTER
+	/// circle (the hound-only band's limit) — project back onto it and
+	/// cancel the outward velocity so it slides along the wall instead of
+	/// pushing through.
+	private void ContainToArena()
+	{
+		if (GetParent() is Arena arena)
+		{
+			arena.Contain(this, arena.OuterRadius - Radius);
+		}
 	}
 
 	/// KAMEHAME-HAAA wind-up: while the stone is HELD, wait out the calm
