@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 /// How the felhound pursues its target. The WC3 map's basic behaviour is the
 /// straight-line seek; the other modes are skill variants for later rounds and
@@ -56,6 +57,11 @@ public partial class Felhound : CharacterBody2D
 	/// the nose on the stone.
 	public HoundMode Mode { get; set; } = HoundMode.Seek;
 
+	/// Demo-only (user): when true the hound draws a dotted preview of the
+	/// carve it is about to run (see UpdateArcPreview / _Draw). Main sets
+	/// this only for the all-AI demo; gameplay and menus never touch it.
+	public bool ShowArc { get; set; }
+
 	/// Simulation freeze during menu / round intro.
 	public bool SimEnabled { get; set; }
 
@@ -64,25 +70,26 @@ public partial class Felhound : CharacterBody2D
 	// rad/s floor: how fast the hound may change heading. Movement follows the
 	// heading (the hound runs where its body points), so changing direction is
 	// an ARC — a carve — never an instant strafe. This is the hound's actual
-	// move mechanic. Lowered per user ("drifts more", then "decrease the
-	// rotate rate to make kiting possible"): wide, lazy arcs — the hound
-	// slides through turns instead of carving them tightly, and circling
-	// contestants can orbit it.
-	private const float MinTurnRate = 1.25f;
+	// move mechanic. Video-measured (reference MP4, tilt-corrected): the base
+	// game's pursuit is a GENTLE CONTINUOUS curve (~66°/s heading drift, no
+	// snap corners, no orbit). Raised from the old user-tuned 1.25 so the
+	// radius cap binds at chase speeds — a tighter, base-game-like carve.
+	private const float MinTurnRate = 2.5f;
 	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
 	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
 	// BIGGER than the arena — it drifted past the carrier forever, never got
 	// "quite close", and carriers held the stone until timeout (worst with 2
-	// players, where the whole match is endgame). Capping the radius at
-	// MaxTurnRadius keeps the drift but lets the hound still converge — the
-	// cap stays under the arena's inscribed radius (280), so kiting is hard
-	// for the hound to break, not impossible.
-	private const float MaxTurnRadius = 250f;
-	// Kite offset (user): the heading target sits a few degrees OFF the ball
-	// direction — the hound never fully rotates onto the nose angle, so its
-	// approach always cuts slightly to one side and circling contestants can
-	// kite it. (The gaze still points straight at the ball.)
-	private const float KiteOffsetDegrees = 10f;
+	// players, where the whole match is endgame). Capping the radius keeps the
+	// hound converging. Video-measured turn radius ≈ 0.15-0.16 of the arena
+	// width; on the 560 px arena diameter that is ~100-120 px, so the cap is
+	// 110 — a tight, base-game-faithful carve (was 250 ≈ 0.45 diameters).
+	private const float MaxTurnRadius = 110f;
+	// Kite offset: the heading target sits a few degrees OFF the ball direction.
+	// Video-measured: the base game converges STRAIGHT on the carrier (monotonic
+	// approach, no permanent side-cut), so this is cut to ~2° — kiting now comes
+	// from carrier circling against the turn-rate lag, not a permanent offset.
+	// (The gaze still points straight at the ball.)
+	private const float KiteOffsetDegrees = 2f;
 	private float _heading;
 	private bool _hasHeading;
 	// The position before this tick's move — Bites() sweeps this segment so
@@ -92,9 +99,12 @@ public partial class Felhound : CharacterBody2D
 	// NOT jump to full speed — it accelerates from an initial speed up to
 	// CurrentSpeed(). The charge built during the hold sets that initial
 	// speed: higher charge = higher initial speed = a quicker redirect.
+	// Video-measured: post-pass convergence is head-on at NEAR-CONSTANT speed
+	// (no slow ramp across the pass), so the restart fractions are raised to
+	// ~0.8-0.95 — post-pass speed is near-immediate.
 	private const float SnapAcceleration = 500f;   // px/s² ramp back to full speed
-	private const float SnapStartMinFrac = 0.45f;  // no charge: 45% of full speed
-	private const float SnapStartMaxFrac = 0.9f;   // max charge: 90% of full speed
+	private const float SnapStartMinFrac = 0.8f;   // no charge: 80% of full speed
+	private const float SnapStartMaxFrac = 0.95f;  // max charge: 95% of full speed
 	private float _currentSpeed;
 
 	// KAMEHAME-HAAA charge (user): while the stone is HELD, the hound winds
@@ -249,6 +259,10 @@ public partial class Felhound : CharacterBody2D
 		float dt = (float)delta;
 		bool chasing = Target != null && !Target.Eliminated && GodotObject.IsInstanceValid(Target);
 
+		// Demo arc preview: recompute the dotted carve ahead of the hound
+		// (self-gating — hides when the sim is frozen or nobody is chased).
+		UpdateArcPreview();
+
 		// The hound ALWAYS VISUALLY looks at the BALL: the drawn body rotates
 		// toward the stone's direction every tick (the carrier's body only as a
 		// fallback), even while the sim is frozen — during round intros too. This
@@ -317,6 +331,69 @@ public partial class Felhound : CharacterBody2D
 		ContainToArena();
 		UpdateElasticBody(dt);
 		UpdateChargeLabel();
+	}
+
+	// --- Demo arc preview (user) ------------------------------------------
+	private const float ArcStep = 1f / 30f;    // sim step of the forward sim
+	private const float ArcSeconds = 1.5f;     // how far ahead it peeks
+	private const float ArcDotSpacing = 16f;   // gap between the dots
+	private readonly List<Vector2> _arcDots = new();
+
+	/// Forward-simulate the hound's OWN carve — the same turn-rate-limited
+	/// heading toward the ball that _PhysicsProcess runs, at constant current
+	/// speed — and collect dotted samples along it. Recomputed every tick
+	/// while shown. The dots live in this node's local space (the hound node
+	/// never rotates; only _visualRoot does).
+	private void UpdateArcPreview()
+	{
+		bool had = _arcDots.Count > 0;
+		_arcDots.Clear();
+		bool show = ShowArc && SimEnabled && _hasHeading && Target != null &&
+			!Target.Eliminated && GodotObject.IsInstanceValid(Target);
+		if (show)
+		{
+			Vector2 ball = Stone != null ? Stone.GlobalPosition : Target!.GlobalPosition;
+			float speed = CurrentSpeed();
+			float turnRate = Mathf.Max(MinTurnRate, speed / MaxTurnRadius);
+			float heading = _heading;
+			Vector2 pos = GlobalPosition;
+			float travelled = ArcDotSpacing * 0.5f;
+			int steps = Mathf.CeilToInt(ArcSeconds / ArcStep);
+			for (int i = 0; i < steps; i++)
+			{
+				Vector2 to = ball - pos;
+				if (to.LengthSquared() > 1f)
+				{
+					float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+					float diff = Mathf.Wrap(desired - heading, -Mathf.Pi, Mathf.Pi);
+					heading += Mathf.Clamp(diff, -turnRate * ArcStep, turnRate * ArcStep);
+				}
+				pos += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading)) * (speed * ArcStep);
+				travelled += speed * ArcStep;
+				if (travelled >= ArcDotSpacing)
+				{
+					travelled -= ArcDotSpacing;
+					_arcDots.Add(pos - GlobalPosition);
+				}
+			}
+		}
+		if (show || had)
+		{
+			QueueRedraw();
+		}
+	}
+
+	public override void _Draw()
+	{
+		// The dotted preview: warm dots, strongest at the hound and fading
+		// toward the tail. Goes through the same AA option as everything
+		// else; an empty list (the normal case) draws nothing.
+		for (int i = 0; i < _arcDots.Count; i++)
+		{
+			float fade = 1f - (float)i / _arcDots.Count;
+			var dot = new Color(1f, 0.85f, 0.45f, 0.3f + 0.45f * fade);
+			DrawCircle(_arcDots[i], 3f, dot, true, -1f, VisualOptions.Antialiased);
+		}
 	}
 
 	/// True-circle containment: keep the hound's disc inside the OUTER

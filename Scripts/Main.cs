@@ -261,6 +261,10 @@ public partial class Main : Node2D
 		InputMap.AddAction("demo");
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.Enter });
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.KpEnter });
+
+		// Bail a live match (or the game-over screen) back to the menu.
+		InputMap.AddAction("to_menu");
+		InputMap.ActionAddEvent("to_menu", new InputEventKey { PhysicalKeycode = Key.Escape });
 	}
 
 	private static void AddMoveAction(string action, Key primary, Key alternative)
@@ -350,6 +354,8 @@ public partial class Main : Node2D
 	private void StartGame(bool demo = false)
 	{
 		_demo = demo;
+		// Demo-only teaching aid (user): the dotted arc preview on the hound.
+		_hound.ShowArc = demo;
 		foreach (Player player in _players)
 		{
 			player.Lives = _config.StartingLives;
@@ -671,12 +677,21 @@ public partial class Main : Node2D
 		GD.Print($"[demo] stopped after {_stats.DemoChecks}s: watchdog checks={_stats.DemoChecks}, " +
 			$"violations={_stats.DemoViolations}, passes={_stats.Passes}, bites={_stats.Bites}, " +
 			$"rounds={_stats.RoundsCompleted}, survivors={Survivors()}");
+		ExitToMenu();
+	}
+
+	/// Back to the menu from anywhere live (demo or manual play): simulation
+	/// frozen, menu shown, stick released, overlays cleared. (User: manual
+	/// play used to have no way out — Esc now bails at any time.)
+	private void ExitToMenu()
+	{
 		_demo = false;
 		_state = GameState.Menu;
 		SetSimulation(false);
 		_menuIdle = 0f;
 		ShowMenu();
 		_hud.SetDemo(false);
+		_gameOverOverlay.HideOverlay();
 		_touchStick.Active = false;
 	}
 
@@ -759,6 +774,14 @@ public partial class Main : Node2D
 
 			case GameState.Playing:
 			case GameState.Demo:
+				// Esc: bail a live match back to the menu (user: manual play
+				// had no way out until this existed).
+				if (Input.IsActionJustPressed("to_menu"))
+				{
+					ExitToMenu();
+					break;
+				}
+
 				if (_state == GameState.Demo)
 				{
 					// Leave the demo: back to the menu (any pass input).
@@ -842,6 +865,10 @@ public partial class Main : Node2D
 				if (Input.IsActionJustPressed("pass_p1"))
 				{
 					StartGame();
+				}
+				if (Input.IsActionJustPressed("to_menu"))
+				{
+					ExitToMenu();
 				}
 				break;
 		}

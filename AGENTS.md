@@ -114,13 +114,13 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.1.0`
-(released — tag `v0.5.1.0` on main: procedural sound effects, cursor-aimed
-passes, the 3-2-1 round countdown, last-man-standing (no round timer), and
-the KAMEHAME-HAAA charge settled at a gentle x1.60 cap with a swept bite).
-Before it: `v0.5.0.0` (circular 48-segment arena + hound-only band, mouse
-controls, pass-through players, kite offset, speed-scaled turn rate,
-pass-recovery). `dev` is synced with main after this release.
+**Current state snapshot (update when it changes):** version `0.5.2.0`
+(released — tag `v0.5.2.0` on main: true-circle arena (no polygon anywhere),
+optional smooth edges (menu toggle, persisted to user://), Players cycle no
+longer re-enters a CLI auto-launch after a scene reload, and quiet floating
+name tags with marquee scroll for over-long names). Before it: `v0.5.1.0`
+(procedural SFX, cursor-aimed passes, 3-2-1 countdown, last-man-standing,
+KAMEHAME-HAAA at a x1.60 cap). `dev` is synced with main after this release.
 Next: commit small steps as they land, then **ask the user** before cutting
 the next release — keep bump sizes small for small batches. Bump both
 version fields BEFORE opening the PR so the release carries the new version.
