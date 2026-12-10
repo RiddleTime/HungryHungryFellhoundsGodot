@@ -2,7 +2,7 @@ name: Proper release
 
 # Cuts a proper, versioned GitHub Release (NOT a prerelease) whenever a `v*`
 # tag is pushed (normally from `main`). Runs the same proven export pipeline
-# as the PR workflow (physics + gameplay self-checks gate the build), then
+# as the PR workflow (physics + gameplay + catch self-checks gate the build), then
 # attaches the Windows + Linux zips to the release. Release notes are
 # commit-based: a "Changes since <previous tag>" section generated from the
 # git log, plus how-to-play and download instructions.
@@ -193,7 +193,8 @@ jobs:
             echo "- The felhound chases the carrier (it aims at the stone itself) and is faster than any runner."
             echo "- **Pass** (SPACE / left click / PASS pad) to redirect the hound; sling it by passing at the last moment."
             echo "- While you hold the stone the hound winds up a **KAMEHAME-HAAA charge** (up to ×1.60) — pass before it peaks and bites."
-            echo "- A bite burns a life; 3 lives each; **last-man-standing** — no round timer."
+            echo "- Every throw starts a **2.2 s pass cooldown**: the carrier cannot pass again while the countdown ring runs - run and hope it ends."
+            echo "- A bite burns a life; 3 lives each; **last-man-standing** - no round timer."
             echo "- Desktop: WASD/arrows or mouse-follow + SPACE/left-click. Touch: move stick + PASS pad."
             echo "- All-AI **demo mode**: press ENTER in the menu (or wait 25 s) to watch the AI train."
             echo ""
@@ -231,7 +232,7 @@ jobs:
             echo "Works on old GPUs / ARM / Chromebooks (Compatibility renderer)."
             echo ""
             echo "---"
-            echo "Built from commit \`${SHA}\` (CI run ${RUN_ID}); physics + gameplay self-checks passed."
+            echo "Built from commit \`${SHA}\` (CI run ${RUN_ID}); physics + gameplay + catch self-checks passed."
           } > RELEASE_NOTES.md
 
           # The tag already exists (it triggered this workflow): attach the
