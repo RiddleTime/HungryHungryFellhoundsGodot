@@ -115,13 +115,14 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.10.0`
-(pass-skill cooldown batch: every throw starts a 2.2 s cooldown synced to the
-hound's charge reaching release strength — the carrier cannot pass again while
-the countdown ring runs; cut via PR #27 → tag `v0.5.10.0`, main `e48411d`).
-`dev` is in sync with `main` past that release. Note: the first release-run
-attempt hung on the "Create release" step (runner glitch — baseline is 5-9 s);
-it was cancelled and the full rerun (run `48617593388`) published cleanly. Current gameplay
+**Current state snapshot (update when it changes):** version `0.5.11.0`
+(docs-accuracy batch: README synced with the shipped numbers + release template
+fixed — cooldown line + catch footer; older release notes swept of Hippos
+references; cut via PR #28 → tag `v0.5.11.0`, main `77cfe5f`). `dev` is in sync
+with `main` past that release. Notes: the v0.5.10.0 release-run first attempt
+hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
++ full rerun published cleanly; patching a release body containing the ×
+character fails (PS request-encoding mangles it → 400) — sanitize to ASCII. Current gameplay
 standards — do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
@@ -193,8 +194,9 @@ merge when green — and if the user says it is green, merge immediately.
 check budgets are settled at 6 s / 30 s / 20 s / 40 s game time (docs + workflow
 comments synced — don't "fix" them back to 3/22/30); export template paths;
 mono binary discovery; release-notes generation (all working since
-v0.0.0.0/v0.0.0.1). Don't push tags from `dev`; don't open a PR whose head
-isn't CI-verified; don't run more than one full CI round per batch.
+v0.0.0.0/v0.0.0.1). Patching release bodies: send ASCII-only (the × character
+breaks the PS request encoding → 400). Don't push tags from `dev`; don't open
+a PR whose head isn't CI-verified; don't run more than one full CI round per batch.
 
 ## Misc
 
