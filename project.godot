@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Hungry Hungry Fellhounds"
-config/version="0.5.8.0"
+config/version="0.5.9.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Compatibility")
 config/icon="res://icon.svg"
