@@ -77,7 +77,24 @@ public partial class Player : CharacterBody2D
 	// A ring on the carrier counts it down (see _Draw); humans AND AI share it.
 	public const float PassCooldownSeconds = 2.2f;
 	private float _passCooldown; // s left before the next pass is allowed
-	private bool _ringWanted;    // whether the cooldown ring was last drawn
+	private bool _ringWanted;    // whether any ring/echo visual was last drawn
+	// Teleport skill (user): a quick blink to a chosen spot — jump STRAIGHT
+	// TO THE CURSOR on mouse devices, blink along the steering direction on
+	// touch. Long cooldown (10 s) so it is an escape tool, not a get-out-of-
+	// jail card. AI carriers blink away from the hound's projected spot as an
+	// emergency reflex (disabled in headless checks for determinism). A violet
+	// countdown ring counts it down on EVERY contestant; a fading echo ring
+	// marks the spot the player blinked FROM.
+	public const float TeleportCooldownSeconds = 10f;
+	public bool TeleportEnabled { get; set; } = true; // Main disables it for headless checks
+	private float _teleportCooldown; // s left before the next blink
+	private Vector2 _echoPos;        // spot the last blink left from
+	private float _echoTimer;        // s left of the departure echo (visual)
+	private const float EchoTime = 0.25f;           // s the departure echo ring lives
+	private const float TpRingRadius = Radius + 24f; // violet ring, outside the pass ring
+	private const float TouchBlinkDistance = 300f;  // blink distance on touch/steer-only devices
+	private const float AiBlinkDistance = 320f;     // AI blink distance away from the hound
+	private const float TeleportBiteMargin = 0.5f;  // s of time-to-bite that forces an AI blink
 	// Human perception lag (user): the bot steers from the hound's LAST-seen
 	// spot (sampled one decision-beat earlier), not the live omniscient
 	// position — it reacts to slightly stale information like a human does.
@@ -106,6 +123,18 @@ public partial class Player : CharacterBody2D
 	public void ResetPassCooldown()
 	{
 		_passCooldown = 0f;
+		QueueRedraw();
+	}
+
+	/// Seconds left before the next teleport is allowed (0 = ready).
+	public float TeleportCooldown => _teleportCooldown;
+	public bool TeleportReady => _teleportCooldown <= 0f;
+	/// Clear the teleport cooldown (round boundary / new match). QueueRedraw
+	/// so the countdown ring clears the SAME frame — the _Draw caching lesson
+	/// from the pass ring: a stale ring lingers otherwise.
+	public void ResetTeleportCooldown()
+	{
+		_teleportCooldown = 0f;
 		QueueRedraw();
 	}
 
@@ -220,15 +249,26 @@ public partial class Player : CharacterBody2D
 			_passCooldown = Mathf.Max(0f, _passCooldown - dt);
 		}
 
-		// Cooldown ring: redraw while shown (animate the depleting arc) AND once
-		// when it turns off (holder cleared / cooldown reset after a bite or a
-		// round start). Godot caches _Draw output and moving the body never
-		// re-invokes it — without this a stale ring lingers after the carrier
-		// is bitten or the cooldown resets.
-		bool ring = !Eliminated && IsHolder && _passCooldown > 0f;
-		if (ring != _ringWanted || ring)
+		// Teleport cooldown + departure echo tick down.
+		if (_teleportCooldown > 0f)
 		{
-			_ringWanted = ring;
+			_teleportCooldown = Mathf.Max(0f, _teleportCooldown - dt);
+		}
+		if (_echoTimer > 0f)
+		{
+			_echoTimer = Mathf.Max(0f, _echoTimer - dt);
+		}
+
+		// Ring/echo redraw gate (user — the _Draw caching lesson from the pass
+		// ring): Godot caches _Draw output and moving the body never re-invokes
+		// it. Queue a redraw EVERY frame while ANY ring or the echo is shown
+		// (animate them) AND once when the last one turns off — otherwise a
+		// stale ring lingers after a bite, a round reset or a blink.
+		bool wantsVisual = !Eliminated &&
+			((IsHolder && _passCooldown > 0f) || _teleportCooldown > 0f || _echoTimer > 0f);
+		if (wantsVisual != _ringWanted || wantsVisual)
+		{
+			_ringWanted = wantsVisual;
 			QueueRedraw();
 		}
 
@@ -302,27 +342,59 @@ public partial class Player : CharacterBody2D
 		}
 	}
 
-	/// The pass-cooldown countdown ring (user): drawn around the carrier while
-	/// the cooldown runs — a faint full track plus a bright arc that depletes
-	/// as the cooldown completes. The ring vanishing = ready to pass. Hidden
-	/// when not holding (a cooling non-holder has nothing to count down for).
-	private const float RingRadius = Radius + 14f; // just outside the holder glow
+	/// Countdown rings (user): drawn around the body — the pass ring on the
+	/// carrier (light blue, depletes as the pass cooldown ends; vanishing =
+	/// ready to pass) and the teleport ring on EVERYONE (violet, just outside
+	/// the pass ring so both read at once). The departure echo is a fading,
+	/// expanding ring at the spot the player blinked FROM. Hidden when
+	/// eliminated.
+	private const float RingRadius = Radius + 14f; // pass ring: just outside the holder glow
 	public override void _Draw()
 	{
-		if (Eliminated || !IsHolder || _passCooldown <= 0f)
+		if (Eliminated)
 		{
 			return;
 		}
-		float frac = Mathf.Clamp(_passCooldown / PassCooldownSeconds, 0f, 1f);
-		// Faint full-ring track so the countdown reads against a known total.
-		DrawCircle(Vector2.Zero, RingRadius, new Color(0.6f, 0.8f, 1f, 0.22f), false, 2f, VisualOptions.Antialiased);
-		// Bright depleting arc from the top, clockwise: full at cooldown start,
-		// gone when the cooldown ends.
-		float sweep = frac * Mathf.Tau;
-		if (sweep > 0.02f)
+
+		// Pass-cooldown ring (carrier only): faint full-ring track so the
+		// countdown reads against a known total, plus the bright arc depleting
+		// from the top, clockwise: full at cooldown start, gone when it ends.
+		if (IsHolder && _passCooldown > 0f)
 		{
-			DrawArc(Vector2.Zero, RingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
-				new Color(0.5f, 0.82f, 1f, 0.9f), 3f, VisualOptions.Antialiased);
+			float frac = Mathf.Clamp(_passCooldown / PassCooldownSeconds, 0f, 1f);
+			DrawCircle(Vector2.Zero, RingRadius, new Color(0.6f, 0.8f, 1f, 0.22f), false, 2f, VisualOptions.Antialiased);
+			float sweep = frac * Mathf.Tau;
+			if (sweep > 0.02f)
+			{
+				DrawArc(Vector2.Zero, RingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
+					new Color(0.5f, 0.82f, 1f, 0.9f), 3f, VisualOptions.Antialiased);
+			}
+		}
+
+		// Teleport-cooldown ring (every contestant): violet countdown ring.
+		if (_teleportCooldown > 0f)
+		{
+			float frac = Mathf.Clamp(_teleportCooldown / TeleportCooldownSeconds, 0f, 1f);
+			DrawCircle(Vector2.Zero, TpRingRadius, new Color(0.7f, 0.55f, 0.95f, 0.2f), false, 2f, VisualOptions.Antialiased);
+			float sweep = frac * Mathf.Tau;
+			if (sweep > 0.02f)
+			{
+				DrawArc(Vector2.Zero, TpRingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
+					new Color(0.72f, 0.5f, 0.95f, 0.85f), 3f, VisualOptions.Antialiased);
+			}
+		}
+
+		// Departure echo: a fading, expanding violet ring at the spot the
+		// player blinked FROM. The body keeps running after the blink, so the
+		// offset is recomputed every redraw (the gate above redraws each frame
+		// while the echo lives, and once more when it ends).
+		if (_echoTimer > 0f)
+		{
+			float progress = 1f - _echoTimer / EchoTime; // 0 at the blink, 1 when gone
+			Vector2 offset = _echoPos - GlobalPosition;
+			float radius = Radius + 34f * progress;
+			float alpha = 0.7f * (1f - progress);
+			DrawCircle(offset, radius, new Color(0.72f, 0.5f, 0.95f, alpha), false, 3f, VisualOptions.Antialiased);
 		}
 	}
 
@@ -403,6 +475,67 @@ public partial class Player : CharacterBody2D
 		return TouchStick.Direction;
 	}
 
+	/// Human teleport (user): jump STRAIGHT TO THE CURSOR on mouse devices
+	/// (clamped inside the play circle with body clearance); on touch — and
+	/// keyboard steering — blink a fixed distance along the current steering
+	/// direction. Blocked while the cooldown runs; the denied feedback is
+	/// Main's job (rate-limited blip).
+	public void TryTeleportHuman()
+	{
+		if (Eliminated || !SimEnabled || !TeleportEnabled || _teleportCooldown > 0f)
+		{
+			return;
+		}
+		Vector2 destination;
+		if (!TouchDevice)
+		{
+			destination = GetGlobalMousePosition();
+		}
+		else
+		{
+			Vector2 dir = HumanInput();
+			if (dir.LengthSquared() < 0.001f)
+			{
+				return; // not steering: nowhere to blink
+			}
+			destination = GlobalPosition + dir.Normalized() * TouchBlinkDistance;
+		}
+		DoTeleport(destination);
+	}
+
+	/// Execute the blink: project the destination back inside the play circle,
+	/// leave a fading echo ring at the old spot, start the cooldown, and play
+	/// the warp chirp at the departure. Velocity is untouched — a blink is a
+	/// position jump, not a dash, so the physics-check speed cap stays valid.
+	private void DoTeleport(Vector2 destination)
+	{
+		Vector2 target = ClampToPlayCircle(destination);
+		_echoPos = GlobalPosition;
+		_echoTimer = EchoTime;
+		GlobalPosition = target;
+		_teleportCooldown = TeleportCooldownSeconds;
+		QueueRedraw();
+		Sfx.Instance?.Blink(_echoPos);
+	}
+
+	/// Project a point back inside the play circle with body-radius clearance
+	/// (the same exact radial projection as the containment, minus the body
+	/// radius). NaN-safe: !(x > limit) leaves NaN to the watchdog.
+	private Vector2 ClampToPlayCircle(Vector2 point)
+	{
+		if (GetParent() is not Arena arena)
+		{
+			return point;
+		}
+		Vector2 offset = point - arena.Center;
+		float limit = arena.InnerRadius - Radius;
+		if (!(offset.LengthSquared() > limit * limit))
+		{
+			return point;
+		}
+		return arena.Center + offset.Normalized() * limit;
+	}
+
 	/// AI steering: decisions happen on a reaction-time cadence; movement
 	/// persists between decisions so the contestant keeps running.
 	private Vector2 RunAi(float dt)
@@ -414,6 +547,12 @@ public partial class Player : CharacterBody2D
 			_lastDir = Vector2.Zero;
 			return Vector2.Zero;
 		}
+
+		// Teleport reflex (user): when the hound is about to bite, the AI
+		// carrier BLINKS away from the hound's projected spot — an emergency
+		// reflex with no delay (same spirit as the emergency sling). Disabled
+		// in headless checks (TeleportEnabled) so the AI runs stay deterministic.
+		TryTeleportAi();
 
 		// The pass window is checked EVERY tick, but the sling fires after a
 		// human reaction delay (~ReactionTime) — see TryPass. The carrier
@@ -446,6 +585,37 @@ public partial class Player : CharacterBody2D
 		_lastDir = dir.LengthSquared() > 0.001f ? dir.Normalized() : _lastDir;
 
 		return _lastDir;
+	}
+
+	/// The AI blink (user): an emergency escape — when the estimated
+	/// time-to-bite drops to TeleportBiteMargin, blink away from the hound's
+	/// PROJECTED spot (position + velocity lead) a fixed distance, clamped
+	/// inside the arena. No reaction delay (a reflex, like the emergency
+	/// sling); the 10 s cooldown keeps it from being spammable.
+	private void TryTeleportAi()
+	{
+		if (!TeleportEnabled || ForceHold || !IsHolder || Hound == null || _teleportCooldown > 0f)
+		{
+			return;
+		}
+		float biteRange = Felhound.Radius + Radius;
+		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - BaseSpeed * Profile.SpeedMult);
+		float timeToBite = (GlobalPosition.DistanceTo(Hound.GlobalPosition) - biteRange) / closing;
+		if (timeToBite > TeleportBiteMargin)
+		{
+			return;
+		}
+		Vector2 houndFuture = Hound.GlobalPosition + Hound.Velocity * 0.35f;
+		Vector2 away = GlobalPosition - houndFuture;
+		if (away.LengthSquared() < 1f)
+		{
+			away = GlobalPosition - Hound.GlobalPosition;
+		}
+		if (away.LengthSquared() < 1f)
+		{
+			return; // stacked on the hound: nowhere to blink
+		}
+		DoTeleport(GlobalPosition + away.Normalized() * AiBlinkDistance);
 	}
 
 	/// The carrier's skill moment, calculated (user): HOLD while kiting the
