@@ -78,9 +78,11 @@ public partial class Main : Node2D
 	private float _menuIdle;
 	private float _demoWatch;
 	private float _demoRestart;
-	// Rate-limit the blocked-pass "denied" blip so spamming the pass button
-	// during the cooldown does not machine-gun the sound.
+	// Rate-limit the "denied" blip so spamming the pass button during the
+	// cooldown (or the blink button during the teleport cooldown) does not
+	// machine-gun the sound.
 	private float _denyBlip;
+	private float _tpDenyBlip;
 
 	/// Campaign rung being played (null = normal play). See Campaign.cs.
 	private int? _campaignLevel;
@@ -216,6 +218,9 @@ public partial class Main : Node2D
 				Color.FromString(PlayerTable[i].color, Colors.White),
 				isHuman: i == 0 && !allAi,
 				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
+			// Teleport skill (user): the AI blink stays OFF in headless checks
+			// so the physics/gameplay/catch/demo runs stay deterministic.
+			player.TeleportEnabled = !_cli.AnyCheck;
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,
@@ -246,6 +251,11 @@ public partial class Main : Node2D
 
 		InputMap.AddAction("pass_p1");
 		InputMap.ActionAddEvent("pass_p1", new InputEventKey { PhysicalKeycode = Key.Space });
+
+		// Teleport skill (user): E key — the BLINK pad fires the same action
+		// on touch; right-click is handled in _UnhandledInput (gameplay only).
+		InputMap.AddAction("teleport_p1");
+		InputMap.ActionAddEvent("teleport_p1", new InputEventKey { PhysicalKeycode = Key.E });
 
 		AddMoveAction("move_left", Key.A, Key.Left);
 		AddMoveAction("move_right", Key.D, Key.Right);
@@ -408,6 +418,7 @@ public partial class Main : Node2D
 			player.SimEnabled = !player.Eliminated;
 			player.HoldPosition = !player.IsHuman;
 			player.ResetPassCooldown(); // fresh round: no leftover cooldown
+			player.ResetTeleportCooldown(); // fresh round: no leftover blink cooldown
 		}
 		_hound.SimEnabled = false;
 
@@ -593,6 +604,28 @@ public partial class Main : Node2D
 		}
 	}
 
+	/// Human teleport entry (E key action + right-click + BLINK pad): gated to
+	/// live play outside the countdown; a blink attempted during its cooldown
+	/// gets a rate-limited "denied" blip (same pattern as a blocked pass).
+	private void HumanTeleport()
+	{
+		if (_state != GameState.Playing || _roundIntro > 0f)
+		{
+			return;
+		}
+		Player p1 = _players[0];
+		if (!p1.TeleportReady)
+		{
+			if (_tpDenyBlip <= 0f)
+			{
+				_sfx.BlockedPass(p1.GlobalPosition);
+				_tpDenyBlip = 0.45f;
+			}
+			return;
+		}
+		p1.TryTeleportHuman();
+	}
+
 	private void OnStoneArrived(FelStone stone)
 	{
 		if (_stone.State != FelStoneState.Flying)
@@ -767,6 +800,7 @@ public partial class Main : Node2D
 		float dt = (float)delta;
 		_checkElapsed += dt;
 		_denyBlip = Mathf.Max(0f, _denyBlip - dt);
+		_tpDenyBlip = Mathf.Max(0f, _tpDenyBlip - dt);
 
 		// Headless check budgets live in CheckRunner; it owns the exit codes.
 		int? exitCode = _checks.TryFinish(_checkElapsed);
@@ -870,6 +904,14 @@ public partial class Main : Node2D
 					RequestPass(_players[0]);
 				}
 
+				// Human teleport (the BLINK pad fires the same action on touch)
+				// — never in demo; the countdown gate lives in HumanTeleport.
+				if (_state == GameState.Playing &&
+					Input.IsActionJustPressed("teleport_p1"))
+				{
+					HumanTeleport();
+				}
+
 				// Bite: hound reaches the carrier while the stone is held.
 				if (_stone.State == FelStoneState.Held && _stone.Holder is Player carrier)
 				{
@@ -912,22 +954,31 @@ public partial class Main : Node2D
 		}
 	}
 
-	/// Mouse input (user): a left click PASSES during play — gameplay only.
-	/// Handled here, NOT as a pass_p1 action event, so the menu stays exactly
-	/// as it is (buttons + Space; a click on Difficulty must not start the
-	/// game) and the demo keeps its Space/tap-to-exit. Touch devices are
-	/// skipped: taps belong to the stick + PASS pad there.
+	/// Mouse input (user): a left click PASSES and a right click TELEPORTS
+	/// during play — gameplay only. Handled here, NOT as action events, so the
+	/// menu stays exactly as it is (buttons + Space; a click on Difficulty must
+	/// not start the game) and the demo keeps its Space/tap-to-exit. Touch
+	/// devices are skipped: taps belong to the stick + pads there.
 	public override void _UnhandledInput(InputEvent @event)
 	{
 		if (_quitForHelp || DisplayServer.IsTouchscreenAvailable() || _state != GameState.Playing)
 		{
 			return;
 		}
-		// MOUSE_BUTTON_LEFT = 1; the 4.7 C# binding exposes ButtonIndex
-		// without the MouseButtonIndex enum name in scope — compare as int.
-		if (@event is InputEventMouseButton { Pressed: true } btn && (int)btn.ButtonIndex == 1)
+		// MOUSE_BUTTON_LEFT = 1, RIGHT = 2; the 4.7 C# binding exposes
+		// ButtonIndex without the MouseButtonIndex enum name in scope — compare
+		// as int.
+		if (@event is InputEventMouseButton { Pressed: true } btn)
 		{
-			RequestPass(_players[0]); // validates holder/stone/intro internally
+			int button = (int)btn.ButtonIndex;
+			if (button == 1)
+			{
+				RequestPass(_players[0]); // validates holder/stone/intro internally
+			}
+			else if (button == 2)
+			{
+				HumanTeleport(); // validates state/countdown/cooldown internally
+			}
 		}
 	}
 

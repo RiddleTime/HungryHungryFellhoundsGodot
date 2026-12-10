@@ -65,8 +65,10 @@ MP4** (18 min gameplay; octagonal arena with ice/lava/dirt/grass variants,
 ### Controls
 
 - Desktop: WASD/arrows or mouse-follow to move; `Space` / left-click to pass
-  (the stone goes to the contestant closest to the cursor). Touch: move
-  joystick + PASS pad. Keyboard and the pad bind to one input action each.
+  (the stone goes to the contestant closest to the cursor); `E` / right-click
+  to teleport-blink (jump straight to the cursor, 10 s cooldown). Touch: move
+  joystick + PASS pad + BLINK pad. Keyboard and the pads bind to one input
+  action each.
 
 ## Architecture — growth seams (v0.2.4.0 refactor)
 
@@ -334,3 +336,4 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 | 2026-12-10 | **Reaction-time fix released as `v0.5.8.0`** (PR #25 merged `b016100`, lightweight tag on main via API; CI green `48484885288`, both zips attached): emergency sling fires immediately as a fast reflex + planned sling delay halved (`PlannedReactionScale 0.5`) — insta-kill reversed, gameplay passes 23 with bites whittling lives. Version `0.5.7.0` → `0.5.8.0` (small batch, small bump). |
 | 2026-12-10 | **Hound convergence fix released as `v0.5.9.0`** (PR #26 merged `13a61e4`, lightweight tag on main via API; CI green `48499937545`, both zips attached): the hound was orbiting kiters just OUTSIDE its 48 px bite range → tighter turn cap (`MaxTurnRadius` 250→200) + faster ice ramp (`IceAccel` 150→300) + tiny speed bump (`BaseSpeed` 290→310) so it BITES kiters; new `--check-catch` regression gate (force a holding/kiting carrier, assert a bite within 20 s) gated in CI (catch 5/5, physics + gameplay PASS). Version `0.5.8.0` → `0.5.9.0` (small batch, small bump). |
 | 2026-12-10 | **Pass-cooldown batch released as `v0.5.10.0`** (PR #27 merged `e48411d`, lightweight tag on main via API; CI green `48616986006`; release run `48617593388` — the first attempt hung on the "Create release" step, ~5 min against a 5-9 s baseline (runner glitch), cancelled + full rerun, both zips attached): every throw starts a 2.2 s pass cooldown synced to the hound's charge reaching release strength — the carrier CANNOT pass again while the countdown ring runs (AI gated in `TryPass`, humans get a rate-limited dull "denied" blip — new procedural Sfx tone), reset at every round start; ring redraw fixed via `QueueRedraw` (engine caches draw output). Version `0.5.9.0` → `0.5.10.0` (small batch, small bump). |
+| 2026-12-10 | **Docs-accuracy batch released as `v0.5.11.0`** (PR #28 merged `77cfe5f`, lightweight tag on main via API; CI green `48621510475`, release run `48622115586`, both zips attached): README synced with the shipped numbers (hound base 310, turn cap 200 in both spots, snap recovery 30/60% + charge-scaled ramp 300→500 px/s², AI-reaction wording corrected — stale last-seen perception + reflex/planned sling + hound reaction delay, catch check documented in CLI/checks/structure, pass cooldown added to How-to-play); release template fixed (cooldown line + "physics + gameplay + catch" footer); Hippos references swept from all 17 older release notes (v0.5.6.0 needed an ASCII-sanitized patch — the × character breaks the request encoding). Version `0.5.10.0` → `0.5.11.0` (docs batch, small bump). |

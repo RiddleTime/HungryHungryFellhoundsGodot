@@ -3,7 +3,8 @@ using Godot;
 /// Procedural sound effects (user): everything synthesized at runtime —
 /// no audio assets anywhere. One-shots are baked into AudioStreamWavs at
 /// startup (throw whoosh / your-catch chime / others'-catch thud / chant
-/// blips / the KAMEHAME blast); the sustained charge hum is real-time via
+/// blips / the KAMEHAME blast / the teleport blink); the sustained charge hum
+/// is real-time via
 /// AudioStreamGenerator and tracks the hound's charge live. Everything
 /// plays through a runtime "SFX" bus with a touch of reverb for depth and
 /// through AudioStreamPlayer2Ds pinned to the action (the 2D listener is
@@ -28,6 +29,7 @@ public partial class Sfx : Node
 	private AudioStreamWav _blast = null!;
 	private AudioStreamWav[] _blips = null!;
 	private AudioStreamWav _deny = null!;
+	private AudioStreamWav _blink = null!;
 
 	// Charge hum: real-time generator, level/amp smoothed per frame.
 	private AudioStreamGenerator? _humStream;
@@ -130,6 +132,10 @@ public partial class Sfx : Node
 
 	/// A pass attempt during the cooldown: a short dull "denied" no.
 	public void BlockedPass(Vector2 at) => Play2D(_deny, at, -6f, 0.05f);
+
+	/// The teleport blink (user): a warp chirp at the departure spot. A blink
+	/// attempted during its cooldown reuses the denied blip (Main rate-limits).
+	public void Blink(Vector2 at) => Play2D(_blink, at, -4f, 0.06f);
 
 	// ---------- Per-frame ----------
 
@@ -265,6 +271,7 @@ public partial class Sfx : Node
 		_thudOther = ToStream(BakeThud(rate, 7));
 		_blast = ToStream(BakeBlast(rate));
 		_deny = ToStream(BakeDeny(rate));
+		_blink = ToStream(BakeBlink(rate));
 		_blips = new[]
 		{
 			ToStream(BakeBlip(rate, 520f, 11)),
@@ -374,6 +381,38 @@ public partial class Sfx : Node
 			float env = Mathf.Exp(-16f * t);
 			// Dull low tone + a touch of its octave for body.
 			s[i] = (Mathf.Sin(phase) + 0.3f * Mathf.Sin(phase * 2f)) * env * 0.42f;
+		}
+		return s;
+	}
+
+	/// The teleport blink: a fast upward warp chirp + sparkle air, snappy
+	/// attack and short tail (~0.3 s).
+	private static float[] BakeBlink(float rate)
+	{
+		const float dur = 0.3f;
+		int n = (int)(rate * dur);
+		var s = new float[n];
+		var rnd = new System.Random(41);
+		float phase = 0f;
+		float noiseLp = 0f;
+		for (int i = 0; i < n; i++)
+		{
+			float t = i / (float)n;
+			// Rising pitch: 320 -> 1500 Hz over the first 0.16 s (smoothstep).
+			float rise = Mathf.Clamp(t / 0.16f, 0f, 1f);
+			float smooth = rise * rise * (3f - 2f * rise);
+			float freq = Mathf.Lerp(320f, 1500f, smooth);
+			phase += Mathf.Tau * freq / rate;
+			float tone = Mathf.Sin(phase) + 0.35f * Mathf.Sin(phase * 2f);
+			// Sparkle "air": noise through a lowpass that opens with the rise,
+			// high-passed (noise - lp) so it reads as bright sparkle, not rumble.
+			float noise = (float)(rnd.NextDouble() * 2 - 1);
+			float a = 1f - Mathf.Exp(-Mathf.Tau * Mathf.Lerp(700f, 3000f, smooth) / rate);
+			noiseLp += a * (noise - noiseLp);
+			float sparkle = noise - noiseLp;
+			// Envelope: snappy 20 ms attack, quick decay.
+			float env = t < 0.02f ? t / 0.02f : Mathf.Exp(-9f * (t - 0.02f));
+			s[i] = (tone * 0.5f + sparkle * 0.55f) * env * 0.6f;
 		}
 		return s;
 	}

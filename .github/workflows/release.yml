@@ -183,7 +183,7 @@ jobs:
             echo "## Hungry Hungry Fellhounds $TAG"
             echo ""
             echo "A Godot 4.7.2 (.NET / C#) **replica of the Warcraft III custom map**"
-            echo "*Hungry Hungry Felhounds* — and nothing else: contestants keep passing"
+            echo "*Hungry Hungry Felhounds*: contestants keep passing"
             echo "the **felstone** while the ravenous felhound, drawn to its dark energy,"
             echo "chases whoever carries it."
             echo ""
