@@ -27,6 +27,7 @@ public partial class Sfx : Node
 	private AudioStreamWav _thudOther = null!;
 	private AudioStreamWav _blast = null!;
 	private AudioStreamWav[] _blips = null!;
+	private AudioStreamWav _deny = null!;
 
 	// Charge hum: real-time generator, level/amp smoothed per frame.
 	private AudioStreamGenerator? _humStream;
@@ -126,6 +127,9 @@ public partial class Sfx : Node
 
 	/// The peak of the charge: the "HAAA" blast (once per hold).
 	public void KameBlast(Vector2 at) => Play2D(_blast, at, -1f, 0.03f);
+
+	/// A pass attempt during the cooldown: a short dull "denied" no.
+	public void BlockedPass(Vector2 at) => Play2D(_deny, at, -6f, 0.05f);
 
 	// ---------- Per-frame ----------
 
@@ -260,6 +264,7 @@ public partial class Sfx : Node
 		_chimeYou = ToStream(BakeChimeYou(rate));
 		_thudOther = ToStream(BakeThud(rate, 7));
 		_blast = ToStream(BakeBlast(rate));
+		_deny = ToStream(BakeDeny(rate));
 		_blips = new[]
 		{
 			ToStream(BakeBlip(rate, 520f, 11)),
@@ -351,6 +356,24 @@ public partial class Sfx : Node
 			float env = Mathf.Exp(-16f * t);
 			float click = t < 0.04f ? (float)(rnd.NextDouble() * 2 - 1) * (1 - t / 0.04f) * 0.3f : 0f;
 			s[i] = (Mathf.Sin(phase) * 0.9f + click) * env * 0.5f;
+		}
+		return s;
+	}
+
+	/// The blocked pass: a short dull low tone — a clear "not yet" no.
+	private static float[] BakeDeny(float rate)
+	{
+		const float dur = 0.13f;
+		int n = (int)(rate * dur);
+		var s = new float[n];
+		float phase = 0f;
+		for (int i = 0; i < n; i++)
+		{
+			float t = i / (float)n;
+			phase += Mathf.Tau * 180f / rate;
+			float env = Mathf.Exp(-16f * t);
+			// Dull low tone + a touch of its octave for body.
+			s[i] = (Mathf.Sin(phase) + 0.3f * Mathf.Sin(phase * 2f)) * env * 0.42f;
 		}
 		return s;
 	}

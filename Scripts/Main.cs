@@ -78,6 +78,9 @@ public partial class Main : Node2D
 	private float _menuIdle;
 	private float _demoWatch;
 	private float _demoRestart;
+	// Rate-limit the blocked-pass "denied" blip so spamming the pass button
+	// during the cooldown does not machine-gun the sound.
+	private float _denyBlip;
 
 	/// Campaign rung being played (null = normal play). See Campaign.cs.
 	private int? _campaignLevel;
@@ -404,6 +407,7 @@ public partial class Main : Node2D
 		{
 			player.SimEnabled = !player.Eliminated;
 			player.HoldPosition = !player.IsHuman;
+			player.ResetPassCooldown(); // fresh round: no leftover cooldown
 		}
 		_hound.SimEnabled = false;
 
@@ -548,6 +552,19 @@ public partial class Main : Node2D
 			return;
 		}
 
+		// Pass-skill cooldown (user): the thrower just threw — while the
+		// cooldown runs they CANNOT pass again. Humans get a soft "denied"
+		// blip (rate-limited); AI carriers are gated in Player.TryPass instead.
+		if (from.PassCooldown > 0f)
+		{
+			if (from.IsHuman && _denyBlip <= 0f)
+			{
+				_sfx.BlockedPass(from.GlobalPosition);
+				_denyBlip = 0.45f;
+			}
+			return;
+		}
+
 		// Human passes aim with the cursor (user): the stone goes to the
 		// contestant closest to the mouse; AI keeps its calculated choice.
 		Player? target = from.IsHuman ? ChooseTargetAtMouse(from) : ChoosePassTarget(from);
@@ -566,6 +583,9 @@ public partial class Main : Node2D
 		// (the drift/carve resumes from there on later ticks).
 		_hound.ReactToRedirect();
 		_stats.Passes++;
+		// The throw starts the pass-skill cooldown (user): the countdown ring
+		// runs on the thrower; if the stone comes back before it ends, they run.
+		from.StartPassCooldown();
 
 		if (_cli.CheckPhysics || _cli.CheckGameplay)
 		{
@@ -746,6 +766,7 @@ public partial class Main : Node2D
 		}
 		float dt = (float)delta;
 		_checkElapsed += dt;
+		_denyBlip = Mathf.Max(0f, _denyBlip - dt);
 
 		// Headless check budgets live in CheckRunner; it owns the exit codes.
 		int? exitCode = _checks.TryFinish(_checkElapsed);

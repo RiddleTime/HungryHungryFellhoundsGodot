@@ -69,6 +69,15 @@ public partial class Player : CharacterBody2D
 	private bool _releasePending; // a human reaction delay is counting down to the sling
 	private float _releaseDelay;  // s left before the sling fires (reaction time)
 	private float _fumble;        // s left of a panicked hesitation
+	// Pass-skill cooldown (user): throwing the stone starts a cooldown — while
+	// it runs you CANNOT pass again, you run and hope it ends. Length syncs to
+	// the hound's KAMEHAME charge reaching release strength (ChargeDelay 1.2 s
+	// + the +0.25 needed at ChargeRate 0.25/s = 2.2 s), so the natural rhythm
+	// is catch -> kite -> charge ready -> cooldown done -> full-strength pass.
+	// A ring on the carrier counts it down (see _Draw); humans AND AI share it.
+	public const float PassCooldownSeconds = 2.2f;
+	private float _passCooldown; // s left before the next pass is allowed
+	private bool _ringWanted;    // whether the cooldown ring was last drawn
 	// Human perception lag (user): the bot steers from the hound's LAST-seen
 	// spot (sampled one decision-beat earlier), not the live omniscient
 	// position — it reacts to slightly stale information like a human does.
@@ -84,6 +93,21 @@ public partial class Player : CharacterBody2D
 
 	/// Bite feedback: brief red flash on the victim (visual only).
 	public void Flash() => _flash = 0.35f;
+
+	/// Seconds left before the next pass is allowed (0 = ready to pass).
+	public float PassCooldown => _passCooldown;
+	public bool PassReady => _passCooldown <= 0f;
+	/// Start the cooldown (Main calls this when the stone leaves a hand).
+	public void StartPassCooldown() => _passCooldown = PassCooldownSeconds;
+	/// Clear the cooldown (round boundary / new match). QueueRedraw so the
+	/// countdown ring clears the SAME frame — Godot caches _Draw output and
+	/// moving the body never re-invokes it, so without this a stale ring
+	/// lingers after a bite / round reset.
+	public void ResetPassCooldown()
+	{
+		_passCooldown = 0f;
+		QueueRedraw();
+	}
 
 	public void Setup(string name, Color color, bool isHuman, AiProfile profile)
 	{
@@ -190,6 +214,24 @@ public partial class Player : CharacterBody2D
 
 		float dt = (float)delta;
 
+		// Pass-skill cooldown ticks down.
+		if (_passCooldown > 0f)
+		{
+			_passCooldown = Mathf.Max(0f, _passCooldown - dt);
+		}
+
+		// Cooldown ring: redraw while shown (animate the depleting arc) AND once
+		// when it turns off (holder cleared / cooldown reset after a bite or a
+		// round start). Godot caches _Draw output and moving the body never
+		// re-invokes it — without this a stale ring lingers after the carrier
+		// is bitten or the cooldown resets.
+		bool ring = !Eliminated && IsHolder && _passCooldown > 0f;
+		if (ring != _ringWanted || ring)
+		{
+			_ringWanted = ring;
+			QueueRedraw();
+		}
+
 		// Catch detection (user: kite-charge-release loop): pick the circle
 		// direction for this hold; clear the release state on stone changes.
 		if (IsHolder && !_wasHolder)
@@ -257,6 +299,30 @@ public partial class Player : CharacterBody2D
 				_tagScrollX = TagBoxWidth;
 			}
 			_tag.Position = new Vector2(_tagScrollX, 0f);
+		}
+	}
+
+	/// The pass-cooldown countdown ring (user): drawn around the carrier while
+	/// the cooldown runs — a faint full track plus a bright arc that depletes
+	/// as the cooldown completes. The ring vanishing = ready to pass. Hidden
+	/// when not holding (a cooling non-holder has nothing to count down for).
+	private const float RingRadius = Radius + 14f; // just outside the holder glow
+	public override void _Draw()
+	{
+		if (Eliminated || !IsHolder || _passCooldown <= 0f)
+		{
+			return;
+		}
+		float frac = Mathf.Clamp(_passCooldown / PassCooldownSeconds, 0f, 1f);
+		// Faint full-ring track so the countdown reads against a known total.
+		DrawCircle(Vector2.Zero, RingRadius, new Color(0.6f, 0.8f, 1f, 0.22f), false, 2f, VisualOptions.Antialiased);
+		// Bright depleting arc from the top, clockwise: full at cooldown start,
+		// gone when the cooldown ends.
+		float sweep = frac * Mathf.Tau;
+		if (sweep > 0.02f)
+		{
+			DrawArc(Vector2.Zero, RingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
+				new Color(0.5f, 0.82f, 1f, 0.9f), 3f, VisualOptions.Antialiased);
 		}
 	}
 
@@ -399,6 +465,13 @@ public partial class Player : CharacterBody2D
 			return; // catch check: the carrier holds and kites, never passes.
 		}
 		if (!IsHolder || Hound == null)
+		{
+			return;
+		}
+		// Pass-skill cooldown (user): a cooling carrier CANNOT pass — it runs
+		// and hopes the cooldown ends. No fumble/weak-pass state: the only
+		// failure is the hound catching them while the ring closes.
+		if (_passCooldown > 0f)
 		{
 			return;
 		}
