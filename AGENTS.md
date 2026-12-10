@@ -115,21 +115,23 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.5.6.0`
-(docs-sync batch: README / PLAN / AGENTS brought up to the current gameplay
-standards, identity wording "replica of the WC3 map — and nothing else",
-release-notes template updated, dead PassThreshold removed; cut via PR #23 →
-tag `v0.5.6.0`, main `d314c52`). `dev` is synced with main after the v0.5.6.0
-release. Current gameplay standards — do not re-derive:
+**Current state snapshot (update when it changes):** version `0.5.7.0`
+(feel/AI batch: softened post-pass speed snap + human-like bot reactions; cut
+via PR #24 → tag `v0.5.7.0`, main `4d1cb9c`). On `dev` past that release: the
+too-soft reaction-time fix (emergency sling = immediate reflex, planned delay
+halved) committed `b5b798e` — rides the next batch. Current gameplay standards
+— do not re-derive:
 last-man-standing (no round timer; `--round-time` is only a check/campaign
 accelerator); 3-2-1 round countdown (pick a position, carrier revealed at GO);
 KAMEHAME-HAAA charge while the stone is held (1.2 s calm, +0.25/s, capped
 ×1.60, reset on every catch); hound = the drifting/lazy carve
 (`MaxTurnRadius 250`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
-instantly, snap recovery 45–90% @ 500 px/s²); true-circle arena + hound-only
+instantly, snap recovery 30–60% @ 500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
 cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
-option (persisted); name tags; campaign = groundwork only (`Campaign.cs`
+option (persisted); name tags; AI reactions are human-like (emergency sling
+fires immediately as a reflex, planned sling after a short scaled delay,
+carrier flees from a stale hound spot); campaign = groundwork only (`Campaign.cs`
 seeded levels — per-level match params not yet applied); check budgets
 6 s / 30 s / 40 s game time. Hound-arc history: the mistaken `v0.5.3.0`
 (tight "video-fidelity" arc) was DELETED (release + tag); `v0.5.4.0` REVERTED
