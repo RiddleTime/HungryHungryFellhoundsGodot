@@ -9,22 +9,30 @@ existing headless checks.
 Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
 Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer.
 
-## Session status (as of 2026-12-11)
+## Session status (as of 2026-12-12)
 
 - Phase 1 (Housekeeping): COMPLETE — commits 6e54830, 75cb964, d7da17b,
   f063050, 5131788 (all pushed to origin/dev).
 - Phase 2 (Balance + menu-state + instance wiring): COMPLETE — commits
   310d8e4, 92995c7, 20b5fbf (all pushed to origin/dev).
-- Phase 3 (Simulation extraction): COMPLETE — commits a1f85c4 (sim
-  data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters + CheckRunner
-  repoint + Main orchestration swap), all pushed to origin/dev. User
-  verification (manual play + release question) still PENDING — HOLD.
-- Phase 4 (3D view flip): Not started.
-- RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
-  small bump would be 0.5.15.0 — ALWAYS ask before cutting.
+- Phase 3 (Simulation extraction): COMPLETE + AUDITED (2026-12-12) — commits
+  a1f85c4 (sim data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters +
+  CheckRunner repoint + Main orchestration swap). Audit: every claim verified
+  against the code (see the Phase 3 audit note); build 0 warnings; all four
+  checks green. These commits SHIPPED inside v0.6.0.0 (PR #32) — the pending
+  "manual play" item may already be covered by playing that release; confirm
+  with the user.
+- Phase 4 (3D view flip): Not started. See the pre-flight notes there.
+- RELEASE: v0.6.0.0 is CUT (PR #32 → merge b5df432 → tag v0.6.0.0 on main)
+  and it INCLUDES the Phase 3 commits + the Godot 4.8 migration batch.
+  Version is 0.6.0.0 in csproj + project.godot; the next small bump would be
+  0.6.1.0 — ALWAYS ask before cutting. (The earlier "0.5.14.0 / HELD" note
+  was stale — superseded.)
+- Repo state (2026-12-12): local dev == origin/dev (HEAD fd9c6ab), exactly
+  1 commit ahead of main (the AGENTS.md snapshot docs commit — rides the next
+  batch PR). Working tree clean.
 - Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
-  cycles the count, no flashing on the score screen. Game window closed,
-  PC idle (no stray processes).
+  cycles the count, no flashing on the score screen.
 
 ## For Future Agents
 
@@ -386,8 +394,28 @@ Verification results (after `9905c80`):
 - Grep of `Scripts/Simulation` for Godot node APIs: comments only — zero
   node-API game logic.
 - PENDING (user): manual play session — kite loop, pass cooldown ring, blink
-  echo, KAMEHAME label; then the release question. RELEASE stays HELD
-  (version 0.5.14.0; next small bump would be 0.5.15.0 — ask first).
+  echo, KAMEHAME label. NOTE (2026-12-12): Phase 3's rendering shipped inside
+  v0.6.0.0 (PR #32), so playing that release may already cover this — confirm
+  with the user rather than re-deriving.
+
+Audit (2026-12-12, thorough re-check against the code — all claims hold):
+- Scripts/Simulation is free of Godot node APIs (grep: comments only; only
+  value structs Vector2/Mathf/Color/Rect2). Old Player/Felhound/FelStone/
+  Arena node classes are deleted.
+- The four views are render-only SimState readers; Main.SyncViews syncs
+  positions; Main is orchestration-only (state machine, input routing,
+  feedback events -> SFX/HUD). The OnSimBitten -> Main.StartRound routing
+  fix is present.
+- CheckRunner reads the sim + MatchStats directly; budgets are tick-based
+  (6/30/20/40 s x steps_per_second). RuntimeMode + seeded RNG wired;
+  GD.RandRange remains only in AiProfile's menu roll + SFX pitch (both
+  non-simulation flavor); no static singletons left.
+- Build 0 warnings; PHYSICS (moved=4/4, speedViolations=0), GAMEPLAY
+  (passes=27, rounds=3), CATCH (houndBites=3, passes=0), DEMO (0 violations,
+  passes=54) all PASS on the tree at fd9c6ab.
+- InputState.AimPoint/PassPressed/BlinkPressed are KEPT as the plan's planned
+  multiplayer scaffolding (Main routes pass/blink directly for the single-
+  human setup today); documented in SimState.cs.
 
 Next: Phase 4 (3D view flip) — not started; the view adapters are now the
 seam it flips through. Release: ask the user before cutting.
@@ -402,9 +430,25 @@ Only phase that changes behavior-visible presentation. Stay on the
 Compatibility renderer (Chromebook ARM / Android requirement) — 3D works
 there; no Forward+ needed.
 
-- [ ] Flip node types: `Node2D`/`CharacterBody2D` -> `Node3D`/`CharacterBody3D`
-  (or plain Node3D followers, since movement is manual integration). All
-  positions live on a single plane (XZ or XY — pick one and document it).
+Pre-flight notes (from the Phase 3 audit, 2026-12-12 — settle before starting):
+- RINGS are missing from the checklist below but they are real work:
+  PlayerView draws pass-cooldown rings, teleport rings, departure echoes +
+  bite flash via _Draw; FelhoundView draws the demo arc preview. Decide the
+  3D strategy (billboard ring meshes / TorusMeshInstance3D / camera-projected
+  2D overlay). Likely the biggest hidden item.
+- Stretch mode: project.godot uses canvas_items (fine for pure 2D); a 3D
+  world usually wants content (or scale_3d) so the camera behaves correctly
+  at stretched window sizes — the verification item below hinges on this.
+- Lighting: Compatibility 3D needs a light setup; keep it cheap for Chromebook
+  ARM (simple shading, probably no shadows at first).
+- Plane mapping: pick XZ (sim (x,y) -> 3D (x,0,y)) or XY and document it;
+  the scene root (scenes/Main.tscn) and Main flip too.
+
+- [ ] Flip node types: the view adapters (ArenaView / PlayerView / FelhoundView
+  / FelStoneView) and CircleBlob are plain `Node2D` (Phase 3 removed all
+  CharacterBody2D — movement is manual integration in the sim) -> `Node3D`
+  followers. All positions live on a single plane (pick one — see pre-flight
+  notes — and document it).
 - [ ] Add a `Camera3D` with a WC3-style angled top-down view framing the arena
   circle; fit `Arena.Bounds` logic to the camera frustum instead of the window
   rect.
