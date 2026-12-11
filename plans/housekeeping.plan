@@ -52,18 +52,25 @@ Behavior-neutral C# hygiene. Small release bump when done.
 - [x] Consolidate the scattered enums (`GameState`, `HoundMode`,
   `FelStoneState`) into one `Scripts\Domain.cs` file (names unchanged, just
   relocated). — done, commit `75cb964`, build + PHYSICS/GAMEPLAY PASS.
-- [ ] Replace scattered CLI-bool flags (`Player.ForceHold`,
+- [x] Replace scattered CLI-bool flags (`Player.ForceHold`,
   `Player.TeleportEnabled`, `_cli.CheckPhysics`/`CheckGameplay` prints, etc.)
   with a single `RuntimeMode { Normal, Demo, HeadlessCheck }` enum carried on
   `MatchConfig` (or `CliOptions` -> config). Each behavior site reads the enum
   instead of multiple bools. Keep semantics identical: checks disable teleport
-  + force deterministic holder; demo disables human input.
-- [ ] Inject a seeded RNG into the simulation instead of global `GD.RandRange`:
+  + force deterministic holder; demo disables human input. — done, commit
+  `d7da17b`: enum on MatchConfig (FromCli maps CLI), CheckRunner owns the
+  check-specific bits (Label/Budget/IsCatchCheck/LogPass); all four checks PASS.
+- [x] Inject a seeded RNG into the simulation instead of global `GD.RandRange`:
   add a `System.Random` (seedable, default = time-based seed) owned by
   `MatchConfig`/simulation; replace `GD.RandRange` call sites in Main
   (carrier pick, spawn sampling, hound mode roll), Player (AI jitter, release
   delay rolls), Felhound (reaction jitter). Campaign already uses seeded
-  `Random` — align that pattern.
+  `Random` — align that pattern. — done: `MatchConfig.Rng` (time-based
+  default, seedable), wired to Player/Felhound by Main; all simulation sites
+  replaced (remaining `GD.RandRange`: AiProfile.MakeProcedural menu roll +
+  Sfx pitch — both non-simulation flavor). All four checks PASS (catch run
+  8/8; one earlier outlier = pre-existing marginal geometry flakiness, see
+  Phase Summary note).
 - [ ] Adopt cheap C# 12 idioms where they clean code: `= [];` collection
   expressions in Hud/CheckRunner lists; primary constructor or options record
   for `CheckRunner`'s 7-arg ctor; `AiProfile` -> consider `record` (value

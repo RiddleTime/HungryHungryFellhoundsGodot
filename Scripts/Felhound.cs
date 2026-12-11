@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 
 namespace HungryHungryFellhounds;
@@ -35,6 +36,10 @@ public partial class Felhound : CharacterBody2D
 
 	/// The current carrier (the stone's holder). Set by Main on pass/bite/round start.
 	public Player? Target { get; set; }
+
+	/// Wired by Main from MatchConfig.Rng: the injected RNG for the reaction
+	/// jitter roll — no GD.RandRange.
+	public Random Rng { get; set; } = null!;
 
 	/// The felstone itself: the hound is drawn to the BALL (its dark energy),
 	/// so the aim point follows the stone — held position, or mid-flight lerp —
@@ -281,7 +286,7 @@ public partial class Felhound : CharacterBody2D
 		_unleashTimer = UnleashDuration;
 		Sfx.Instance?.KameBlast(GlobalPosition);
 		_reactPending = true;
-		_reactDelay = HoundReactionTime * (float)GD.RandRange(0.7, 1.3);
+		_reactDelay = HoundReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 	}
 
 	/// The sling redirect commit (user): the hound SNAPS its heading straight at

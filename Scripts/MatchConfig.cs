@@ -1,3 +1,5 @@
+using System;
+
 namespace HungryHungryFellhounds;
 
 /// Everything that defines one match. The (planned, see PLAN.md Phase 8)
@@ -13,6 +15,12 @@ public sealed class MatchConfig
     /// read this instead of scattered CLI bool flags; set from the CLI at
     /// startup (FromCli).
     public RuntimeMode Mode { get; set; } = RuntimeMode.Normal;
+
+    /// The match's RNG: every simulation randomness site (carrier pick, spawn
+    /// sampling, hound-mode roll, AI jitter, reaction rolls) reads this instead
+    /// of the global GD.RandRange. Seedable — a fixed seed makes a run
+    /// reproducible (the campaign's per-level pattern); default = time-based.
+    public Random Rng { get; set; } = new();
 
     public AiProfile Difficulty { get; set; } = AiProfile.Normal;
     public HoundMode HoundModeChoice { get; set; } = HoundMode.Mix;

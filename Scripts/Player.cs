@@ -37,6 +37,10 @@ public partial class Player : CharacterBody2D
 	public Felhound Hound { get; set; } = null!;
 	public IReadOnlyList<Player> Others { get; set; } = Array.Empty<Player>();
 
+	/// Wired by Main from MatchConfig.Rng: the injected RNG for every
+	/// randomness site (AI jitter, release-delay rolls) — no GD.RandRange.
+	public Random Rng { get; set; } = null!;
+
 	/// Raised when the carrier's AI decides to pass (Main validates + executes).
 	public event Action<Player>? PassRequested;
 
@@ -568,7 +572,7 @@ public partial class Player : CharacterBody2D
 		{
 			return _lastDir;
 		}
-		_aiThink = Profile.ReactionTime * (float)GD.RandRange(0.7, 1.3);
+		_aiThink = Profile.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 
 		Vector2 dir = IsHolder ? FleeDirection() : SupportDirection();
 
@@ -583,7 +587,9 @@ public partial class Player : CharacterBody2D
 
 		if (Profile.Jitter > 0f)
 		{
-			dir += new Vector2((float)GD.RandRange(-1f, 1f), (float)GD.RandRange(-1f, 1f)) * Profile.Jitter;
+			dir += new Vector2(
+				(float)(Rng.NextDouble() * 2f - 1f),
+				(float)(Rng.NextDouble() * 2f - 1f)) * Profile.Jitter;
 		}
 
 		_lastDir = dir.LengthSquared() > 0.001f ? dir.Normalized() : _lastDir;
@@ -676,7 +682,7 @@ public partial class Player : CharacterBody2D
 		if (!_releaseRolled)
 		{
 			_releaseRolled = true;
-			if ((float)GD.RandRange(0.0, 1.0) < Profile.PanicChance)
+			if (Rng.NextDouble() < Profile.PanicChance)
 			{
 				_fumble = FumbleTime;
 				return;
@@ -695,7 +701,7 @@ public partial class Player : CharacterBody2D
 		if (!_releasePending)
 		{
 			_releasePending = true;
-			_releaseDelay = Profile.ReactionTime * PlannedReactionScale * (float)GD.RandRange(0.7, 1.3);
+			_releaseDelay = Profile.ReactionTime * PlannedReactionScale * (float)(0.7 + Rng.NextDouble() * 0.6);
 		}
 		_releaseDelay -= dt;
 		if (_releaseDelay <= 0f)

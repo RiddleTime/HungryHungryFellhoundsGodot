@@ -194,6 +194,8 @@ public partial class Main : Node2D
 		_hound = new Felhound { Name = "Felhound" };
 		_arena.AddChild(_hound);
 		_hound.GlobalPosition = _houndSpawn;
+		// Injected seeded RNG (MatchConfig owns it; default = time-based).
+		_hound.Rng = _config.Rng;
 
 		bool allAi = _config.Mode != RuntimeMode.Normal;
 		// Contestants start spread evenly on a ring inside the arena — scales to
@@ -213,6 +215,7 @@ public partial class Main : Node2D
 			// Teleport skill (user): the AI blink stays OFF in headless checks
 			// so the physics/gameplay/catch/demo runs stay deterministic.
 			player.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
+			player.Rng = _config.Rng;
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,
@@ -463,7 +466,7 @@ public partial class Main : Node2D
 		// testable. Normal play picks a random carrier.
 		Player holder = _checks.IsCatchCheck
 			? survivors[0]
-			: survivors[(int)GD.RandRange(0, survivors.Count - 1)];
+			: survivors[_config.Rng.Next(survivors.Count)];
 		foreach (Player player in _players)
 		{
 			player.IsHolder = false;
@@ -492,7 +495,7 @@ public partial class Main : Node2D
 			return _config.HoundModeChoice;
 		}
 
-		double roll = GD.RandRange(0.0, 1.0);
+		double roll = _config.Rng.NextDouble();
 		if (_config.Difficulty.HoundSpeedMult < 0.9f)
 		{
 			return roll < 0.8 ? HoundMode.Seek : HoundMode.Intercept;
@@ -509,8 +512,8 @@ public partial class Main : Node2D
 		for (int attempt = 0; attempt < 80; attempt++)
 		{
 			Vector2 candidate = new Vector2(
-				(float)GD.RandRange(area.Position.X, area.End.X),
-				(float)GD.RandRange(area.Position.Y, area.End.Y));
+				(float)(_config.Rng.NextDouble() * (area.End.X - area.Position.X) + area.Position.X),
+				(float)(_config.Rng.NextDouble() * (area.End.Y - area.Position.Y) + area.Position.Y));
 
 			// The arena is a circle inscribed in the sampling rect: reject
 			// candidates outside it (with body-radius clearance for the walls).
@@ -631,7 +634,7 @@ public partial class Main : Node2D
 			// No valid receiver: hand the stone to a random survivor.
 			var survivors = _players.Where(p => !p.Eliminated).ToList();
 			receiver = survivors.Count > 0
-				? survivors[(int)GD.RandRange(0, survivors.Count - 1)]
+				? survivors[_config.Rng.Next(survivors.Count)]
 				: _players[0];
 		}
 
