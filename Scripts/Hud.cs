@@ -2,25 +2,35 @@ using Godot;
 using System.Collections.Generic;
 using System.Linq;
 
-/// HUD: per-player life chips (top-left) + round/difficulty (top-right) +
-/// a minimal bottom-right status card. The carrier is marked so everyone can
-/// read the hot potato at a glance. (No round timer — the game is
-/// last-man-standing, user.)
+/// HUD: one compact scoreboard plate (top-left) + a round/difficulty plate
+/// (top-right) + a minimal bottom-right status card + the centred countdown.
+///
+/// The scoreboard is a single dark translucent plate with one row per
+/// contestant — the readable core of the WC3 scoreboard, minus its gold
+/// chrome: colored name on the left, an orange STONE marker for the carrier,
+/// right-aligned lives; eliminated rows dim to "OUT". It reads on every arena
+/// palette (the floating text it replaces did not). (No round timer — the
+/// game is last-man-standing, user.)
 ///
 /// UI policy (user): do NOT replicate the Warcraft III UI chrome — only the
-/// essentials that convey the control scheme, like the video's bottom-right
-/// unit panel. Hence one compact card: who you are, lives, stone state and a
-/// single control-hint line (keyboard or touch).
+/// essentials. One plate, one table, no borders or ornaments.
 public partial class Hud : CanvasLayer
 {
 	private const int MaxLivesShown = 3;
+	private const float RowHeight = 26f;
+	private const float BoardWidth = 260f;
 
 	private readonly List<Player> _players = new();
-	private readonly List<Label> _chips = new();
+	private readonly List<Label> _rowNames = new();
+	private readonly List<Label> _rowStone = new();
+	private readonly List<Label> _rowLives = new();
+	private Control _board = null!;
+	private Control _roundPlate = null!;
 	private Label _roundLabel = null!;
 	private Label _demoLabel = null!;
 	private Label _cardLabel = null!;
 	private Label _countdownLabel = null!;
+	private Label _biteMessageLabel = null!;
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 	private bool _touch;
 
@@ -28,24 +38,74 @@ public partial class Hud : CanvasLayer
 	{
 		_players.AddRange(players);
 
+		// Scoreboard plate (top-left): dark translucent rounded panel, one row
+		// per contestant. Columns: name (colored) | stone marker | lives.
+		_board = new Plate
+		{
+			Position = new Vector2(16f, 16f),
+			Size = new Vector2(BoardWidth, players.Count * RowHeight + 12f),
+		};
+		AddChild(_board);
 		for (int i = 0; i < players.Count; i++)
 		{
-			Player player = _players[i];
-			var label = new Label { Position = new Vector2(24f, 20f + i * 34f) };
-			label.AddThemeFontSizeOverride("font_size", 24);
-			label.AddThemeColorOverride("font_color", player.PlayerColor);
-			label.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
-			AddChild(label);
-			_chips.Add(label);
+			float y = 6f + i * RowHeight;
+
+			var name = new Label
+			{
+				Position = new Vector2(12f, y),
+				Size = new Vector2(136f, RowHeight),
+				Text = _players[i].PlayerName,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+			name.AddThemeFontSizeOverride("font_size", 20);
+			name.AddThemeColorOverride("font_color", _players[i].PlayerColor);
+			_board.AddChild(name);
+
+			var stone = new Label
+			{
+				Position = new Vector2(148f, y),
+				Size = new Vector2(50f, RowHeight),
+				Text = "",
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+			stone.AddThemeFontSizeOverride("font_size", 13);
+			stone.AddThemeColorOverride("font_color", new Color(0.95f, 0.55f, 0.15f));
+			_board.AddChild(stone);
+
+			var lives = new Label
+			{
+				Position = new Vector2(BoardWidth - 60f, y),
+				Size = new Vector2(48f, RowHeight),
+				Text = $"{Mathf.Clamp(_players[i].Lives, 0, MaxLivesShown)}/{MaxLivesShown}",
+				HorizontalAlignment = HorizontalAlignment.Right,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+			lives.AddThemeFontSizeOverride("font_size", 18);
+			lives.AddThemeColorOverride("font_color", new Color(0.85f, 0.87f, 0.92f));
+			_board.AddChild(lives);
+
+			_rowNames.Add(name);
+			_rowStone.Add(stone);
+			_rowLives.Add(lives);
 		}
 
-		_roundLabel = new Label { Position = new Vector2(900f, 24f) };
-		_roundLabel.AddThemeFontSizeOverride("font_size", 24);
-		_roundLabel.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.85f));
-		_roundLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
-		AddChild(_roundLabel);
+		// Round/difficulty plate (top-right), same dark surface so both read
+		// on every arena palette. Wide enough for the longest label
+		// ("Procedural · hound Intercept · grass").
+		_roundPlate = new Plate { Size = new Vector2(380f, 40f) };
+		AddChild(_roundPlate);
+		_roundLabel = new Label
+		{
+			Size = new Vector2(380f, 40f),
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+		};
+		_roundLabel.AddThemeFontSizeOverride("font_size", 20);
+		_roundLabel.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.9f));
+		_roundPlate.AddChild(_roundLabel);
 
-		// Demo-mode badge (top-centre, under the timer); hidden outside demos.
+		// Demo-mode badge (top-centre, under the plates); hidden outside demos.
 		_demoLabel = new Label { Visible = false };
 		_demoLabel.Text = "DEMO - all-AI training · SPACE/tap to exit";
 		_demoLabel.AddThemeFontSizeOverride("font_size", 20);
@@ -54,8 +114,9 @@ public partial class Hud : CanvasLayer
 		AddChild(_demoLabel);
 
 		// Bottom-right status card (the essentials of the WC3 unit panel, no
-		// chrome): local player's lives + stone state + one control-hint line.
-		// Hidden when there is no human contestant (demo / headless checks).
+		// chrome): who you are + stone state + one control-hint line. The
+		// scoreboard already carries lives, so the card drops them. Hidden
+		// when there is no human contestant (demo / headless checks).
 		_touch = DisplayServer.IsTouchscreenAvailable();
 		_cardLabel = new Label { Visible = false, Size = new Vector2(440f, 0f) };
 		_cardLabel.HorizontalAlignment = HorizontalAlignment.Right;
@@ -71,6 +132,15 @@ public partial class Hud : CanvasLayer
 		_countdownLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
 		_countdownLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		AddChild(_countdownLabel);
+
+		// The post-bite "who got bitten" message (user): centred, shown for
+		// ~2 s while the match is frozen between rounds.
+		_biteMessageLabel = new Label { Visible = false };
+		_biteMessageLabel.AddThemeFontSizeOverride("font_size", 44);
+		_biteMessageLabel.AddThemeColorOverride("font_color", new Color(1f, 0.45f, 0.4f));
+		_biteMessageLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
+		_biteMessageLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		AddChild(_biteMessageLabel);
 	}
 
 	/// Show/hide the DEMO badge (all-AI training mode).
@@ -98,6 +168,22 @@ public partial class Hud : CanvasLayer
 		_goUntilMsec = text == "GO!" ? Time.GetTicksMsec() + 600UL : 0UL;
 	}
 
+	/// The post-bite message (user): "NAME was bitten!", centred, shown while
+	/// the match is frozen between rounds. Empty text hides it.
+	public void SetBiteMessage(string text)
+	{
+		if (text.Length == 0)
+		{
+			_biteMessageLabel.Visible = false;
+			return;
+		}
+		Vector2 size = GetViewport().GetVisibleRect().Size;
+		_biteMessageLabel.Size = new Vector2(size.X, 0f);
+		_biteMessageLabel.Position = new Vector2(0f, size.Y * 0.5f - 60f);
+		_biteMessageLabel.Text = text;
+		_biteMessageLabel.Visible = true;
+	}
+
 	public void Update(int round, string difficultyName)
 	{
 		// The "GO!" flash auto-clears shortly after the round starts.
@@ -112,27 +198,30 @@ public partial class Hud : CanvasLayer
 			Player player = _players[i];
 			if (player.Eliminated)
 			{
-				_chips[i].Text = $"{player.PlayerName}: OUT";
-				_chips[i].Modulate = new Color(1f, 1f, 1f, 0.35f);
+				_rowLives[i].Text = "OUT";
+				_rowStone[i].Text = "";
+				_rowNames[i].Modulate = new Color(1f, 1f, 1f, 0.35f);
+				_rowLives[i].Modulate = new Color(1f, 1f, 1f, 0.35f);
+				_rowStone[i].Modulate = new Color(1f, 1f, 1f, 0.35f);
 				continue;
 			}
 
-			_chips[i].Modulate = Colors.White;
+			_rowNames[i].Modulate = Colors.White;
+			_rowLives[i].Modulate = Colors.White;
+			_rowStone[i].Modulate = Colors.White;
 			// ASCII-only: the bundled font may lack circle glyphs.
-			string lives = $"{Mathf.Clamp(player.Lives, 0, MaxLivesShown)}/{MaxLivesShown}";
-			string carrier = player.IsHolder ? "  <STONE>" : "";
-			_chips[i].Text = $"{player.PlayerName}: {lives}{carrier}";
+			_rowLives[i].Text = $"{Mathf.Clamp(player.Lives, 0, MaxLivesShown)}/{MaxLivesShown}";
+			_rowStone[i].Text = player.IsHolder ? "STONE" : "";
 		}
 
 		// (No round timer — last-man-standing, user.)
-		float centerX = GetViewport().GetVisibleRect().Size.X / 2f;
-
+		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_roundLabel.Text = $"Round {round} · {difficultyName}";
-		_roundLabel.Position = new Vector2(GetViewport().GetVisibleRect().Size.X - 380f, 24f);
+		_roundPlate.Position = new Vector2(size.X - 396f, 16f);
 
 		if (_demoLabel.Visible)
 		{
-			_demoLabel.Position = new Vector2(centerX - 170f, 62f);
+			_demoLabel.Position = new Vector2(size.X / 2f - 170f, 68f);
 		}
 
 		UpdateStatusCard();
@@ -155,8 +244,30 @@ public partial class Hud : CanvasLayer
 		string hint = _touch
 			? "stick = move · PASS pad = pass"
 			: "mouse = move · click = pass";
-		_cardLabel.Text = $"{human.PlayerName} · lives {Mathf.Clamp(human.Lives, 0, MaxLivesShown)}/{MaxLivesShown} · {state}\n{hint}";
+		_cardLabel.Text = $"{human.PlayerName} · {state}\n{hint}";
 		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_cardLabel.Position = new Vector2(size.X - 464f, size.Y - 84f);
+	}
+
+	/// Dark translucent rounded plate behind the scoreboard and the round
+	/// label: one readable surface for every arena palette (the WC3 scoreboard
+	/// was readable over snow/lava/grass for exactly this reason — no chrome,
+	/// just the surface).
+	private sealed partial class Plate : Control
+	{
+		private static readonly Color Bg = new Color(0.05f, 0.07f, 0.11f, 0.72f);
+		private const float Radius = 8f;
+
+		public override void _Draw()
+		{
+			float w = Size.X;
+			float h = Size.Y;
+			DrawRect(new Rect2(Radius, 0f, w - 2f * Radius, h), Bg);
+			DrawRect(new Rect2(0f, Radius, w, h - 2f * Radius), Bg);
+			DrawCircle(new Vector2(Radius, Radius), Radius, Bg);
+			DrawCircle(new Vector2(w - Radius, Radius), Radius, Bg);
+			DrawCircle(new Vector2(Radius, h - Radius), Radius, Bg);
+			DrawCircle(new Vector2(w - Radius, h - Radius), Radius, Bg);
+		}
 	}
 }
