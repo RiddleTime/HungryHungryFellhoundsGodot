@@ -1,6 +1,6 @@
 # Hungry Hungry Fellhounds
 
-A Godot 4.7.2 (.NET/C#) **replica** of the Warcraft III custom map **"Hungry
+A Godot 4.8 (.NET/C#) **replica** of the Warcraft III custom map **"Hungry
 Hungry Felhounds"** — and nothing else: in Death's gladiator arena, contestants
 must keep **passing the felstone** — the ravenous felhound is drawn to its
 power and chases whoever carries it. Last one standing goes home; the rest
@@ -193,22 +193,23 @@ Each archive is self-contained — the .NET runtime ships inside it:
 
 Requirements:
 
-- [Godot 4.7.2-stable **mono**](https://godotengine.org/download) (the .NET build —
+- [Godot 4.8-stable **mono**](https://godotengine.org/download/archive/4.8-stable/) (the .NET build —
   the standard build cannot load C# scripts)
-- [.NET SDK 8.0](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) (Godot 4.8's minimum)
 
 ```powershell
 # 1. Compile the C# scripts
 dotnet build
 
 # 2. Run the game (from the Godot install directory)
-Godot_v4.7.2-stable_mono_win64_console.exe --path .
+Godot_v4.8-stable_mono_win64_console.exe --path .
 ```
 
 Headless self-checks used to gate every build. They quit themselves after their
-game-time budget; `--quit-after` is only a safety net — keep it far above the
-budget, since headless idle fps varies wildly per machine (~130-300+) and a
-too-small net kills the app before the check ever completes:
+game-time budget (counted in physics ticks — true game time, robust to headless
+pacing); `--quit-after` is only a safety net — keep it far above the budget,
+since headless idle fps varies wildly per machine (~130-300+) and a too-small
+net kills the app before the check ever completes:
 
 ```powershell
 # Physics (6 s game-time budget): contestants + hound stay in the arena,

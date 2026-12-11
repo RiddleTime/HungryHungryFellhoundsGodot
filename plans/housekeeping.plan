@@ -7,7 +7,7 @@ behavior-neutral except the final one, and every phase is gated by the
 existing headless checks.
 
 Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
-Stack: Godot 4.7.2 mono, net8.0 (C# 12), Nullable enabled, Compatibility renderer.
+Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer.
 
 ## Session status (as of 2026-12-11)
 
@@ -48,7 +48,7 @@ Standard verification commands (run after every phase, expect PASS):
 
 ```powershell
 dotnet build
-$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics  --quit-after 5000                  # PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000  # GAMEPLAY CHECK: PASS
 & $godot --headless --path . --check-catch   --quit-after 60000                  # CATCH CHECK: PASS

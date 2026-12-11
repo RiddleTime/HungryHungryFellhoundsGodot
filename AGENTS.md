@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for AI agents working in this repo
 
-Hungry Hungry Fellhounds: a Godot 4.7.2 (.NET/C#) **replica** of the Warcraft
+Hungry Hungry Fellhounds: a Godot 4.8 (.NET/C#) **replica** of the Warcraft
 III custom map **"Hungry Hungry Felhounds"** — and nothing else (hot-potato
 chase: a felhound chases whoever carries the felstone; players run, pass the
 stone to redirect the hound, and survive). See `PLAN.md` for the full plan and
@@ -71,11 +71,12 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
 
 ```powershell
 dotnet build
-$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000   # expect PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # expect GAMEPLAY CHECK: PASS
 # The checks quit themselves after their game-time budget (6 s physics /
-# 30 s gameplay / 40 s demo); --quit-after is only a safety net — keep it
+# 30 s gameplay / 40 s demo) measured in PHYSICS TICKS (true game time,
+# robust to headless pacing); --quit-after is only a safety net — keep it
 # FAR above the budget, since headless idle fps varies wildly per machine
 # (~130-300+) and a too-small net kills the app before the check ever completes.
 ```
@@ -100,19 +101,28 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
   exception: when it is genuinely needed to compare two versions side by side
   (e.g. old vs new feel) — and even then, say so first and keep both visible.
 
-## Godot 4.7 C# specifics (hard-won lessons)
+## Godot 4.8 C# specifics (hard-won lessons)
 
 - The **mono** editor binary is mandatory for C# (the plain build cannot load
   C# scripts). Linux zip binary name differs — CI discovers it with `find`.
-- Mono export templates install under `~/.local/share/godot/export_templates/4.7.2.stable.mono`
-  (the `.mono` suffix!), not `4.7.2.stable`.
+- Mono export templates install under `~/.local/share/godot/export_templates/4.8.stable.mono`
+  (the `.mono` suffix!), not `4.8.stable`. On Windows they live under
+  `%APPDATA%\Godot\export_templates\4.8.stable.mono`.
+- Godot 4.8 requires **.NET 10** (min TFM): `Godot.NET.Sdk/4.8.0` + `<TargetFramework>net10.0</TargetFramework>`.
+  The local .NET SDK is 11.x (fine). CI uses `setup-dotnet` `10.0.x`.
+- 4.8 headless pacing: the main loop can tick physics SLOWER than real time
+  (~54 ticks/s observed vs 60), so wall-clock check budgets under-advance the
+  sim and flake (the catch check failed ~50% on 4.7.2→4.8 wall-clock budgets).
+  FIX (settled): check budgets are counted in PHYSICS TICKS (`CheckRunner._tickCount`,
+  budget = seconds × `physics/2d/default_steps_per_second`) — true game time on
+  every engine. Don't revert to wall-clock budgets.
 - C# exports produce `binary + .pck + data_*` (keep the data folder; it bundles
   the .NET runtime — no prerequisite for players, Steam-friendly).
 - Headless export does not build the project itself; use
   `DOTNET_CLI_USE_MSBUILD_SERVER=false` to avoid the known build-server hang.
 - `TouchScreenButton` texture properties are `TextureNormal`/`TexturePressed`
   (not `NormalTexture`/`PressedTexture`).
-- GodotSharp 4.7 `Vector2` has NO single-float constructor — always
+- GodotSharp `Vector2` has NO single-float constructor — always
   `new Vector2(x, y)` (Godot 3's implicit float conversion is gone).
 - `InputEventScreenTouch` has `Pressed` (true=press, false=release) and
   `Canceled` — there is no `Released` property.
@@ -181,7 +191,7 @@ guard; don't "fix" by loosening containment.
 
 ```powershell
 dotnet build
-$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000                    # PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # GAMEPLAY CHECK: PASS
 ```
@@ -220,12 +230,13 @@ never block silently. Same rule for PR CI: one-shot status check, report,
 merge when green — and if the user says it is green, merge immediately.
 
 **Don't redo:** CI workflow fixes (quit-after nets are 5000/60000 — settled);
-check budgets are settled at 6 s / 30 s / 20 s / 40 s game time (docs + workflow
-comments synced — don't "fix" them back to 3/22/30); export template paths;
-mono binary discovery; release-notes generation (all working since
-v0.0.0.0/v0.0.0.1). Patching release bodies: send ASCII-only (the × character
-breaks the PS request encoding → 400). Don't push tags from `dev`; don't open
-a PR whose head isn't CI-verified; don't run more than one full CI round per batch.
+check budgets are settled at 6 s / 30 s / 20 s / 40 s game time, counted in
+PHYSICS TICKS (true game time — settled 2026-12-11 during the 4.8 migration;
+don't revert to wall-clock budgets or the old 3/22/30 numbers); export template
+paths (`4.8.stable.mono`); mono binary discovery; release-notes generation (all
+working since v0.0.0.0/v0.0.0.1). Patching release bodies: send ASCII-only (the ×
+character breaks the PS request encoding → 400). Don't push tags from `dev`; don't
+open a PR whose head isn't CI-verified; don't run more than one full CI round per batch.
 
 ## Misc
 
