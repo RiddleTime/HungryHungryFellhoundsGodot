@@ -22,6 +22,10 @@ public partial class Main : Node2D
 {
 	private const float MenuAutoDemoSeconds = 25f;
 
+	/// How far along the facing the direction-based pass aim point sits
+	/// (Phase 4: Touch / KeyboardOnly aim along the steer direction).
+	private const float AimDistance = 600f;
+
 	private static readonly (string name, string color)[] PlayerTable =
 	{
 		("You", "#e74c3c"),
@@ -86,8 +90,9 @@ public partial class Main : Node2D
 	/// callbacks so they don't run against a half-built Main.
 	private bool _quitForHelp;
 
-	// Mouse-follow / touch gating (see HumanMoveVector).
-	private static readonly bool TouchDevice = DisplayServer.IsTouchscreenAvailable();
+	// Input is MODE-DRIVEN (InputOptions.Mode — Phase 4 input-type options):
+	// move / pass / blink / aim route by the selected control scheme, and the
+	// touch UI (pads + stick) shows only in Touch mode (ApplyTouchUi).
 
 	public override void _Ready()
 	{
@@ -306,20 +311,31 @@ public partial class Main : Node2D
 	private void ShowMenu()
 	{
 		_menu.Visible = true;
-		SetTouchPadsVisible(false);
+		ApplyTouchUi();
 	}
 
 	private void HideMenu()
 	{
 		_menu.Visible = false;
-		SetTouchPadsVisible(true);
+		ApplyTouchUi();
 	}
 
-	private void SetTouchPadsVisible(bool visible)
+	/// Show/activate the touch UI (pads + stick) per the input mode and the game
+	/// state: only in Touch mode AND while the match is live (never in headless
+	/// checks). Called on every state transition and on a mode change (Phase 4:
+	/// Touch mode is forceable on any device).
+	private void ApplyTouchUi()
 	{
+		bool on = InputOptions.Mode == InputMode.Touch &&
+			_config.Mode != RuntimeMode.HeadlessCheck &&
+			(_state == GameState.Playing || _state == GameState.Demo);
 		if (GodotObject.IsInstanceValid(_touchPads))
 		{
-			_touchPads.Visible = visible;
+			_touchPads.Visible = on;
+		}
+		if (GodotObject.IsInstanceValid(_touchStick))
+		{
+			_touchStick.Active = on;
 		}
 	}
 
@@ -371,6 +387,7 @@ public partial class Main : Node2D
 		_menuIdle = 0f;
 		InputOptions.Mode = NextInputMode(InputOptions.Mode);
 		_settings.SetInputMode(InputOptions.Mode);
+		ApplyTouchUi();
 	}
 
 	private static InputMode NextInputMode(InputMode mode) => mode switch
@@ -390,7 +407,7 @@ public partial class Main : Node2D
 		_settings.SetInputMode(InputOptions.Mode);
 		_settings.SetSmoothEdges(VisualOptions.Antialiased);
 		_settings.Open();
-		SetTouchPadsVisible(false);
+		ApplyTouchUi();
 	}
 
 	/// Close the Settings sub-menu back to the main menu (fires Closed -> ShowMenu).
@@ -420,7 +437,6 @@ public partial class Main : Node2D
 		HideMenu();
 		_gameOverOverlay.HideOverlay();
 		_hud.SetDemo(demo);
-		_touchStick.Active = true;
 		StartRound();
 	}
 
@@ -500,13 +516,37 @@ public partial class Main : Node2D
 			return;
 		}
 		int target = _sim.Players[fromIndex].IsHuman
-			? _sim.ChooseTargetAtCursor(fromIndex, GetGlobalMousePosition())
+			? _sim.ChooseTargetAtCursor(fromIndex, AimPointFor(fromIndex))
 			: _sim.ChoosePassTarget(fromIndex);
 		if (target < 0)
 		{
 			return;
 		}
 		_sim.ExecutePass(fromIndex, target);
+	}
+
+	/// The human pass aim point, routed by the input mode (Phase 4): mouse modes
+	/// aim at the cursor; Touch / KeyboardOnly aim along the steer direction (a
+	/// point far along the facing — the contestant nearest it wins). Both reuse
+	/// the cursor-nearest choice.
+	private Vector2 AimPointFor(int fromIndex)
+	{
+		switch (InputOptions.Mode)
+		{
+			case InputMode.KeyboardMouse:
+			case InputMode.MouseOnly:
+				return GetGlobalMousePosition();
+			default:
+			{
+				SimPlayer p = _sim.Players[fromIndex];
+				Vector2 dir = HumanMoveVector();
+				if (dir.LengthSquared() < 0.001f)
+				{
+					return p.Position; // stationary: aim at self -> nearest rival
+				}
+				return p.Position + dir.Normalized() * AimDistance;
+			}
+		}
 	}
 
 	private void OnSimPassed(int from, int to)
@@ -539,8 +579,10 @@ public partial class Main : Node2D
 		}
 	}
 
-	/// Human teleport entry (E key + right-click + BLINK pad): gated to live
-	/// play outside the countdown; the sim checks the cooldown and fires the blink.
+	/// Human teleport entry (E key / right-click / BLINK pad, per the input
+	/// mode): gated to live play outside the countdown; the sim checks the
+	/// cooldown and fires the blink. Mouse modes blink to the cursor; Touch /
+	/// KeyboardOnly blink along the steer direction.
 	private void HumanTeleport()
 	{
 		if (_state != GameState.Playing || _roundIntro > 0f)
@@ -549,18 +591,22 @@ public partial class Main : Node2D
 		}
 		SimPlayer p1 = _sim.Players[0];
 		Vector2 destination;
-		if (!TouchDevice)
+		switch (InputOptions.Mode)
 		{
-			destination = GetGlobalMousePosition();
-		}
-		else
-		{
-			Vector2 dir = HumanMoveVector();
-			if (dir.LengthSquared() < 0.001f)
+			case InputMode.KeyboardMouse:
+			case InputMode.MouseOnly:
+				destination = GetGlobalMousePosition();
+				break;
+			default:
 			{
-				return; // not steering: nowhere to blink
+				Vector2 dir = HumanMoveVector();
+				if (dir.LengthSquared() < 0.001f)
+				{
+					return; // not steering: nowhere to blink
+				}
+				destination = p1.Position + dir.Normalized() * TouchBlinkDistance;
+				break;
 			}
-			destination = p1.Position + dir.Normalized() * TouchBlinkDistance;
 		}
 		_sim.TryHumanTeleport(0, destination);
 	}
@@ -627,7 +673,6 @@ public partial class Main : Node2D
 		ShowMenu();
 		_hud.SetDemo(false);
 		_gameOverOverlay.HideOverlay();
-		_touchStick.Active = false;
 	}
 
 	private void EndGame()
@@ -638,7 +683,7 @@ public partial class Main : Node2D
 		{
 			_demoRestart = 3f;
 		}
-		_touchStick.Active = false;
+		ApplyTouchUi();
 
 		SimPlayer? winner = _sim.Players.FirstOrDefault(p => !p.Eliminated);
 		string message = winner == null
@@ -778,16 +823,19 @@ public partial class Main : Node2D
 					break;
 				}
 
-				// Human pass (the pad fires the same action on touch) — never in demo.
+				// Human pass (Space / PASS pad) — keyboard/pad modes only (NOT
+				// MouseOnly, which uses clicks); never in demo.
 				if (_state == GameState.Playing &&
+					InputOptions.Mode != InputMode.MouseOnly &&
 					_sim.Stone.State == FelStoneState.Held && _sim.Stone.HolderIndex == 0 &&
 					Input.IsActionJustPressed("pass_p1"))
 				{
 					RequestPass(0);
 				}
 
-				// Human teleport (the BLINK pad fires the same action on touch).
+				// Human teleport (E / BLINK pad) — keyboard/pad modes only.
 				if (_state == GameState.Playing &&
+					InputOptions.Mode != InputMode.MouseOnly &&
 					Input.IsActionJustPressed("teleport_p1"))
 				{
 					HumanTeleport();
@@ -819,10 +867,11 @@ public partial class Main : Node2D
 	}
 
 	/// Mouse input: a left click PASSES and a right click TELEPORTS during play.
-	/// Gameplay only; the menu and demo keep their own handling.
+	/// Only in the mouse input modes (KeyboardMouse / MouseOnly — Phase 4); the
+	/// menu, demo, and keyboard/touch modes keep their own handling.
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		if (_quitForHelp || DisplayServer.IsTouchscreenAvailable() || _state != GameState.Playing)
+		if (_quitForHelp || _state != GameState.Playing || !MouseMode)
 		{
 			return;
 		}
@@ -839,6 +888,10 @@ public partial class Main : Node2D
 			}
 		}
 	}
+
+	/// True when the input scheme uses the mouse (clicks to pass / blink).
+	private static bool MouseMode =>
+		InputOptions.Mode == InputMode.KeyboardMouse || InputOptions.Mode == InputMode.MouseOnly;
 
 	public override void _PhysicsProcess(double delta)
 	{
@@ -870,23 +923,45 @@ public partial class Main : Node2D
 		_stoneView.Visible = _sim.Stone.Visible;
 	}
 
-	/// Human movement steer (player 0): keyboard wins, then mouse-follow, then
-	/// the touch stick. Feeds the simulation's InputState.
+	/// Human movement steer (player 0), routed by the input mode (Phase 4):
+	/// Touch -> stick; KeyboardOnly -> keyboard; KeyboardMouse -> keyboard then
+	/// mouse-follow; MouseOnly -> mouse-follow. Feeds the simulation's InputState.
 	private Vector2 HumanMoveVector()
 	{
-		Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
-		if (keyboard.LengthSquared() > 0.001f)
+		switch (InputOptions.Mode)
 		{
-			return keyboard;
-		}
-		if (!TouchDevice)
-		{
-			Vector2 toMouse = GetGlobalMousePosition() - _sim.Players[0].Position;
-			if (toMouse.LengthSquared() > MouseDeadZone * MouseDeadZone)
+			case InputMode.Touch:
+				return _touchStick?.Direction ?? Vector2.Zero;
+
+			case InputMode.KeyboardOnly:
+				return Input.GetVector("move_left", "move_right", "move_up", "move_down");
+
+			case InputMode.KeyboardMouse:
 			{
-				return toMouse.Normalized();
+				Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
+				if (keyboard.LengthSquared() > 0.001f)
+				{
+					return keyboard;
+				}
+				return MouseFollowSteer();
 			}
+
+			case InputMode.MouseOnly:
+				return MouseFollowSteer();
+
+			default:
+				return Vector2.Zero;
 		}
-		return _touchStick?.Direction ?? Vector2.Zero;
+	}
+
+	/// Mouse-follow steer: the cursor direction beyond the dead zone.
+	private Vector2 MouseFollowSteer()
+	{
+		Vector2 toMouse = GetGlobalMousePosition() - _sim.Players[0].Position;
+		if (toMouse.LengthSquared() > MouseDeadZone * MouseDeadZone)
+		{
+			return toMouse.Normalized();
+		}
+		return Vector2.Zero;
 	}
 }
