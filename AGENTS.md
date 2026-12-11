@@ -83,6 +83,23 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2
 CI runs the same self-checks on fresh checkouts (it must `dotnet build` first —
 `.godot/` is not committed). Keep the checks passing; they gate every build.
 
+## Showing the demo to the user (user rule 2026-12-11)
+
+- **Console window too**: when showing the demo/game to the user, they want to
+  SEE the log output, not just the game window. Launch with the CONSOLE binary
+  via `Start-Process` so a visible console window opens alongside the game
+  window: `Start-Process $godot -ArgumentList '--path','.','--demo'`
+  (the `_console.exe` binary streams the logs; a new-window launch keeps that
+  console visible to the user).
+- **Do NOT auto-kill the demo**: no self-initiated `--quit-after` net that
+  ends it while showing it — let it run until the user closes it or plays it
+  out. The "keep the PC idle" rule still applies AFTER they are done: confirm
+  no stray Godot process lingers (kill it only when the user says they are
+  finished, or when they ask you to stop).
+- **Never run two instances at the same time** (demo or game). The only
+  exception: when it is genuinely needed to compare two versions side by side
+  (e.g. old vs new feel) — and even then, say so first and keep both visible.
+
 ## Godot 4.7 C# specifics (hard-won lessons)
 
 - The **mono** editor binary is mandatory for C# (the plain build cannot load
