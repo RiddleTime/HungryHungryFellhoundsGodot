@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -113,13 +114,33 @@ public sealed class CheckRunner(
 		}
 	}
 
+	// Game-time budget base: physics-tick counter (one count per _PhysicsProcess
+	// tick while the sim runs — countdown + frozen beats included).
+	private int _tickCount;
+
+	/// Physics ticks per second (project setting, 60 by default).
+	private static int TicksPerSecond
+	{
+		get
+		{
+			int n = ProjectSettings.GetSetting("physics/2d/default_steps_per_second").AsInt32();
+			return n > 0 ? n : 60;
+		}
+	}
+
+	/// A game-time budget in physics ticks — true simulation time, robust to
+	/// headless frame pacing (Godot 4.8 headless can tick SLOWER than real
+	/// time, so a wall-clock budget under-advances the sim and flakes).
+	private int TickBudget(float seconds) => (int)Math.Round(seconds * TicksPerSecond);
+
 	/// Quit code when a check's game-time budget elapsed, else null.
 	public int? TryFinish(float elapsedGameTime)
 	{
-		if (_checkPhysics && elapsedGameTime >= PhysicsCheckSeconds) return RunPhysics() ? 0 : 1;
-		if (_checkGameplay && elapsedGameTime >= GameplayCheckSeconds) return RunGameplay() ? 0 : 1;
-		if (_checkCatch && elapsedGameTime >= CatchCheckSeconds) return RunCatch() ? 0 : 1;
-		if (_demoCheck && elapsedGameTime >= DemoCheckSeconds) return RunDemo() ? 0 : 1;
+		int ticks = _tickCount;
+		if (_checkPhysics && ticks >= TickBudget(PhysicsCheckSeconds)) return RunPhysics() ? 0 : 1;
+		if (_checkGameplay && ticks >= TickBudget(GameplayCheckSeconds)) return RunGameplay() ? 0 : 1;
+		if (_checkCatch && ticks >= TickBudget(CatchCheckSeconds)) return RunCatch() ? 0 : 1;
+		if (_demoCheck && ticks >= TickBudget(DemoCheckSeconds)) return RunDemo() ? 0 : 1;
 		return null;
 	}
 
@@ -132,6 +153,7 @@ public sealed class CheckRunner(
 	/// guard, while an engine transient self-heals and must not red the build.
 	public void SamplePhysicsQuality()
 	{
+		_tickCount++; // Game-time budget base: one count per physics tick.
 		bool overCap = false;
 		foreach (SimPlayer player in _sim.Players)
 		{
