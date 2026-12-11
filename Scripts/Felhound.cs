@@ -45,6 +45,12 @@ public partial class Felhound : CharacterBody2D
 	/// not the holder's body. Set by Main once at startup.
 	public FelStone? Stone { get; set; }
 
+	/// Wired by Main: the procedural SFX node (charge hum / KAMEHAME blast).
+	/// Instance wiring replaces the old static singleton — demo/check
+	/// instances each own theirs. Null-safe: headless runs use the silent
+	/// dummy driver.
+	public Sfx? Sfx { get; set; }
+
 	/// Pursuit mode label for this round (Main sets it; Mix resolves per round).
 	/// The hound now ALWAYS locks onto the ball (see _PhysicsProcess), so this is
 	/// a HUD/CLI label only — the old per-mode aim offsets were removed to keep
@@ -183,7 +189,7 @@ public partial class Felhound : CharacterBody2D
 		_reactPending = false;
 		_reactDelay = 0f;
 		// KAMEHAME-HAAA audio: the hold hum + chant stop with the build.
-		Sfx.Instance?.ChargeFeedback(false, 0f, GlobalPosition);
+		Sfx?.ChargeFeedback(false, 0f, GlobalPosition);
 		// The speed snaps to the current target — the recovery ramp only
 		// applies to the sling redirect, and snapping here keeps the speed
 		// within the cap the checks assert.
@@ -235,7 +241,7 @@ public partial class Felhound : CharacterBody2D
 		// new pass re-spikes the burst — the catch does NOT cut it short.
 		_chargeBonus = 0f;
 		_unleashTimer = UnleashDuration;
-		Sfx.Instance?.KameBlast(GlobalPosition);
+		Sfx?.KameBlast(GlobalPosition);
 		_reactPending = true;
 		_reactDelay = HoundReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 	}
@@ -475,7 +481,7 @@ public partial class Felhound : CharacterBody2D
 		// KAMEHAME-HAAA audio (user): the hum + chant ride the SLIGHT build.
 		// The "HAAA" blast does NOT fire here — it fires on the pass-unleash
 		// (ReactToRedirect), the dramatic release.
-		Sfx.Instance?.ChargeFeedback(true, ChargeProgress, GlobalPosition);
+		Sfx?.ChargeFeedback(true, ChargeProgress, GlobalPosition);
 	}
 
 	/// The live multiplier counter (user): floats above the hound once the

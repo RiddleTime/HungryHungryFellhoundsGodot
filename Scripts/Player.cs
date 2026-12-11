@@ -42,6 +42,14 @@ public partial class Player : CharacterBody2D
 	/// randomness site (AI jitter, release-delay rolls) — no GD.RandRange.
 	public Random Rng { get; set; } = null!;
 
+	/// Wired by Main: the procedural SFX node (teleport blink sound).
+	/// Instance wiring replaces the old static singleton.
+	public Sfx? Sfx { get; set; }
+
+	/// Wired by Main: the touch movement stick — the analog direction for
+	/// human input. Null-safe (zero when idle or unwired).
+	public TouchStick? Stick { get; set; }
+
 	/// Raised when the carrier's AI decides to pass (Main validates + executes).
 	public event Action<Player>? PassRequested;
 
@@ -455,7 +463,7 @@ public partial class Player : CharacterBody2D
 				return toMouse.Normalized();
 			}
 		}
-		return TouchStick.Direction;
+		return Stick?.Direction ?? Vector2.Zero;
 	}
 
 	/// Human teleport (user): jump STRAIGHT TO THE CURSOR on mouse devices
@@ -498,7 +506,7 @@ public partial class Player : CharacterBody2D
 		GlobalPosition = target;
 		_teleportCooldown = TeleportCooldownSeconds;
 		QueueRedraw();
-		Sfx.Instance?.Blink(_echoPos);
+		Sfx?.Blink(_echoPos);
 	}
 
 	/// Project a point back inside the play circle with body-radius clearance

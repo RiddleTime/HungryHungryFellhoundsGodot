@@ -146,6 +146,12 @@ public partial class Main : Node2D
 		AddChild(_touchPads);
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
+		// Instance wiring: every contestant reads the stick's analog direction
+		// (no static singleton — each Main instance owns its own stick).
+		foreach (Player player in _players)
+		{
+			player.Stick = _touchStick;
+		}
 
 		if (_config.Mode == RuntimeMode.HeadlessCheck)
 		{
@@ -178,6 +184,8 @@ public partial class Main : Node2D
 		_hound.GlobalPosition = _houndSpawn;
 		// Injected seeded RNG (MatchConfig owns it; default = time-based).
 		_hound.Rng = _config.Rng;
+		// Instance wiring: the hound's charge hum / KAMEHAME blast.
+		_hound.Sfx = _sfx;
 
 		CreateContestants();
 
@@ -212,6 +220,10 @@ public partial class Main : Node2D
 			// so the physics/gameplay/catch/demo runs stay deterministic.
 			player.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
 			player.Rng = _config.Rng;
+			player.Sfx = _sfx;
+			// Stick may be null on the first build (created after actors);
+			// the _Ready wiring loop assigns it once the stick exists.
+			player.Stick = _touchStick;
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,

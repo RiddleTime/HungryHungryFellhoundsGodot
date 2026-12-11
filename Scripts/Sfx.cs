@@ -18,9 +18,6 @@ public partial class Sfx : Node
 	/// positional panning reads relative to the arena.
 	public Vector2 ListenerCenter { get; set; } = Vector2.Zero;
 
-	/// Set in _Ready for the nodes that wire themselves by hand (Felhound).
-	public static Sfx? Instance { get; private set; }
-
 	private const string BusName = "SFX";
 
 	// Baked one-shots. Each play gets a random PitchScale offset (the 4.7
@@ -55,7 +52,6 @@ public partial class Sfx : Node
 
 	public override void _Ready()
 	{
-		Instance = this;
 		// The headless/CI dummy driver plays nothing: skip generating
 		// sounds there (the generator playback would linger as an ObjectDB
 		// leak at shutdown, and one-shot players would pile up).

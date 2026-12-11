@@ -5,7 +5,8 @@ namespace HungryHungryFellhounds;
 /// On-screen virtual joystick for P1 movement on touch devices (Chromebook /
 /// Android) — the bottom-left mirror of TouchPads (PASS, bottom-right).
 /// Analog: the stick direction has magnitude 0..1, so a half-deflected stick
-/// runs at half speed. Feeds Player.HumanInput() through the static Direction;
+/// runs at half speed. Feeds Player.HumanInput() through its Direction
+/// property (Main wires the stick to every contestant — no static singleton);
 /// keyboard input wins whenever it is non-zero. Only created on touch devices.
 ///
 /// Main gates it with Active: while the menu / game-over overlay is up the
@@ -18,7 +19,7 @@ public partial class TouchStick : CanvasLayer
 	private const float EdgeMargin = 10f;
 
 	/// Current stick direction (analog, magnitude 0..1). Zero when idle.
-	public static Vector2 Direction { get; private set; } = Vector2.Zero;
+	public Vector2 Direction { get; private set; } = Vector2.Zero;
 
 	private bool _active;
 	private Control _base = null!;
