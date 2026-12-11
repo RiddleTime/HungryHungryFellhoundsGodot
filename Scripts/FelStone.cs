@@ -3,12 +3,6 @@ using System;
 
 namespace HungryHungryFellhounds;
 
-public enum FelStoneState
-{
-	Held,
-	Flying,
-}
-
 /// The felstone: the hot-potato item whose dark energy draws the felhound.
 /// The current carrier holds it; a pass launches it toward the receiver, and
 /// (handled by Main) the hound retargets the moment the stone leaves a hand.

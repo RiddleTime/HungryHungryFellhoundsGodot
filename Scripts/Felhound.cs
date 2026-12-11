@@ -3,22 +3,6 @@ using System.Collections.Generic;
 
 namespace HungryHungryFellhounds;
 
-/// How the felhound pursues its target. The WC3 map's basic behaviour is the
-/// straight-line seek; the other modes are skill variants for later rounds and
-/// difficulties (see Main.ResolveHoundMode).
-public enum HoundMode
-{
-	/// Straight line at the carrier (the classic behaviour).
-	Seek,
-	/// Aim ahead of the carrier's velocity — a predictive chase.
-	Intercept,
-	/// Herd the carrier toward the walls: aim past them, away from the
-	/// arena centre, squeezing their escape space.
-	CutOff,
-	/// Random per round, weighted by difficulty (the menu/CLI default).
-	Mix,
-}
-
 /// The felhound: drawn to the felstone's power — it chases whoever carries it.
 /// Speed rises steadily during a round, and every new round starts faster
 /// (the level pressure). Contact with the carrier = a bite (a life lost).

@@ -5,14 +5,6 @@ using System.Linq;
 
 namespace HungryHungryFellhounds;
 
-public enum GameState
-{
-	Menu,
-	Playing,
-	Demo,
-	GameOver,
-}
-
 /// Game root for the WC3 "Hungry Hungry Felhounds" mechanic: movable contestants,
 /// the felstone hot potato (the hound chases whoever carries it), passing to
 /// sling the hound onto the next carrier, lives, rounds with rising pressure,
