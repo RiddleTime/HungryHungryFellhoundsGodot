@@ -2,9 +2,10 @@
 
 Restructure the C# codebase so the eventual 3D conversion (WC3-style
 Hungry Hungry Felhounds) is cheap: namespaces, mode/RNG cleanup, balance
-extraction, simulation extraction, then the 3D view flip. All phases are
-behavior-neutral except the final one, and every phase is gated by the
-existing headless checks.
+extraction, simulation extraction. Then player-facing additions: input-type
+options, local multiplayer, and finally the 3D view flip. Phases 1-3 are
+behavior-neutral; phases 4-6 change behavior-visible controls/presentation.
+Every phase is gated by the existing headless checks.
 
 Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
 Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer.
@@ -22,15 +23,18 @@ Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer
   checks green. These commits SHIPPED inside v0.6.0.0 (PR #32) — the pending
   "manual play" item may already be covered by playing that release; confirm
   with the user.
-- Phase 4 (3D view flip): Not started. See the pre-flight notes there.
+- Phase 4 (Input-type options): Not started — planned this session (see below).
+- Phase 5 (Local multiplayer): Not started (local shared-screen, split
+  keyboard + gamepads; network deferred).
+- Phase 6 (3D view flip): Not started (the old Phase 4). See its pre-flight notes.
 - RELEASE: v0.6.0.0 is CUT (PR #32 → merge b5df432 → tag v0.6.0.0 on main)
   and it INCLUDES the Phase 3 commits + the Godot 4.8 migration batch.
   Version is 0.6.0.0 in csproj + project.godot; the next small bump would be
   0.6.1.0 — ALWAYS ask before cutting. (The earlier "0.5.14.0 / HELD" note
   was stale — superseded.)
-- Repo state (2026-12-12): local dev == origin/dev (HEAD fd9c6ab), exactly
-  1 commit ahead of main (the AGENTS.md snapshot docs commit — rides the next
-  batch PR). Working tree clean.
+- Repo state (2026-12-12): local dev == origin/dev (HEAD 3149c69), 3 commits
+  ahead of main (AGENTS.md snapshot + InputState-comment + plan-reconcile docs
+  commits — ride the next batch PR). Working tree clean.
 - Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
   cycles the count, no flashing on the score screen.
 
@@ -417,12 +421,91 @@ Audit (2026-12-12, thorough re-check against the code — all claims hold):
   multiplayer scaffolding (Main routes pass/blink directly for the single-
   human setup today); documented in SimState.cs.
 
-Next: Phase 4 (3D view flip) — not started; the view adapters are now the
-seam it flips through. Release: ask the user before cutting.
+Next: Phase 4 (Input-type options) — planned this session (see below). The
+view adapters remain the seam the later 3D flip (Phase 6) goes through.
+Release: ask the user before cutting.
 
 ---
 
-## Phase 4: 3D view flip (WC3-style presentation, math stays planar)
+## Phase 4: Input-type options (control-scheme selection)
+
+Status: Not started (planned 2026-12-12)
+
+Player-facing: let the player pick the control scheme, persisted, reachable
+through a Settings sub-menu. This is the input seam the multiplayer phase
+(Phase 5) generalizes to per-player schemes.
+
+Decisions locked with the user (2026-12-12):
+- Settings sub-menu with categories (Controls, Graphics, ...), each opening a
+  focused sub-screen; Difficulty/Players STAY in the main menu (per-session
+  match setup, not persisted preferences).
+- Touch mode is forceable on desktop (pads/stick build when mode==Touch,
+  regardless of hardware) — one code path, testable on desktop.
+- Input mode selector = a cycle button inside the Controls sub-screen.
+
+- [ ] `InputMode` enum in Domain.cs (next to RuntimeMode/GameState):
+  `Touch`, `KeyboardOnly`, `KeyboardMouse` (default desktop), `MouseOnly`.
+  Auto-default: touch device -> Touch, else KeyboardMouse.
+- [ ] Persistence: extend user://settings.json (the VisualOptions tiny-JSON
+  pattern) with an InputMode field; load before first draw, save on change.
+- [ ] Input router in Main: mode-driven move / pass / blink / aim instead of
+  the hardcoded "keyboard wins, else mouse-follow, else stick" + always-on
+  touch gates. Move: stick (Touch) / WASD+arrows (Keyboard*) / mouse-follow
+  (Mouse modes). Pass: PASS pad (Touch) / Space (Keyboard*) / left-click
+  (Mouse modes). Blink: BLINK pad (Touch) / E (Keyboard*) / right-click
+  (Mouse modes).
+- [ ] Aim point: cursor (Mouse modes) vs steer/move direction (Touch,
+  Keyboard-only) — pass targets the contestant nearest along the facing.
+  Uses InputState.AimPoint; ChooseTargetAtCursor becomes "aim at cursor" or
+  "aim along direction".
+- [ ] Touch forceable: TouchPads/TouchStick stop self-QueueFree-ing on
+  non-touch devices; Main builds/shows them when InputMode==Touch.
+- [ ] Settings sub-menu (MenuScreen growth rule: button + event): a SETTINGS
+  button -> Settings screen (category list: Controls, Graphics) -> Controls
+  sub-screen (Input cycle) + Graphics sub-screen (Smooth edges toggle,
+  migrated from the main menu). Remove the main-menu "Smooth edges" button.
+- [ ] Checks unaffected (headless/demo stay all-AI; the router only gates
+  human input). Gate every step with build + the four checks.
+
+### Verification Plan
+
+- Build + all four headless checks PASS.
+- Manual smoke per mode: move/pass/blink work in each; touch pads build under
+  Touch mode on desktop; the choice survives a restart; Settings sub-menu
+  navigates (Controls/Graphics -> back).
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 5: Local multiplayer (shared-screen; split keyboard + gamepads)
+
+Status: Not started (planned 2026-12-12; network deferred)
+
+Several humans on ONE screen/device (same arena view). Builds on the Phase 4
+input router: generalize it to per-player InputState + per-player schemes.
+Network multiplayer is a future phase (transport/sync/latency) — deferred.
+
+- [ ] Human-count config (humans first, AI fills the rest); menu pick.
+- [ ] Per-player InputState list fed into sim.Tick; route pass/blink/aim per
+  player (not index 0). Update win/feedback text for multiple humans.
+- [ ] Split keyboard schemes per player + gamepad mapping per player index.
+- [ ] Controls sub-screen absorbs the scheme config (gamepad / split-keyboard).
+- [ ] Headless checks stay all-AI; maybe add a small multiplayer smoke check.
+
+### Verification Plan
+
+_(write when the phase is shaped)_
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 6: 3D view flip (WC3-style presentation, math stays planar)
 
 Status: Not started
 
