@@ -19,13 +19,12 @@ public partial class MenuScreen : CanvasLayer
 	public event Action? CampaignRequested;
 	public event Action? DifficultyRequested;
 	public event Action? PlayersRequested;
-	public event Action? SmoothEdgesRequested;
+	public event Action? SettingsRequested;
 	public event Action? QuitRequested;
 
 	private Button _difficultyButton = null!;
 	private Button _playersButton = null!;
 	private Button _campaignButton = null!;
-	private Button _smoothEdgesButton = null!;
 	private Label _hintLabel = null!;
 
 	public override void _Ready()
@@ -71,13 +70,15 @@ public partial class MenuScreen : CanvasLayer
 
 		box.AddChild(MakeSpacer());
 
-		// Settings (cycle buttons; the keyboard shortcuts are aliases).
+		// Match setup (cycle buttons; the keyboard shortcuts are aliases).
+		// Persistent preferences (input mode, smooth edges) live in the
+		// SETTINGS sub-menu now (Phase 4).
 		_difficultyButton = MakeButton("Difficulty", () => DifficultyRequested?.Invoke());
 		_playersButton = MakeButton("Players", () => PlayersRequested?.Invoke());
-		_smoothEdgesButton = MakeButton("Smooth edges", () => SmoothEdgesRequested?.Invoke());
 		box.AddChild(_difficultyButton);
 		box.AddChild(_playersButton);
-		box.AddChild(_smoothEdgesButton);
+
+		box.AddChild(MakeButton("SETTINGS  (S)", () => SettingsRequested?.Invoke()));
 
 		box.AddChild(MakeSpacer());
 
@@ -103,9 +104,6 @@ public partial class MenuScreen : CanvasLayer
 
 	public void SetPlayers(int count) =>
 		_playersButton.Text = $"Players: {count}  (P)";
-
-	public void SetSmoothEdges(bool on) =>
-		_smoothEdgesButton.Text = $"Smooth edges: {(on ? "ON" : "OFF")}";
 
 	public void SetCampaignLevel(int level) =>
 		_campaignButton.Text = $"Campaign - Level {level}  (C)";

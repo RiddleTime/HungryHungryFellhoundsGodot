@@ -54,6 +54,7 @@ public partial class Main : Node2D
 
 	private Hud _hud = null!;
 	private MenuScreen _menu = null!;
+	private SettingsScreen _settings = null!;
 	private Overlay _gameOverOverlay = null!;
 	private TouchPads _touchPads = null!;
 	private TouchStick _touchStick = null!;
@@ -107,6 +108,8 @@ public partial class Main : Node2D
 
 		// Rendering options (smooth edges) load before the first draw.
 		VisualOptions.Load();
+		// Input-type options (control scheme) load before the first input use.
+		InputOptions.Load();
 
 		// The simulation owns all gameplay state; Main orchestrates it.
 		_sim = new MatchSimulation(_config, _stats);
@@ -144,10 +147,17 @@ public partial class Main : Node2D
 		_menu.CampaignRequested += StartCampaign;
 		_menu.DifficultyRequested += CycleDifficulty;
 		_menu.PlayersRequested += CyclePlayers;
-		_menu.SmoothEdgesRequested += CycleSmoothEdges;
+		_menu.SettingsRequested += OpenSettings;
 		_menu.QuitRequested += () => GetTree().Quit();
 		_menu.SetAutoDemoHint(MenuAutoDemoSeconds);
 		SyncMenuLabels();
+
+		// Settings sub-menu (persistent preferences: input mode, smooth edges).
+		_settings = new SettingsScreen();
+		AddChild(_settings);
+		_settings.InputModeRequested += CycleInputMode;
+		_settings.SmoothEdgesRequested += CycleSmoothEdges;
+		_settings.Closed += ShowMenu;
 
 		_gameOverOverlay = new Overlay();
 		AddChild(_gameOverOverlay);
@@ -279,6 +289,9 @@ public partial class Main : Node2D
 
 		InputMap.AddAction("to_menu");
 		InputMap.ActionAddEvent("to_menu", new InputEventKey { PhysicalKeycode = Key.Escape });
+
+		InputMap.AddAction("settings");
+		InputMap.ActionAddEvent("settings", new InputEventKey { PhysicalKeycode = Key.S });
 	}
 
 	private static void AddMoveAction(string action, Key primary, Key alternative)
@@ -315,7 +328,6 @@ public partial class Main : Node2D
 		_menu.SetDifficulty(_config.Difficulty.Name);
 		_menu.SetPlayers(_config.PlayerCount);
 		_menu.SetCampaignLevel(Campaign.UnlockedLevel);
-		_menu.SetSmoothEdges(VisualOptions.Antialiased);
 	}
 
 	private void CycleDifficulty()
@@ -348,8 +360,41 @@ public partial class Main : Node2D
 	{
 		_menuIdle = 0f;
 		VisualOptions.Antialiased = !VisualOptions.Antialiased;
+		_settings.SetSmoothEdges(VisualOptions.Antialiased);
 		SyncMenuLabels();
 	}
+
+	/// Cycle the control scheme (Phase 4 input-type options); persists via
+	/// InputOptions.Mode. Reachable from the Settings > Controls sub-screen.
+	private void CycleInputMode()
+	{
+		_menuIdle = 0f;
+		InputOptions.Mode = NextInputMode(InputOptions.Mode);
+		_settings.SetInputMode(InputOptions.Mode);
+	}
+
+	private static InputMode NextInputMode(InputMode mode) => mode switch
+	{
+		InputMode.Touch => InputMode.KeyboardOnly,
+		InputMode.KeyboardOnly => InputMode.KeyboardMouse,
+		InputMode.KeyboardMouse => InputMode.MouseOnly,
+		InputMode.MouseOnly => InputMode.Touch,
+		_ => InputMode.KeyboardMouse,
+	};
+
+	/// Open the Settings sub-menu (hide the main menu + touch pads).
+	private void OpenSettings()
+	{
+		_menuIdle = 0f;
+		_menu.Visible = false;
+		_settings.SetInputMode(InputOptions.Mode);
+		_settings.SetSmoothEdges(VisualOptions.Antialiased);
+		_settings.Open();
+		SetTouchPadsVisible(false);
+	}
+
+	/// Close the Settings sub-menu back to the main menu (fires Closed -> ShowMenu).
+	private void CloseSettings() => _settings.Close();
 
 	private void StartCampaign()
 	{
@@ -631,10 +676,24 @@ public partial class Main : Node2D
 		switch (_state)
 		{
 			case GameState.Menu:
+				// Settings sub-menu open: Esc closes it back to the menu.
+				if (_settings.Visible)
+				{
+					if (Input.IsActionJustPressed("to_menu"))
+					{
+						CloseSettings();
+					}
+					break;
+				}
 				_menuIdle += dt;
 				if (_menuIdle >= MenuAutoDemoSeconds)
 				{
 					StartGame(demo: true);
+					break;
+				}
+				if (Input.IsActionJustPressed("settings"))
+				{
+					OpenSettings();
 					break;
 				}
 				if (Input.IsActionJustPressed("cycle_difficulty"))
