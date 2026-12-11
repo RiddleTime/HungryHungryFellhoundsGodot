@@ -69,6 +69,10 @@ public partial class Main : Node2D
 	private int _round;
 	private float _roundTime;
 	private float _roundIntro;
+	// Post-bite "who got bitten" beat (user): ~2 s frozen message before the
+	// next round starts. 0 = no beat running.
+	private float _biteMessageTimer;
+	private const float BiteMessageSeconds = 2f;
 
 	// Frame clock for the check budgets (CheckRunner owns the budgets).
 	private float _checkElapsed;
@@ -442,6 +446,9 @@ public partial class Main : Node2D
 		_hound.GlobalPosition = _houndSpawn;
 		_hound.Velocity = Vector2.Zero;
 		_hound.ResetForRound(_round, _config.Difficulty.HoundSpeedMult);
+		// User invariant: a fresh round (a bite) must start with a fresh
+		// KAMEHAME charge. The checks assert it (NoteRoundStart no-ops live).
+		_checks.NoteRoundStart();
 		// Difficulty-scaled reaction (user): the hound's redirect reaction time
 		// mirrors the difficulty profile's ReactionTime (Hard fast, Easy slow).
 		_hound.HoundReactionTime = _config.Difficulty.ReactionTime;
@@ -732,10 +739,27 @@ public partial class Main : Node2D
 		{
 			EndGame();
 		}
+		else if (!_cli.AnyCheck)
+		{
+			// User: everyone sees WHO got bitten for ~2 s before the next
+			// round starts. Headless checks skip the beat (no budget churn).
+			StartBiteMessage(victim);
+		}
 		else
 		{
 			StartRound();
 		}
+	}
+
+	/// User: a bite pauses the match so EVERY contestant sees who was bitten
+	/// (~2 s), then the next round starts. The sim is frozen during the beat
+	/// (nobody moves, no re-bite); the message shows, then StartRound.
+	private void StartBiteMessage(Player victim)
+	{
+		SetSimulation(false); // freeze: a clean static beat, no re-bite
+		_hud.SetBiteMessage($"{victim.PlayerName} was bitten!");
+		_biteMessageTimer = BiteMessageSeconds;
+		GD.Print($"[bite-message] {victim.PlayerName} was bitten - message {BiteMessageSeconds}s");
 	}
 
 	private int Survivors() => _players.Count(p => !p.Eliminated);
@@ -868,6 +892,25 @@ public partial class Main : Node2D
 						_demoWatch = 1f;
 						_checks.DemoWatchdogTick();
 					}
+				}
+
+				// Post-bite message beat (user): the sim is frozen and everyone
+				// sees who got bitten for ~2 s; when it elapses the next round
+				// starts. Bite detection / input are skipped during the beat.
+				if (_biteMessageTimer > 0f)
+				{
+					_biteMessageTimer -= dt;
+					if (_biteMessageTimer <= 0f)
+					{
+						_biteMessageTimer = 0f;
+						_hud.SetBiteMessage(""); // clear the message
+						StartRound();            // next round (countdown + reposition)
+					}
+					else
+					{
+						_hud.Update(_round, RoundLabel());
+					}
+					break;
 				}
 
 				if (_roundIntro > 0f)

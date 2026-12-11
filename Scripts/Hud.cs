@@ -30,6 +30,7 @@ public partial class Hud : CanvasLayer
 	private Label _demoLabel = null!;
 	private Label _cardLabel = null!;
 	private Label _countdownLabel = null!;
+	private Label _biteMessageLabel = null!;
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 	private bool _touch;
 
@@ -131,6 +132,15 @@ public partial class Hud : CanvasLayer
 		_countdownLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
 		_countdownLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		AddChild(_countdownLabel);
+
+		// The post-bite "who got bitten" message (user): centred, shown for
+		// ~2 s while the match is frozen between rounds.
+		_biteMessageLabel = new Label { Visible = false };
+		_biteMessageLabel.AddThemeFontSizeOverride("font_size", 44);
+		_biteMessageLabel.AddThemeColorOverride("font_color", new Color(1f, 0.45f, 0.4f));
+		_biteMessageLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
+		_biteMessageLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		AddChild(_biteMessageLabel);
 	}
 
 	/// Show/hide the DEMO badge (all-AI training mode).
@@ -156,6 +166,22 @@ public partial class Hud : CanvasLayer
 		_countdownLabel.Text = text;
 		_countdownLabel.Visible = true;
 		_goUntilMsec = text == "GO!" ? Time.GetTicksMsec() + 600UL : 0UL;
+	}
+
+	/// The post-bite message (user): "NAME was bitten!", centred, shown while
+	/// the match is frozen between rounds. Empty text hides it.
+	public void SetBiteMessage(string text)
+	{
+		if (text.Length == 0)
+		{
+			_biteMessageLabel.Visible = false;
+			return;
+		}
+		Vector2 size = GetViewport().GetVisibleRect().Size;
+		_biteMessageLabel.Size = new Vector2(size.X, 0f);
+		_biteMessageLabel.Position = new Vector2(0f, size.Y * 0.5f - 60f);
+		_biteMessageLabel.Text = text;
+		_biteMessageLabel.Visible = true;
 	}
 
 	public void Update(int round, string difficultyName)

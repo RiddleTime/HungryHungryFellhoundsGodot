@@ -15,6 +15,9 @@ public sealed class MatchStats
     public int RoundsCompleted;
     public int DemoChecks;
     public int DemoViolations;
+    // Rounds that began with a NON-fresh KAMEHAME charge: a bite ends the
+    // round and ResetForRound must wipe it. The gameplay/demo checks assert 0.
+    public int ChargeResetViolations;
 }
 
 /// All headless self-checks (the CI gate) + the per-frame physics-quality
@@ -51,6 +54,7 @@ public sealed class CheckRunner
     private readonly bool _checkGameplay;
     private readonly bool _checkCatch;
     private readonly bool _demoCheck;
+    private readonly bool _anyCheck;
 
     // Physics-quality sampler state (speed cap uses a sustained-overshoot
     // streak; see SamplePhysicsQuality).
@@ -77,6 +81,7 @@ public sealed class CheckRunner
         _checkGameplay = cli.CheckGameplay;
         _checkCatch = cli.CheckCatch;
         _demoCheck = cli.DemoCheck;
+        _anyCheck = cli.AnyCheck;
     }
 
     /// Remember where everyone spawned (the physics check asserts movement).
@@ -206,6 +211,26 @@ public sealed class CheckRunner
         }
     }
 
+    // ---------- Round-start charge freshness ----------
+
+    /// User invariant: a new round — which a bite triggers — must start with
+    /// a FRESH KAMEHAME charge (no leftover hold build, no pass-unleash burst).
+    /// Main calls this at every round start; any stale charge is counted and
+    /// the gameplay/demo checks assert zero. No-op outside headless checks.
+    public void NoteRoundStart()
+    {
+        if (!_anyCheck)
+        {
+            return;
+        }
+        if (_hound.ChargeMultiplier > 1.0f + 1e-4f)
+        {
+            _stats.ChargeResetViolations++;
+            GD.PrintErr($"[charge-reset] a round began with a stale KAMEHAME " +
+                $"charge (multiplier {_hound.ChargeMultiplier:0.000}, expected 1.000)");
+        }
+    }
+
     // ---------- The checks ----------
 
     private bool RunDemo()
@@ -227,6 +252,10 @@ public sealed class CheckRunner
         if (_stats.RoundsCompleted < 1)
         {
             errors.Add("no round completed in demo");
+        }
+        if (_stats.ChargeResetViolations > 0)
+        {
+            errors.Add($"{_stats.ChargeResetViolations} demo rounds began with a stale KAMEHAME charge");
         }
         foreach (Player player in _players)
         {
@@ -350,6 +379,10 @@ public sealed class CheckRunner
         if (_stats.RoundsCompleted < 2)
         {
             errors.Add($"too few completed rounds ({_stats.RoundsCompleted})");
+        }
+        if (_stats.ChargeResetViolations > 0)
+        {
+            errors.Add($"{_stats.ChargeResetViolations} rounds began with a stale KAMEHAME charge");
         }
 
         bool passed = errors.Count == 0;
