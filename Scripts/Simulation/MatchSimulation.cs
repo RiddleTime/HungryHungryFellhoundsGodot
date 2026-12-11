@@ -29,13 +29,19 @@ public sealed class MatchSimulation
 	private readonly MatchConfig _config;
 	private readonly MatchStats _stats;
 
+	/// The AI brain for every AI contestant (pure C#; created once here).
+	public PlayerBrain Brain { get; }
+
 	public MatchSimulation(MatchConfig config, MatchStats stats)
 	{
 		_config = config;
 		_stats = stats;
+		Brain = new PlayerBrain(this);
 	}
 
-	private Random Rng => _config.Rng;
+	/// The match's seeded RNG (owned by MatchConfig). Internal: PlayerBrain
+	/// and the rules read it; the views never do.
+	internal Random Rng => _config.Rng;
 
 	public SimArena Arena { get; } = new SimArena();
 	public readonly List<SimPlayer> Players = [];
@@ -308,7 +314,7 @@ public sealed class MatchSimulation
 		return true;
 	}
 
-	private void DoTeleport(SimPlayer p, Vector2 destination)
+	internal void DoTeleport(SimPlayer p, Vector2 destination)
 	{
 		Vector2 target = Arena.ClampToPlayCircle(destination, PlayerRadius);
 		p.EchoPos = p.Position;
@@ -383,7 +389,7 @@ public sealed class MatchSimulation
 				p.WasHolder = true;
 				p.ReleaseRolled = false;
 				p.Fumble = 0f;
-				PickKiteDirection(p);
+				Brain.PickKiteDirection(p);
 			}
 			else if (!p.IsHolder)
 			{
@@ -392,7 +398,7 @@ public sealed class MatchSimulation
 				p.Fumble = 0f;
 			}
 
-			Vector2 direction = p.IsHuman ? input.Move : SteerAi(p, dt);
+			Vector2 direction = p.IsHuman ? input.Move : Brain.Steer(p, dt);
 
 			// Acceleration-limited movement (manual integration): velocity
 			// approaches the steer target instead of snapping — momentum feel,
@@ -404,9 +410,6 @@ public sealed class MatchSimulation
 			ContainmentWatchdog(p);
 		}
 	}
-
-	/// AI steering placeholder — Step 2 replaces this with PlayerBrain.
-	private Vector2 SteerAi(SimPlayer p, float dt) => Vector2.Zero;
 
 	private void TickHound(float dt)
 	{
@@ -606,28 +609,6 @@ public sealed class MatchSimulation
 
 	public float HoundCurrentSpeed() =>
 		(Hound.BaseRoundSpeed + Hound.RoundTime * HoundInRoundRamp) * Hound.ChargeMultiplier;
-
-	// ---------- Kite direction ----------
-
-	private void PickKiteDirection(SimPlayer p)
-	{
-		p.KiteSign = 1f;
-		if (Hound.TargetIndex < 0)
-		{
-			return;
-		}
-		Vector2 away = p.Position - Hound.Position;
-		if (away.LengthSquared() < 1f)
-		{
-			return;
-		}
-		Vector2 tangent = new Vector2(-away.Y, away.X).Normalized();
-		Vector2 toCenter = Arena.Center - p.Position;
-		if (toCenter.LengthSquared() > 1f)
-		{
-			p.KiteSign = tangent.Dot(toCenter) >= 0f ? 1f : -1f;
-		}
-	}
 
 	// ---------- Spawn sampling ----------
 
