@@ -9,6 +9,21 @@ existing headless checks.
 Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
 Stack: Godot 4.7.2 mono, net8.0 (C# 12), Nullable enabled, Compatibility renderer.
 
+## Session status (as of 2026-12-11)
+
+- Phase 1 (Housekeeping): COMPLETE — commits 6e54830, 75cb964, d7da17b,
+  f063050, 5131788 (all pushed to origin/dev).
+- Phase 2 (Balance + menu-state + instance wiring): COMPLETE — commits
+  310d8e4, 92995c7, 20b5fbf (all pushed to origin/dev).
+- Phase 3 (Simulation extraction): DEFERRED to a fresh session (user decision
+  2026-12-11) — see its Handoff note below; do not re-derive.
+- Phase 4 (3D view flip): Not started.
+- RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
+  small bump would be 0.5.15.0 — ALWAYS ask before cutting.
+- A windowed run was launched for the user's Phase 2 menu-cycle smoke test
+  (press P to cycle players 4->8, Tab for difficulty); user confirms, then
+  closes it (Esc -> menu -> Quit).
+
 ## For Future Agents
 
 As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is
@@ -196,9 +211,57 @@ release question comes at the user's word / after Phase 3).
 
 ## Phase 3: Simulation extraction (pure C# MatchSimulation + view adapters)
 
-Status: Not started
+Status: DEFERRED — to be run in a fresh session after compaction (user
+decision 2026-12-11: this session ends at Phase 2; the big coupled rewrite
+gets full context in a new session).
 
 The big behavior-neutral refactor: gameplay math leaves the Godot nodes.
+
+### Handoff note (for the fresh session — do not re-derive)
+
+Why deferred: Phase 3 is COUPLED — the simulation must OWN the game state
+before AI logic can be extracted as pure C# (PlayerBrain reads positions /
+velocities / stone, currently node fields). It is a coordinated rewrite of
+Player / Felhound / FelStone / Arena / Main / CheckRunner, not a drop-in.
+
+Suggested order (each step gated by all four checks; commit per step):
+1. `Scripts/Simulation/` pure data + rules: state types (player pos/vel/lives/
+   holder/eliminated/cooldowns; hound heading/speed/charge/unleash; stone
+   held/flying/position; arena circle containment), an `InputState` struct,
+   and match rules (round flow, bite via swept segment, pass execution).
+2. `PlayerBrain` (pure C#): move Player.RunAi / FleeDirection / SupportDirection
+   / TryPass / TryTeleportAi / PickKiteDirection onto sim state.
+3. Thin view adapters (PlayerView / FelhoundView / FelStoneView / ArenaView):
+   rendering only (_Draw, rings, labels, flashes), reading sim state.
+4. CheckRunner runs against the simulation directly (stats + invariants);
+   budgets/assertions unchanged (6/30/20/40 s game time).
+5. Main becomes wiring/orchestration (state machine + input routing), NOT the
+   simulation owner.
+
+Current-state facts gathered this session:
+- Player movement is MANUAL integration: Velocity.MoveToward(dir * speed,
+  PlayerAcceleration * dt) then MoveAndSlide() + ContainToArena() +
+  ContainmentWatchdog(). Speed cap = PlayerSpeed * Profile.SpeedMult (checks
+  assert it; the over-cap-at-tick-start transient is tolerated by the
+  sustained-overshoot guard — do NOT loosen containment).
+- Player.cs mixes state + AI + rendering + input in one CharacterBody2D (the
+  extraction target). AI: RunAi / FleeDirection / SupportDirection / TryPass /
+  TryTeleportAi / PickKiteDirection. Human input: HumanInput (keyboard wins,
+  then mouse-follow, then Stick.Direction).
+- FelStone.Holder is guarded with GodotObject.IsInstanceValid; holder is
+  attached at ROUND START (_stone.AttachTo) — null at menu.
+- Felhound: heading-based carve (MinTurnRate / MaxTurnRadius / KiteOffset),
+  charge/unleash (ChargeDelay/ChargeRate/MaxChargeBonus/UnleashBonus/
+  UnleashDuration), reaction delay (HoundReactionTime), swept Bites().
+- CheckRunner runs against the NODES today; budgets live in CheckRunner
+  (Label/BudgetSeconds/RunsInDemoMode/IsCatchCheck/LogPass). Phase 3 repoints
+  it at the simulation.
+- All feel constants now live in Scripts/Balance.cs (Phase 2) — the sim reads
+  that single source of truth.
+- Gates: dotnet build + the four headless checks (physics 6s / gameplay 30s
+  --round-time 8 / catch 20s / demo 40s; quit-after nets 5000/60000/60000/
+  90000). Catch check is marginally flaky (~1-in-12 spawn-geometry outlier,
+  pre-existing) — report, don't loosen.
 
 - [ ] Create `Scripts\Simulation\MatchSimulation.cs` — a plain C# class (no
   Node inheritance) owning: player state (position, velocity, lives, holder,
