@@ -20,9 +20,9 @@ Stack: Godot 4.7.2 mono, net8.0 (C# 12), Nullable enabled, Compatibility rendere
 - Phase 4 (3D view flip): Not started.
 - RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
   small bump would be 0.5.15.0 — ALWAYS ask before cutting.
-- A windowed run was launched for the user's Phase 2 menu-cycle smoke test
-  (press P to cycle players 4->8, Tab for difficulty); user confirms, then
-  closes it (Esc -> menu -> Quit).
+- Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
+  cycles the count, no flashing on the score screen. Game window closed,
+  PC idle (no stray processes).
 
 ## For Future Agents
 
@@ -201,8 +201,8 @@ four headless checks:
 
 Verification: all four checks PASS after each commit (identical budgets);
 git grep clean of reload hacks and statics. Manual smoke (cycle players 4→8 in
-the menu — no reload flash, HUD rows rebuild): windowed run launched for the
-user — pending their confirmation.
+the menu): CONFIRMED by user (2026-12-11) — pressing P cycles the count with
+NO flashing on the score screen; window closed after testing, PC idle.
 
 Release: HELD per user (no release yet — Phase 2 is internal cleanup; the next
 release question comes at the user's word / after Phase 3).
