@@ -1,0 +1,214 @@
+# Housekeeping & 3D-Readiness Refactor — HungryHungryFellhounds
+
+Restructure the C# codebase so the eventual 3D conversion (WC3-style
+Hungry Hungry Felhounds) is cheap: namespaces, mode/RNG cleanup, balance
+extraction, simulation extraction, then the 3D view flip. All phases are
+behavior-neutral except the final one, and every phase is gated by the
+existing headless checks.
+
+Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
+Stack: Godot 4.7.2 mono, net8.0 (C# 12), Nullable enabled, Compatibility renderer.
+
+## For Future Agents
+
+As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is
+done, set its status to `Complete` and write its **Phase Summary** (what was
+done, key decisions, anything needed to continue with zero context); run the
+phase's **Verification Plan** and record the result before moving on. When all
+phases are done, fill in **Final Recap** and **Deployment Plan**.
+
+Repo rules that apply to EVERY phase (from AGENTS.md — do not re-derive):
+- Commit small, focused commits IMMEDIATELY as each verified step lands.
+- Local-first: `dotnet build` + all headless checks before any push.
+- ALWAYS ask the user before cutting a release; bump size follows batch size
+  (small batches -> small bumps, e.g. 0.5.14.0 -> 0.5.15.0). Bump BOTH version
+  fields (csproj + project.godot) before opening the PR.
+- One PR per batch -> one CI run -> merge -> tag. Never tag per tweak.
+- Never push to main directly; PR from dev only.
+- Keep the user's PC idle; no lingering loops or stray processes.
+
+Standard verification commands (run after every phase, expect PASS):
+
+```powershell
+dotnet build
+$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+& $godot --headless --path . --check-physics  --quit-after 5000                  # PHYSICS CHECK: PASS
+& $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000  # GAMEPLAY CHECK: PASS
+& $godot --headless --path . --check-catch   --quit-after 60000                  # CATCH CHECK: PASS
+& $godot --headless --path . --check-demo    --quit-after 90000                  # DEMO CHECK: PASS
+```
+
+---
+
+## Phase 1: Housekeeping batch (namespaces, enums, RuntimeMode, seeded RNG)
+
+Status: Not started
+
+Behavior-neutral C# hygiene. Small release bump when done.
+
+- [ ] Add file-scoped namespace `namespace HungryHungryFellhounds;` to all 18
+  files under Scripts\ (C# 10 feature; zero runtime risk). Keep class names
+  unchanged.
+- [ ] Consolidate the scattered enums (`GameState`, `HoundMode`,
+  `FelStoneState`) into one `Scripts\Domain.cs` file (names unchanged, just
+  relocated).
+- [ ] Replace scattered CLI-bool flags (`Player.ForceHold`,
+  `Player.TeleportEnabled`, `_cli.CheckPhysics`/`CheckGameplay` prints, etc.)
+  with a single `RuntimeMode { Normal, Demo, HeadlessCheck }` enum carried on
+  `MatchConfig` (or `CliOptions` -> config). Each behavior site reads the enum
+  instead of multiple bools. Keep semantics identical: checks disable teleport
+  + force deterministic holder; demo disables human input.
+- [ ] Inject a seeded RNG into the simulation instead of global `GD.RandRange`:
+  add a `System.Random` (seedable, default = time-based seed) owned by
+  `MatchConfig`/simulation; replace `GD.RandRange` call sites in Main
+  (carrier pick, spawn sampling, hound mode roll), Player (AI jitter, release
+  delay rolls), Felhound (reaction jitter). Campaign already uses seeded
+  `Random` — align that pattern.
+- [ ] Adopt cheap C# 12 idioms where they clean code: `= [];` collection
+  expressions in Hud/CheckRunner lists; primary constructor or options record
+  for `CheckRunner`'s 7-arg ctor; `AiProfile` -> consider `record` (value
+  equality helps campaign determinism assertions).
+
+### Verification Plan
+
+- Run all four headless checks above; all PASS with identical PASS lines.
+- `dotnet build` with zero warnings-as-errors surprises (Nullable enabled —
+  namespace move must not break `null!` fields).
+- Manual smoke: launch the game window, menu -> play -> bite -> game over all work.
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 2: Balance extraction + menu-state cleanup
+
+Status: Not started
+
+- [ ] Create `Scripts\Balance.cs` holding the gameplay feel constants currently
+  buried in Player/Felhound/Main (KiteRadius, KiteWeight, ReleaseCharge,
+  ReleaseMargin, FumbleTime, SnapStart*/IceAccel/SnapAcceleration, ChargeDelay,
+  ChargeRate, MaxChargeBonus, UnleashBonus, UnleashDuration, MinTurnRate,
+  MaxTurnRadius, KiteOffsetDegrees, wall margins, speeds). Group by concern
+  (player movement, hound pursuit, charge/unleash, feedback timings). Values
+  unchanged — pure relocation.
+- [ ] Remove the `ReloadCurrentScene()` hack for player-count cycling:
+  replace `Main.MenuPlayerCount`/`MenuDifficultyIndex` statics + `_reloadToMenu`
+  with a `MenuSelection` value object; rebuilding actors for a new player count
+  means disposing/recreating the actor nodes (or `Arena` children) in place
+  instead of reloading the whole scene.
+- [ ] Replace `Sfx.Instance` / `TouchStick.Direction` static-singleton access
+  with instance wiring through Main (constructor/service injection), so demo
+  and check modes can each own their instances.
+
+### Verification Plan
+
+- All four headless checks PASS (behavior-neutral relocation).
+- Manual smoke: cycle players 4->8 in the menu WITHOUT scene reload artifacts
+  (no flash, HUD rows rebuild correctly, difficulty pick survives).
+- `git grep` confirms no remaining `ReloadCurrentScene` / static `Instance`
+  references for Sfx.
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 3: Simulation extraction (pure C# MatchSimulation + view adapters)
+
+Status: Not started
+
+The big behavior-neutral refactor: gameplay math leaves the Godot nodes.
+
+- [ ] Create `Scripts\Simulation\MatchSimulation.cs` — a plain C# class (no
+  Node inheritance) owning: player state (position, velocity, lives, holder,
+  eliminated, cooldowns), hound state (heading, speed, charge, unleash),
+  stone state (held/flying, position), arena geometry (circle containment),
+  and match rules (round flow, bite detection via swept segment, pass
+  execution). Ticked by `Tick(dt)`. All math stays Vector2 on a plane.
+- [ ] Move the AI decision logic (`Player.RunAi`, `FleeDirection`,
+  `SupportDirection`, `TryPass`, `TryTeleportAi`) into a `PlayerBrain` class
+  inside the simulation; human input becomes an `InputState` struct
+  (move vector, aim point, pass/blink requests) fed into the sim.
+- [ ] Thin Godot view adapters (`PlayerView : CharacterBody2D` or Node2D,
+  `FelhoundView`, `FelStoneView`, `ArenaView`) that read simulation state and
+  own only rendering (`_Draw`, labels, rings, flashes). Main becomes the
+  wiring/orchestration layer (state machine + input routing), NOT the
+  simulation owner.
+- [ ] `CheckRunner` runs against the simulation directly (stats + invariants);
+  budgets/assertions unchanged.
+- [ ] Keep `MoveAndSlide` semantics: currently movement is manual integration +
+  analytic containment, so the sim can integrate velocity directly; ensure the
+  physics check's speed-cap assertions still hold.
+
+### Verification Plan
+
+- All four headless checks PASS with the SAME pass lines and same budgets
+  (6s/30s/20s/40s game time).
+- Gameplay feel unchanged: manual play session — kite loop, pass cooldown ring,
+  teleport blink echo, KAMEHAME charge label all behave as before.
+- No `GlobalPosition`-based game logic left in simulation classes
+  (grep the Simulation folder for Godot node APIs — should be zero).
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 4: 3D view flip (WC3-style presentation, math stays planar)
+
+Status: Not started
+
+Only phase that changes behavior-visible presentation. Stay on the
+Compatibility renderer (Chromebook ARM / Android requirement) — 3D works
+there; no Forward+ needed.
+
+- [ ] Flip node types: `Node2D`/`CharacterBody2D` -> `Node3D`/`CharacterBody3D`
+  (or plain Node3D followers, since movement is manual integration). All
+  positions live on a single plane (XZ or XY — pick one and document it).
+- [ ] Add a `Camera3D` with a WC3-style angled top-down view framing the arena
+  circle; fit `Arena.Bounds` logic to the camera frustum instead of the window
+  rect.
+- [ ] Replace `CircleBlob` runtime circles with `MeshInstance3D` (sphere/disc
+  meshes) under each view; the AA-feather trick disappears (3D has real MSAA
+  options on Forward+ but Compatibility keeps it simple — decide per-platform).
+- [ ] Replace `Label` name tags / KAMEHAME charge label with `Label3D` or
+  `Sprite3D` billboards.
+- [ ] Mouse aiming: replace `GetGlobalMousePosition()` with `Camera3D`
+  unproject onto the ground plane (single `AimAtCursor()` function). Touch
+  blink direction unchanged (steering-direction based).
+- [ ] Audio: `AudioStreamPlayer2D` + pinned listener -> `AudioStreamPlayer3D`
+  (position-based players; Sfx simplifies — no listener pinning).
+- [ ] HUD stays a `CanvasLayer` (unaffected by the 3D world).
+- [ ] Arena per-round palettes (grass/ice/lava/dirt) become per-round materials
+  on the 3D floor/wall meshes.
+- [ ] Update `--check-physics`/`--check-gameplay` gates if node types changed
+  the sampling paths; keep budgets identical.
+
+### Verification Plan
+
+- All four headless checks PASS (simulation math untouched; only rendering).
+- Manual: windowed play in 3D — arena reads correctly at 1280x720 and at
+  stretched window sizes; mouse pass aiming hits the cursor-nearest contestant;
+  name tags readable; audio positional.
+- Touch path smoke if a touch device is available; otherwise verify the touch
+  code paths compile and gate correctly.
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Final Recap
+
+_(write when all phases complete: summary of the entire piece of work —
+what changed, version bumps applied, releases cut, anything deferred)_
+
+## Deployment Plan
+
+_(write when all phases complete: step-by-step — batch PRs from dev, CI green,
+merge, tag v* on main, release zips published, local dev synced with main)_
