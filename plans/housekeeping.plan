@@ -15,8 +15,10 @@ Stack: Godot 4.7.2 mono, net8.0 (C# 12), Nullable enabled, Compatibility rendere
   f063050, 5131788 (all pushed to origin/dev).
 - Phase 2 (Balance + menu-state + instance wiring): COMPLETE — commits
   310d8e4, 92995c7, 20b5fbf (all pushed to origin/dev).
-- Phase 3 (Simulation extraction): DEFERRED to a fresh session (user decision
-  2026-12-11) — see its Handoff note below; do not re-derive.
+- Phase 3 (Simulation extraction): COMPLETE — commits a1f85c4 (sim
+  data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters + CheckRunner
+  repoint + Main orchestration swap), all pushed to origin/dev. User
+  verification (manual play + release question) still PENDING — HOLD.
 - Phase 4 (3D view flip): Not started.
 - RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
   small bump would be 0.5.15.0 — ALWAYS ask before cutting.
@@ -211,9 +213,7 @@ release question comes at the user's word / after Phase 3).
 
 ## Phase 3: Simulation extraction (pure C# MatchSimulation + view adapters)
 
-Status: DEFERRED — to be run in a fresh session after compaction (user
-decision 2026-12-11: this session ends at Phase 2; the big coupled rewrite
-gets full context in a new session).
+Status: Complete
 
 The big behavior-neutral refactor: gameplay math leaves the Godot nodes.
 
@@ -263,26 +263,51 @@ Current-state facts gathered this session:
   90000). Catch check is marginally flaky (~1-in-12 spawn-geometry outlier,
   pre-existing) — report, don't loosen.
 
-- [ ] Create `Scripts\Simulation\MatchSimulation.cs` — a plain C# class (no
+- [x] Create `Scripts\Simulation\MatchSimulation.cs` — a plain C# class (no
   Node inheritance) owning: player state (position, velocity, lives, holder,
   eliminated, cooldowns), hound state (heading, speed, charge, unleash),
   stone state (held/flying, position), arena geometry (circle containment),
   and match rules (round flow, bite detection via swept segment, pass
   execution). Ticked by `Tick(dt)`. All math stays Vector2 on a plane.
-- [ ] Move the AI decision logic (`Player.RunAi`, `FleeDirection`,
+  — done, commit `a1f85c4`: `Scripts/Simulation/SimState.cs` (SimPlayer /
+  SimHound / SimStone / SimArena / InputState) + `MatchSimulation.cs`
+  (manual-integration movement, analytic circle containment, swept-segment
+  bite, pass execution + sling reaction, charge/unleash, stone lifecycle,
+  spawn sampling, containment watchdog, feedback events). Unwired
+  scaffolding — the old game was unchanged. All four checks PASS.
+- [x] Move the AI decision logic (`Player.RunAi`, `FleeDirection`,
   `SupportDirection`, `TryPass`, `TryTeleportAi`) into a `PlayerBrain` class
   inside the simulation; human input becomes an `InputState` struct
   (move vector, aim point, pass/blink requests) fed into the sim.
-- [ ] Thin Godot view adapters (`PlayerView : CharacterBody2D` or Node2D,
+  — done, commit `1d6291a`: `Scripts/Simulation/PlayerBrain.cs` ports the
+  whole AI (steering cadence, perception-lag flee/kite, support hover,
+  charge/danger release loop with panic-fumble + emergency reflex,
+  emergency blink, wall/separation) onto sim state; MatchSimulation owns
+  the Brain, `SteerAi` placeholder replaced. InputState = move vector
+  (pass/blink requests routed by Main directly). All four checks PASS.
+- [x] Thin Godot view adapters (`PlayerView : CharacterBody2D` or Node2D,
   `FelhoundView`, `FelStoneView`, `ArenaView`) that read simulation state and
   own only rendering (`_Draw`, labels, rings, flashes). Main becomes the
   wiring/orchestration layer (state machine + input routing), NOT the
   simulation owner.
-- [ ] `CheckRunner` runs against the simulation directly (stats + invariants);
+  — done, commit `9905c80` (coupled swap, steps 3-5 together): ArenaView /
+  PlayerView / FelhoundView / FelStoneView are Node2D render-only adapters
+  reading SimState; Main owns the MatchSimulation, ticks it, syncs view
+  positions, routes input (keyboard/mouse/touch), owns the state machine +
+  feedback events (SFX/HUD/round flow). Old Player/Felhound/FelStone/Arena
+  node classes deleted. All four checks PASS.
+- [x] `CheckRunner` runs against the simulation directly (stats + invariants);
   budgets/assertions unchanged.
-- [ ] Keep `MoveAndSlide` semantics: currently movement is manual integration +
+  — done, commit `9905c80`: CheckRunner reads MatchSimulation state +
+  MatchStats directly (visibility from views); budgets 6/30/20/40 s and all
+  assertions unchanged. All four checks PASS.
+- [x] Keep `MoveAndSlide` semantics: currently movement is manual integration +
   analytic containment, so the sim can integrate velocity directly; ensure the
   physics check's speed-cap assertions still hold.
+  — done in `a1f85c4`: manual integration (`pos += vel*dt`) + analytic
+  circle containment (no collision bodies exist — the MoveAndSlide solver
+  never did anything here); PHYSICS check speed cap PASS (moved=4/4,
+  speedViolations=0), sustained-overshoot guard untouched.
 
 ### Verification Plan
 
@@ -295,7 +320,77 @@ Current-state facts gathered this session:
 
 ### Phase Summary
 
-_(write when phase completes)_
+Done — three commits on `dev` (all pushed to origin/dev), each gated by build
++ all four headless checks. The final swap is one coupled commit (steps 3-5
+only compile as a whole, as the handoff warned):
+
+- `a1f85c4` — sim data/rules: `Scripts/Simulation/SimState.cs` (SimPlayer /
+  SimHound / SimStone / SimArena / InputState — plain C#, no node inheritance)
+  + `MatchSimulation.cs` (the engine: manual-integration movement with
+  analytic true-circle containment — no MoveAndSlide solver, there are no
+  collision bodies; swept-segment bite detection; pass execution + sling
+  reaction; two-stage KAMEHAME charge / decaying pass-unleash; stone
+  lifecycle; spawn sampling; containment watchdog; feedback events
+  Passed/Caught/Bitten/Blinked/BlinkDenied for Main's SFX/HUD). Body radii
+  are consts on the sim (PlayerRadius 22 / HoundRadius 26 / StoneRadius 14;
+  StoneHoldOffset 34 / FlySpeed 2200). Unwired scaffolding — old game
+  unchanged. Root namespace `HungryHungryFellhounds` (Balance/MatchStats/
+  enums stay simple).
+- `1d6291a` — `Scripts/Simulation/PlayerBrain.cs`: the whole AI ported onto
+  sim state — steering reaction-time cadence, perception-lag flee (seen-hound
+  sample + kite tangential with fixed per-hold circle direction), support
+  hover near the carrier, the carrier's charge/danger release loop (panic
+  fumble, emergency reflex vs planned short delay), the emergency blink from
+  the hound's projected spot, wall avoidance + separation. MatchSimulation
+  owns the Brain; `Rng`/`DoTeleport` internal; the `SteerAi` placeholder and
+  the duplicate `PickKiteDirection` removed. InputState (move vector) is fed
+  by Main; pass/blink requests route through Main directly.
+- `9905c80` — the coupled swap (steps 3-5): thin render-only view adapters
+  ArenaView (true-circle draw + per-round palette), PlayerView (body/nose/
+  tag marquee/holder glow/pass+teleport rings/bite flash/departure echo/
+  smooth facing), FelhoundView (underdamped elastic squash, always-ball-facing
+  gaze, KAMEHAME-HAAA label, demo arc preview), FelStoneView (fel-energy
+  pulse) — all reading SimState, syncing position from Main each frame.
+  CheckRunner repointed at the simulation directly (stats + invariants;
+  MatchStats shared by sim and checks; budgets 6/30/20/40 s unchanged).
+  Main rewritten as wiring/orchestration only: state machine
+  (Menu/Playing/Demo/GameOver), input routing (keyboard/mouse/touch),
+  feedback events -> SFX/HUD/round flow, `SetSimulationEnabled` freeze for
+  the menu / countdown / post-bite message beat. Old Player/Felhound/FelStone/
+  Arena node classes deleted. SimPlayer gains `LastSteer` (view facing).
+
+Key decisions (do not re-derive):
+- Manual integration + analytic containment replaces MoveAndSlide (there are
+  no collision bodies — the solver never did anything); the physics check's
+  speed cap still holds via MoveToward + the sustained-overshoot guard.
+- Bite detection + round-timer burn gated on `Hound.SimEnabled` (live play
+  only) to mirror the old Main branch ordering (countdown / bite-message
+  break out first).
+- Feedback via events; `PassDenied` dropped (Main uses CanPass + cooldown
+  directly) to keep the build at 0 warnings.
+- InputState is a plain struct (mutable fields), not a readonly record struct.
+
+Bug found + fixed during the swap: headless `OnSimBitten` called
+`_sim.StartRound()` instead of Main's `StartRound()`, so `_roundIntro` never
+reset and the match stalled after the first bite (GAMEPLAY FAIL: passes=0,
+rounds=1) — now routed through Main's StartRound.
+
+Verification results (after `9905c80`):
+- `dotnet build`: 0 warnings, 0 errors.
+- PHYSICS CHECK: PASS (players=4, moved=4/4, errors=0, speedViolations=0).
+- GAMEPLAY CHECK: PASS (passes=27, lifeLosses=3, houndBites=2, rounds=3,
+  survivors=4, difficulty=Normal).
+- CATCH CHECK: PASS (houndBites=3, passes=0, rounds=3).
+- DEMO CHECK: PASS (watchdogTicks=40, violations=0, passes=45, lifeLosses=3,
+  rounds=3, survivors=4).
+- Grep of `Scripts/Simulation` for Godot node APIs: comments only — zero
+  node-API game logic.
+- PENDING (user): manual play session — kite loop, pass cooldown ring, blink
+  echo, KAMEHAME label; then the release question. RELEASE stays HELD
+  (version 0.5.14.0; next small bump would be 0.5.15.0 — ask first).
+
+Next: Phase 4 (3D view flip) — not started; the view adapters are now the
+seam it flips through. Release: ask the user before cutting.
 
 ---
 
