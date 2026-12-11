@@ -27,7 +27,14 @@ public sealed class MatchStats
 /// invariant or check gets a method here (and a budget const), not more
 /// sprawl in Main. Budgets are in GAME TIME (seconds): headless idle frames
 /// run much faster than 60 fps, so frame counts are not a reliable clock.
-public sealed class CheckRunner
+public sealed class CheckRunner(
+    IReadOnlyList<Player> players,
+    Felhound hound,
+    Arena arena,
+    FelStone stone,
+    MatchConfig config,
+    MatchStats stats,
+    CliOptions cli)
 {
     // 6 s (was 3): the round now opens with a 3 s countdown where the AI
     // holds its spawn — the check needs play time AFTER the countdown to
@@ -44,25 +51,25 @@ public sealed class CheckRunner
     // into the window — headroom keeps the check from flaking.
     public const float DemoCheckSeconds = 40f;
 
-    private readonly IReadOnlyList<Player> _players;
-    private readonly Felhound _hound;
-    private readonly Arena _arena;
-    private readonly FelStone _stone;
-    private readonly MatchConfig _config;
-    private readonly MatchStats _stats;
-    private readonly List<Vector2> _spawnPositions = new();
+    private readonly IReadOnlyList<Player> _players = players;
+    private readonly Felhound _hound = hound;
+    private readonly Arena _arena = arena;
+    private readonly FelStone _stone = stone;
+    private readonly MatchConfig _config = config;
+    private readonly MatchStats _stats = stats;
+    private readonly List<Vector2> _spawnPositions = [];
 
-    private readonly bool _checkPhysics;
-    private readonly bool _checkGameplay;
-    private readonly bool _checkCatch;
-    private readonly bool _demoCheck;
-    private readonly bool _anyCheck;
+    private readonly bool _checkPhysics = cli.CheckPhysics;
+    private readonly bool _checkGameplay = cli.CheckGameplay;
+    private readonly bool _checkCatch = cli.CheckCatch;
+    private readonly bool _demoCheck = cli.DemoCheck;
+    private readonly bool _anyCheck = cli.AnyCheck;
 
     /// The check's name for the CLI banner ("physics"/"gameplay"/"catch"/
     /// "demo"; empty when no check is active).
-    public string Label { get; }
+    public string Label { get; } = LabelFor(cli);
     /// The check's game-time budget in seconds.
-    public float BudgetSeconds { get; }
+    public float BudgetSeconds { get; } = BudgetFor(cli);
     /// The demo check runs the all-AI demo mode; the other checks run live play.
     public bool RunsInDemoMode => _demoCheck;
     /// The catch check forces a DETERMINISTIC holder that holds (never passes)
@@ -75,52 +82,46 @@ public sealed class CheckRunner
     private int _speedOverStreak;
     private int _speedPrints;
 
-    public CheckRunner(
-        IReadOnlyList<Player> players,
-        Felhound hound,
-        Arena arena,
-        FelStone stone,
-        MatchConfig config,
-        MatchStats stats,
-        CliOptions cli)
+    private static string LabelFor(CliOptions cli)
     {
-        _players = players;
-        _hound = hound;
-        _arena = arena;
-        _stone = stone;
-        _config = config;
-        _stats = stats;
-        _checkPhysics = cli.CheckPhysics;
-        _checkGameplay = cli.CheckGameplay;
-        _checkCatch = cli.CheckCatch;
-        _demoCheck = cli.DemoCheck;
-        _anyCheck = cli.AnyCheck;
+        if (cli.DemoCheck)
+        {
+            return "demo";
+        }
+        if (cli.CheckPhysics)
+        {
+            return "physics";
+        }
+        if (cli.CheckCatch)
+        {
+            return "catch";
+        }
+        if (cli.CheckGameplay)
+        {
+            return "gameplay";
+        }
+        return "";
+    }
 
-        if (_demoCheck)
+    private static float BudgetFor(CliOptions cli)
+    {
+        if (cli.DemoCheck)
         {
-            Label = "demo";
-            BudgetSeconds = DemoCheckSeconds;
+            return DemoCheckSeconds;
         }
-        else if (_checkPhysics)
+        if (cli.CheckPhysics)
         {
-            Label = "physics";
-            BudgetSeconds = PhysicsCheckSeconds;
+            return PhysicsCheckSeconds;
         }
-        else if (_checkCatch)
+        if (cli.CheckCatch)
         {
-            Label = "catch";
-            BudgetSeconds = CatchCheckSeconds;
+            return CatchCheckSeconds;
         }
-        else if (_checkGameplay)
+        if (cli.CheckGameplay)
         {
-            Label = "gameplay";
-            BudgetSeconds = GameplayCheckSeconds;
+            return GameplayCheckSeconds;
         }
-        else
-        {
-            Label = "";
-            BudgetSeconds = 0f;
-        }
+        return 0f;
     }
 
     /// Verbose pass log — physics/gameplay checks only (the old

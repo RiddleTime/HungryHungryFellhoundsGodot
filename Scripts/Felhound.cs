@@ -430,7 +430,7 @@ public partial class Felhound : CharacterBody2D
 	private const float ArcStep = 1f / 30f;    // sim step of the forward sim
 	private const float ArcSeconds = 1.5f;     // how far ahead it peeks
 	private const float ArcDotSpacing = 16f;   // gap between the dots
-	private readonly List<Vector2> _arcDots = new();
+	private readonly List<Vector2> _arcDots = [];
 
 	/// Forward-simulate the hound's OWN carve — the same turn-rate-limited
 	/// heading toward the ball that _PhysicsProcess runs, at constant current

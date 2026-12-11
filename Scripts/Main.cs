@@ -53,7 +53,7 @@ public partial class Main : Node2D
 	private TouchPads _touchPads = null!;
 	private TouchStick _touchStick = null!;
 
-	private readonly List<Player> _players = new();
+	private readonly List<Player> _players = [];
 	private Felhound _hound = null!;
 	private FelStone _stone = null!;
 	private Sfx _sfx = null!;

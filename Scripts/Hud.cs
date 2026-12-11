@@ -22,10 +22,10 @@ public partial class Hud : CanvasLayer
 	private const float RowHeight = 26f;
 	private const float BoardWidth = 260f;
 
-	private readonly List<Player> _players = new();
-	private readonly List<Label> _rowNames = new();
-	private readonly List<Label> _rowStone = new();
-	private readonly List<Label> _rowLives = new();
+	private readonly List<Player> _players = [];
+	private readonly List<Label> _rowNames = [];
+	private readonly List<Label> _rowStone = [];
+	private readonly List<Label> _rowLives = [];
 	private Control _board = null!;
 	private Control _roundPlate = null!;
 	private Label _roundLabel = null!;
