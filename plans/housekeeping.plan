@@ -429,7 +429,7 @@ Release: ask the user before cutting.
 
 ## Phase 4: Input-type options (control-scheme selection)
 
-Status: Not started (planned 2026-12-12)
+Status: Complete (2026-12-12)
 
 Player-facing: let the player pick the control scheme, persisted, reachable
 through a Settings sub-menu. This is the input seam the multiplayer phase
@@ -443,29 +443,42 @@ Decisions locked with the user (2026-12-12):
   regardless of hardware) — one code path, testable on desktop.
 - Input mode selector = a cycle button inside the Controls sub-screen.
 
-- [ ] `InputMode` enum in Domain.cs (next to RuntimeMode/GameState):
+- [x] `InputMode` enum in Domain.cs (next to RuntimeMode/GameState):
   `Touch`, `KeyboardOnly`, `KeyboardMouse` (default desktop), `MouseOnly`.
-  Auto-default: touch device -> Touch, else KeyboardMouse.
-- [ ] Persistence: extend user://settings.json (the VisualOptions tiny-JSON
+  Auto-default: touch device -> Touch, else KeyboardMouse. — done, commit
+  `4f37934`.
+- [x] Persistence: extend user://settings.json (the VisualOptions tiny-JSON
   pattern) with an InputMode field; load before first draw, save on change.
-- [ ] Input router in Main: mode-driven move / pass / blink / aim instead of
+  — done `4f37934`: a dedicated `InputOptions` store (user://input.json, one
+  file per concern like VisualOptions/Campaign), device-default fallback,
+  corrupt-save safe; Main loads it at startup.
+- [x] Input router in Main: mode-driven move / pass / blink / aim instead of
   the hardcoded "keyboard wins, else mouse-follow, else stick" + always-on
   touch gates. Move: stick (Touch) / WASD+arrows (Keyboard*) / mouse-follow
   (Mouse modes). Pass: PASS pad (Touch) / Space (Keyboard*) / left-click
   (Mouse modes). Blink: BLINK pad (Touch) / E (Keyboard*) / right-click
-  (Mouse modes).
-- [ ] Aim point: cursor (Mouse modes) vs steer/move direction (Touch,
+  (Mouse modes). — done, commit `aea9bb8` (HumanMoveVector / RequestPass /
+  HumanTeleport / _UnhandledInput / _Process action gates all read the mode).
+- [x] Aim point: cursor (Mouse modes) vs steer/move direction (Touch,
   Keyboard-only) — pass targets the contestant nearest along the facing.
   Uses InputState.AimPoint; ChooseTargetAtCursor becomes "aim at cursor" or
-  "aim along direction".
-- [ ] Touch forceable: TouchPads/TouchStick stop self-QueueFree-ing on
-  non-touch devices; Main builds/shows them when InputMode==Touch.
-- [ ] Settings sub-menu (MenuScreen growth rule: button + event): a SETTINGS
+  "aim along direction". — done `aea9bb8`: Main.AimPointFor routes cursor vs
+  direction (a point AimDistance=600 along the facing); both reuse
+  ChooseTargetAtCursor. (InputState.AimPoint stays the per-player multiplayer
+  seam; the single-human aim is computed in Main's request path.)
+- [x] Touch forceable: TouchPads/TouchStick stop self-QueueFree-ing on
+  non-touch devices; Main builds/shows them when InputMode==Touch. — done
+  `aea9bb8`: device gating removed (always built); Main.ApplyTouchUi shows the
+  pads + activates the stick only in Touch mode AND live play (never headless).
+- [x] Settings sub-menu (MenuScreen growth rule: button + event): a SETTINGS
   button -> Settings screen (category list: Controls, Graphics) -> Controls
   sub-screen (Input cycle) + Graphics sub-screen (Smooth edges toggle,
   migrated from the main menu). Remove the main-menu "Smooth edges" button.
-- [ ] Checks unaffected (headless/demo stay all-AI; the router only gates
-  human input). Gate every step with build + the four checks.
+  — done, commit `5859231`: SettingsScreen (Categories/Controls/Graphics
+  views); Main wires it (S opens, Esc closes, cycle persists + ApplyTouchUi).
+- [x] Checks unaffected (headless/demo stay all-AI; the router only gates
+  human input). Gate every step with build + the four checks. — verified:
+  every step gated; all four checks PASS on the final tree.
 
 ### Verification Plan
 
@@ -476,7 +489,43 @@ Decisions locked with the user (2026-12-12):
 
 ### Phase Summary
 
-_(write when phase completes)_
+Done — three small commits on `dev` (local, not yet pushed), each gated by
+build + all four headless checks:
+
+- `4f37934` — InputMode enum (Domain.cs) + InputOptions persistence
+  (user://input.json; device-default fallback; corrupt-save safe).
+  Behavior-neutral scaffolding.
+- `5859231` — Settings sub-menu: SettingsScreen (Categories -> Controls /
+  Graphics sub-screens); MENU gains a SETTINGS button (S); Smooth edges
+  migrated into Settings > Graphics; Main wires it (Esc closes).
+- `aea9bb8` — the mode-driven input router: HumanMoveVector / RequestPass
+  (AimPointFor) / HumanTeleport / _UnhandledInput / _Process action gates all
+  read InputOptions.Mode; touch UI always built, shown only in Touch mode +
+  live play (ApplyTouchUi); device-only gating removed (Touch forceable).
+
+Key decisions (do not re-derive):
+- One InputOptions store (user://input.json), one file per concern; Main reads
+  Mode for routing, cycles via Settings > Controls, persists on change.
+- Aim: mouse modes aim at the cursor; Touch / KeyboardOnly aim along the steer
+  direction (an AimDistance=600 point along the facing, nearest contestant
+  wins) — both reuse ChooseTargetAtCursor. InputState.AimPoint stays the
+  per-player multiplayer seam; the single-human aim is computed in Main.
+- Mouse clicks gated by mode (KeyboardMouse / MouseOnly); keyboard/pad actions
+  gated to exclude MouseOnly. Touch UI gated by mode + live state (never
+  headless).
+
+Verification results (after `aea9bb8`):
+- `dotnet build`: 0 warnings, 0 errors.
+- PHYSICS CHECK: PASS (moved=4/4, speedViolations=0).
+- GAMEPLAY CHECK: PASS (passes=29, lifeLosses=3, houndBites=3, rounds=3).
+- CATCH CHECK: PASS (houndBites=3, passes=0).
+- DEMO CHECK: PASS (watchdogTicks=40, violations=0, passes=40).
+- PENDING (user): manual smoke per mode — move/pass/blink in each; touch pads
+  under Touch mode on desktop; the choice survives a restart; Settings
+  sub-menu navigates. (Headless checks can't exercise human input.)
+
+Release: ask the user before cutting (small batch -> small bump, e.g.
+0.6.0.0 -> 0.6.1.0). Next: Phase 5 (local multiplayer) or the user's word.
 
 ---
 
