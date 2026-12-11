@@ -1,6 +1,8 @@
 using Godot;
 using System;
 
+using static HungryHungryFellhounds.Balance;
+
 namespace HungryHungryFellhounds;
 using System.Collections.Generic;
 
@@ -10,7 +12,6 @@ using System.Collections.Generic;
 public partial class Player : CharacterBody2D
 {
 	public const float Radius = 22f;
-	public const float BaseSpeed = 275f;
 
 	public string PlayerName { get; private set; } = "";
 	public Color PlayerColor { get; private set; } = Colors.White;
@@ -44,29 +45,12 @@ public partial class Player : CharacterBody2D
 	/// Raised when the carrier's AI decides to pass (Main validates + executes).
 	public event Action<Player>? PassRequested;
 
-	private const float WallMargin = 70f;      // steer away from walls inside this margin
-	private const float SafeDistance = 260f;   // non-holders flee the hound inside this
-	private const float StandoffDistance = 150f; // non-holders hover this far from the carrier
-	private const float SeparationDistance = 80f;
-	private const float Acceleration = 2600f;  // px/s²: velocity ramps toward the steer target
+	// Movement / wall / separation constants live in Balance.cs (PlayerSpeed,
+	// PlayerAcceleration, WallMargin, SafeDistance, StandoffDistance,
+	// SeparationDistance) — see the class there.
 
-	// Kite-charge-release loop (user): the carrier KITES the hound in
-	// circles while its KAMEHAME-HAAA charge builds, then RELEASES at the
-	// right time: the charge climbing to ReleaseCharge, or the hound's
-	// time-to-bite dropping to ReleaseMargin — whichever comes first.
-	// Resynced under the KAMEHAME rework (user): the hold build now caps at
-	// ×1.15, so the release threshold drops to ×1.10 (reachable) — the planned
-	// sling fires once the slight build hits it; the danger reflex stays.
-	private const float ReleaseCharge = 1.10f; // release once the hound's charge hits this
-	private const float ReleaseMargin = 0.35f; // s of time-to-bite that forces a release
-	private const float FumbleTime = 0.4f;     // s a panicked carrier hesitates (≈ lethal)
-	// Planned-sling reaction delay is a FRACTION of ReactionTime (user: the
-	// soft delay was insta-killing the bots — they were bitten before the
-	// delayed sling could fire). Scaled down so planned slings land in time;
-	// the EMERGENCY (danger) sling has no delay at all (fast reflex).
-	private const float PlannedReactionScale = 0.5f;
-	private const float KiteRadius = 340f;     // hound closer than this -> kite it
-	private const float KiteWeight = 1.3f;     // tangential (circling) pull strength
+	// Kite-charge-release loop constants live in Balance.cs (ReleaseCharge,
+	// ReleaseMargin, FumbleTime, PlannedReactionScale, KiteRadius, KiteWeight).
 
 	private Vector2 _lastDir = Vector2.Right;
 	private float _aiThink;
@@ -78,12 +62,8 @@ public partial class Player : CharacterBody2D
 	private bool _releasePending; // a human reaction delay is counting down to the sling
 	private float _releaseDelay;  // s left before the sling fires (reaction time)
 	private float _fumble;        // s left of a panicked hesitation
-	// Pass-skill cooldown (user): throwing the stone starts a cooldown — while
-	// it runs you CANNOT pass again, you run and hope it ends. A fixed 1.1 s
-	// skill cooldown (HALVED from 2.2 s by user request; decoupled from the
-	// charge under the KAMEHAME rework). A ring on the carrier counts it down
-	// (see _Draw); humans AND AI share it.
-	public const float PassCooldownSeconds = 1.1f;
+	// Pass-skill cooldown lives in Balance.cs (PassCooldownSeconds). A ring on
+	// the carrier counts it down (see _Draw); humans AND AI share it.
 	private float _passCooldown; // s left before the next pass is allowed
 	private bool _ringWanted;    // whether any ring/echo visual was last drawn
 	// Teleport skill (user): a quick blink to a chosen spot — jump STRAIGHT
@@ -93,16 +73,11 @@ public partial class Player : CharacterBody2D
 	// emergency reflex (disabled in headless checks for determinism). A violet
 	// countdown ring counts it down on EVERY contestant; a fading echo ring
 	// marks the spot the player blinked FROM.
-	public const float TeleportCooldownSeconds = 10f;
 	public bool TeleportEnabled { get; set; } = true; // Main disables it for headless checks
 	private float _teleportCooldown; // s left before the next blink
 	private Vector2 _echoPos;        // spot the last blink left from
 	private float _echoTimer;        // s left of the departure echo (visual)
-	private const float EchoTime = 0.25f;           // s the departure echo ring lives
 	private const float TpRingRadius = Radius + 24f; // violet ring, outside the pass ring
-	private const float TouchBlinkDistance = 300f;  // blink distance on touch/steer-only devices
-	private const float AiBlinkDistance = 320f;     // AI blink distance away from the hound
-	private const float TeleportBiteMargin = 0.5f;  // s of time-to-bite that forces an AI blink
 	// Human perception lag (user): the bot steers from the hound's LAST-seen
 	// spot (sampled one decision-beat earlier), not the live omniscient
 	// position — it reacts to slightly stale information like a human does.
@@ -301,11 +276,11 @@ public partial class Player : CharacterBody2D
 		// (and decays to zero when idle) instead of snapping — momentum feel,
 		// and it keeps the per-frame speed cap a hard bound the checks assert.
 		Vector2 vBefore = Velocity;
-		Velocity = Velocity.MoveToward(direction * (BaseSpeed * Profile.SpeedMult), Acceleration * dt);
+		Velocity = Velocity.MoveToward(direction * (PlayerSpeed * Profile.SpeedMult), PlayerAcceleration * dt);
 		// Bounded diagnostic: an over-cap velocity at tick START (vBefore) with
 		// dirLen=1 means an external/engine transient, not our steering; the
 		// sampler's sustained-overshoot guard covers it without flaking.
-		float dbgCap = BaseSpeed * Profile.SpeedMult * 1.001f + 0.5f;
+		float dbgCap = PlayerSpeed * Profile.SpeedMult * 1.001f + 0.5f;
 		if (vBefore.Length() > dbgCap && _dbgPrints < 3)
 		{
 			_dbgPrints++;
@@ -458,10 +433,10 @@ public partial class Player : CharacterBody2D
 	}
 
 	// Mouse-follow (user): on mouse devices the contestant RUNS TOWARDS the
-	// cursor and idles inside the dead zone. Keyboard stays as a fallback;
-	// touch devices keep the stick (a touch would otherwise read as a mouse
-	// position there). Gameplay only — the menu is untouched.
-	private const float MouseDeadZone = 40f;
+	// cursor and idles inside the dead zone (Balance.MouseDeadZone). Keyboard
+	// stays as a fallback; touch devices keep the stick (a touch would
+	// otherwise read as a mouse position there). Gameplay only — the menu is
+	// untouched.
 	private static readonly bool TouchDevice = DisplayServer.IsTouchscreenAvailable();
 
 	private Vector2 HumanInput()
@@ -609,7 +584,7 @@ public partial class Player : CharacterBody2D
 			return;
 		}
 		float biteRange = Felhound.Radius + Radius;
-		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - BaseSpeed * Profile.SpeedMult);
+		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - PlayerSpeed * Profile.SpeedMult);
 		float timeToBite = (GlobalPosition.DistanceTo(Hound.GlobalPosition) - biteRange) / closing;
 		if (timeToBite > TeleportBiteMargin)
 		{
@@ -668,7 +643,7 @@ public partial class Player : CharacterBody2D
 		// Calculated release: how long until the hound reaches us at its
 		// CURRENT (charged) closing speed?
 		float biteRange = Felhound.Radius + Radius;
-		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - BaseSpeed * Profile.SpeedMult);
+		float closing = Mathf.Max(60f, Hound.CurrentSpeed() - PlayerSpeed * Profile.SpeedMult);
 		float timeToBite = (GlobalPosition.DistanceTo(Hound.GlobalPosition) - biteRange) / closing;
 		bool danger = timeToBite <= ReleaseMargin;
 

@@ -186,7 +186,7 @@ public sealed class CheckRunner(
             {
                 continue;
             }
-            float max = Player.BaseSpeed * player.Profile.SpeedMult * 1.02f + 1f;
+            float max = Balance.PlayerSpeed * player.Profile.SpeedMult * 1.02f + 1f;
             if (player.Velocity.Length() > max)
             {
                 overCap = true;

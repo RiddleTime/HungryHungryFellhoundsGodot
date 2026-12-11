@@ -2,6 +2,8 @@ using Godot;
 using System;
 using System.Collections.Generic;
 
+using static HungryHungryFellhounds.Balance;
+
 namespace HungryHungryFellhounds;
 
 /// The felhound: drawn to the felstone's power — it chases whoever carries it.
@@ -10,16 +12,13 @@ namespace HungryHungryFellhounds;
 public partial class Felhound : CharacterBody2D
 {
 	public const float Radius = 26f;
-	// Faster than a runner (Player.BaseSpeed = 275): the hound IS the threat —
-	// you cannot outrun it forever, you must pass the stone. Easy difficulty
-	// scales it back down (AiProfile.HoundSpeedMult).
-	// Convergence fix (user): a TINY speed bump (290 -> 310) plus the tighter
-	// turn cap (MaxTurnRadius) and faster ice ramp (IceAccel) so the hound
-	// closes on kiters instead of orbiting them. The --check-catch gate asserts
-	// a bite on a holding/kiting carrier within the budget (anti-loop regression).
-	public const float BaseSpeed = 310f;
-	private const float InRoundRampPerSecond = 3.5f; // "speed rises steadily as the round goes on"
-	private const float PerRoundGain = 22f;          // level progression between rounds
+	// Hound speed constants live in Balance.cs (HoundSpeed = 310,
+	// HoundInRoundRamp = 3.5/s, HoundPerRoundGain = 22) — pulled in via
+	// `using static Balance`. The hound IS the threat (faster than
+	// Balance.PlayerSpeed = 275): you cannot outrun it forever, you must
+	// pass the stone. Easy difficulty scales it back down
+	// (AiProfile.HoundSpeedMult). The --check-catch gate asserts a bite on
+	// a holding/kiting carrier within the budget (anti-loop regression).
 	// Frame-burst analysis of the reference video (0.3 s intervals): the hound
 	// covers a constant displacement per interval (~250-300 game units/s) with
 	// straight segments — a WC3 unit running its move order at constant speed. No
@@ -62,57 +61,21 @@ public partial class Felhound : CharacterBody2D
 
 	public float BaseRoundSpeed { get; private set; }
 
-	// rad/s floor: how fast the hound may change heading. Movement follows the
-	// heading (the hound runs where its body points), so changing direction is
-	// an ARC — a carve — never an instant strafe. This is the hound's actual
-	// move mechanic. Lowered per user ("drifts more", then "decrease the
-	// rotate rate to make kiting possible"): wide, lazy arcs — the hound
-	// slides through turns instead of carving them tightly, and circling
-	// contestants can orbit it.
-	private const float MinTurnRate = 1.25f;
-	// The turn rate SCALES with speed (stall fix, user-reported): with a fixed
-	// rate, late-round speeds (500+) gave the hound a turn radius (speed/rate)
-	// BIGGER than the arena — it drifted past the carrier forever, never got
-	// "quite close", and carriers held the stone until timeout (worst with 2
-	// players, where the whole match is endgame). Capping the radius at
-	// MaxTurnRadius keeps the drift but lets the hound still converge — the
-	// cap stays under the arena's inscribed radius (280), so kiting is hard
-	// for the hound to break, not impossible.
-	// Convergence fix (user): 250 -> 200. The hound was orbiting kiters at
-	// ~50-77px — just OUTSIDE the 48px bite range — so it brushed past without
-	// contact. A tighter turn cap lets it cut inward and close that last gap.
-	private const float MaxTurnRadius = 200f;
-	// Kite offset (user): the heading target sits a few degrees OFF the ball
-	// direction — the hound never fully rotates onto the nose angle, so its
-	// approach always cuts slightly to one side and circling contestants can
-	// kite it. (The gaze still points straight at the ball.)
-	private const float KiteOffsetDegrees = 10f;
+	// Heading/turn constants live in Balance.cs (MinTurnRate = 1.25 rad/s,
+	// MaxTurnRadius = 200 px, KiteOffsetDegrees = 10°) — the drifting/lazy
+	// carve: the hound runs where its body points, turns at a rate floor, and
+	// the radius cap lets it converge on kiters instead of orbiting them.
+	// (Full tuning history in Balance.cs.)
 	private float _heading;
 	private bool _hasHeading;
 	// The position before this tick's move — Bites() sweeps this segment so
 	// 50x-speed hounds can't tunnel past the carrier between frames.
 	private Vector2 _prevPosition;
-	// Pass-recovery acceleration (user): after the sling snap the hound does
-	// NOT jump to full speed — it accelerates from an initial speed up to
-	// CurrentSpeed(). The charge built during the hold sets that initial
-	// speed: higher charge = higher initial speed = a quicker redirect.
-	// Softened (user): the redirect starts SLOWER (30-60%, was 45-90%) so the
-	// hound ramps up more gradually after a pass instead of arriving already fast.
-	// Charge-scaled ramp (user): the ramp back to full speed is SLOW when the
-	// hound has NO KAMEHAME charge — a "skate on ice" feel — and climbs back to
-	// SnapAcceleration as the charge builds, so a wound-up hound still redirects
-	// quickly. Lerp factor = chargeBonus / MaxChargeBonus.
-	// Convergence fix (user): the hound was looping around kiters instead of
-	// biting them (gameplay check showed bites were all round-timeout burns) —
-	// the uncharged ramp was too sluggish to close. 150 -> 300 lets the hound
-	// converge and bite sooner while keeping the ice feel.
-	private const float IceAccel = 300f;           // px/s² uncharged ramp (ice feel)
-	private const float SnapAcceleration = 500f;   // px/s² ramp at max charge
-	private const float SnapStartMinFrac = 0.30f;  // no charge: 30% of full speed
-	private const float SnapStartMaxFrac = 0.60f;  // max charge: 60% of full speed
-	// Pass-unleash redirect (user rework): the redirect ARRIVES FAST — start at
-	// 85% of the ×2.00 unleashed speed instead of the soft charge-scaled start.
-	private const float SnapStartUnleashedFrac = 0.85f;
+	// Pass-recovery ramp constants live in Balance.cs (IceAccel = 300,
+	// SnapAcceleration = 500, SnapStartMinFrac/SnapStartMaxFrac/
+	// SnapStartUnleashedFrac) — the charge-scaled redirect ramp: "skate on
+	// ice" when uncharged, quicker as the charge builds, and the pass-unleash
+	// redirect ARRIVES FAST at 85% of the ×2.00 unleashed speed.
 	private float _currentSpeed;
 
 	// Hound reaction layer (user): on a pass the hound does NOT snap instantly
@@ -125,24 +88,12 @@ public partial class Felhound : CharacterBody2D
 	private bool _reactPending;   // a reaction delay is counting down to the snap
 	private float _reactDelay;    // s left before the hound commits to the new target
 
-	// KAMEHAME-HAAA charge (user rework): while the stone is HELD the hound
-	// winds up — after a calm of >=1s (ChargeDelay) the charge climbs, but it
-	// only speeds the hound up SLIGHTLY (cap ×1.15). The REAL speed is
-	// UNLEASHED when the stone is PASSED: the redirect spikes the hound to
-	// ×2.00 toward the new carrier (the "HAAA" blast fires there), and the
-	// speed then RAMPS DOWN back toward base over UnleashDuration (~1.5 s).
-	// A catch does NOT cut the burst short — the stone is passed/caught
-	// immediately, so a catch-reset would kill it instantly; the burst just
-	// decays on its own timer and each new pass re-spikes it. The live
-	// multiplier counter floats above the hound. Reset at round start.
-	private const float ChargeDelay = 1.2f;    // seconds of calm before charging starts
-	private const float ChargeRate = 0.25f;    // multiplier gained per second of holding
-	// The hold cap: ×1.15 — a slight build while the stone is held (user:
-	// "speed up only slightly while charging"). Bites() stays swept
-	// (segment-based) regardless: it is exact at any speed and costs nothing.
-	private const float MaxChargeBonus = 0.15f; // hold multiplier caps at 1.15x
-	private const float UnleashBonus = 1.0f;    // pass-unleash peak: ×2.00 true speed
-	private const float UnleashDuration = 1.5f; // s for the ×2.00 to ramp down to base
+	// KAMEHAME-HAAA charge constants live in Balance.cs (ChargeDelay = 1.2 s
+	// of calm, ChargeRate = 0.25/s, MaxChargeBonus = ×1.15 hold cap,
+	// UnleashBonus = ×2.00 pass-unleash peak, UnleashDuration = 1.5 s ramp
+	// down). The burst decays on its own timer — a catch does NOT reset it —
+	// and each new pass re-spikes it. Reset at round start. Bites() stays
+	// swept (segment-based) regardless: exact at any speed, costs nothing.
 	private float _chargeDelay;
 	private float _chargeBonus;
 	private float _unleashTimer;   // s of burst left; spikes on the pass, decays to 0
@@ -210,7 +161,7 @@ public partial class Felhound : CharacterBody2D
 	public void ResetForRound(int roundIndex, float difficultySpeedMult)
 	{
 		_roundTime = 0f;
-		BaseRoundSpeed = (BaseSpeed + Mathf.Max(0, roundIndex - 1) * PerRoundGain) * difficultySpeedMult;
+		BaseRoundSpeed = (HoundSpeed + Mathf.Max(0, roundIndex - 1) * HoundPerRoundGain) * difficultySpeedMult;
 		// Face the ball on the first active tick instead of arcing in from a
 		// stale heading.
 		_hasHeading = false;
@@ -243,7 +194,7 @@ public partial class Felhound : CharacterBody2D
 	/// KAMEHAME multiplier): the slight hold build (×1.15) or the ×2.00
 	/// pass-unleash while chasing post-pass.
 	public float CurrentSpeed() =>
-		(BaseRoundSpeed + _roundTime * InRoundRampPerSecond) * ChargeMultiplier;
+		(BaseRoundSpeed + _roundTime * HoundInRoundRamp) * ChargeMultiplier;
 
 	/// True when this hound is biting the given contestant right now.
 	/// SWEPT (user: 50x KAMEHAME-HAAA): at those speeds the hound crosses the

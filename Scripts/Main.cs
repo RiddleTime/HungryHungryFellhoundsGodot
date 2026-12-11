@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using static HungryHungryFellhounds.Balance;
+
 namespace HungryHungryFellhounds;
 
 /// Game root for the WC3 "Hungry Hungry Felhounds" mechanic: movable contestants,
@@ -64,9 +66,8 @@ public partial class Main : Node2D
 	private float _roundTime;
 	private float _roundIntro;
 	// Post-bite "who got bitten" beat (user): ~2 s frozen message before the
-	// next round starts. 0 = no beat running.
+	// next round starts (Balance.BiteMessageSeconds). 0 = no beat running.
 	private float _biteMessageTimer;
-	private const float BiteMessageSeconds = 2f;
 
 	// Frame clock for the check budgets (CheckRunner owns the budgets).
 	private float _checkElapsed;
