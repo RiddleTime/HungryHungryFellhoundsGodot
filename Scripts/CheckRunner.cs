@@ -2,6 +2,8 @@ using Godot;
 using System.Collections.Generic;
 using System.Linq;
 
+namespace HungryHungryFellhounds;
+
 /// Counters shared between the match (Main) and the checks (CheckRunner):
 /// one object, two readers/writers, no duplicated state.
 public sealed class MatchStats

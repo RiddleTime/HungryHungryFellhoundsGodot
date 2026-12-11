@@ -1,6 +1,8 @@
 using Godot;
 using System;
 
+namespace HungryHungryFellhounds;
+
 public enum FelStoneState
 {
 	Held,

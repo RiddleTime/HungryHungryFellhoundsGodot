@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// Full-screen dim + centred title/subtitle. Used for the game-over screen
 /// (the main menu lives in MenuScreen.cs).
 public partial class Overlay : CanvasLayer

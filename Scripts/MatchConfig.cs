@@ -1,3 +1,5 @@
+namespace HungryHungryFellhounds;
+
 /// Everything that defines one match. The (planned, see PLAN.md Phase 8)
 /// campaign builds a MatchConfig per level — seeded difficulty, lives, round
 /// time, player count — instead of Main hard-coding constants. Adding a

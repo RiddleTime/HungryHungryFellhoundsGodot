@@ -1,6 +1,8 @@
 using Godot;
 using System;
 
+namespace HungryHungryFellhounds;
+
 /// The main menu: a proper interactive screen — buttons for mouse AND touch,
 /// with the keyboard shortcuts (Space / Enter / Tab / P / C) kept as aliases
 /// on the button labels. Built entirely in code, matching the project's

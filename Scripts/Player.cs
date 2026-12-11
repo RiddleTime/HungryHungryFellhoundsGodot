@@ -1,5 +1,7 @@
 using Godot;
 using System;
+
+namespace HungryHungryFellhounds;
 using System.Collections.Generic;
 
 /// A movable contestant: runs the arena, carries the felstone (and gets chased

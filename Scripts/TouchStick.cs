@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// On-screen virtual joystick for P1 movement on touch devices (Chromebook /
 /// Android) — the bottom-left mirror of TouchPads (PASS, bottom-right).
 /// Analog: the stick direction has magnitude 0..1, so a half-deflected stick

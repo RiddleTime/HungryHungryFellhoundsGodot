@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// On-screen touch UI: a big PASS pad for P1 in the bottom-right corner and a
 /// smaller BLINK (teleport) pad beside it — bound to the "pass_p1" and
 /// "teleport_p1" actions (same as Space / E on desktop). Only created

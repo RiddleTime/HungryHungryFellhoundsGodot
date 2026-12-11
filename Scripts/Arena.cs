@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// The play table: a TRUE CIRCLE arena PLUS a hound-only band beyond the
 /// walls: an outer circle (inner radius + HoundBand) that only the felhound
 /// may enter — players are contained by the inner circle. Both circles are

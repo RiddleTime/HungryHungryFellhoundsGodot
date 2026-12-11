@@ -1,6 +1,8 @@
 using Godot;
 using System.Collections.Generic;
 
+namespace HungryHungryFellhounds;
+
 /// AI difficulty model: one profile = one "how well does the AI play" setting.
 /// The same profile model drives every contestant's brain (movement speed,
 /// reaction time, pass-target smarts, steering jitter, panic-fumble chance,

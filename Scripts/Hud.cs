@@ -2,6 +2,8 @@ using Godot;
 using System.Collections.Generic;
 using System.Linq;
 
+namespace HungryHungryFellhounds;
+
 /// HUD: one compact scoreboard plate (top-left) + a round/difficulty plate
 /// (top-right) + a minimal bottom-right status card + the centred countdown.
 ///

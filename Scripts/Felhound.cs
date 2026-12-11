@@ -1,6 +1,8 @@
 using Godot;
 using System.Collections.Generic;
 
+namespace HungryHungryFellhounds;
+
 /// How the felhound pursues its target. The WC3 map's basic behaviour is the
 /// straight-line seek; the other modes are skill variants for later rounds and
 /// difficulties (see Main.ResolveHoundMode).

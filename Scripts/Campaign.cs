@@ -3,6 +3,8 @@ using System;
 using System.IO;
 using System.Text.Json;
 
+namespace HungryHungryFellhounds;
+
 /// Campaign (PLAN Phase 8): a ladder of seeded procedural levels. One seed per
 /// level defines its challenge — a seeded AiProfile, lives and round-time
 /// budget — so every level is reproducible and the ladder is endless. Progress

@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// Procedural sound effects (user): everything synthesized at runtime —
 /// no audio assets anywhere. One-shots are baked into AudioStreamWavs at
 /// startup (throw whoosh / your-catch chime / others'-catch thud / chant

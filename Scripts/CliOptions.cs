@@ -1,6 +1,8 @@
 using Godot;
 using System;
 
+namespace HungryHungryFellhounds;
+
 /// Typed view of the command line. New flags (future: --seed, --level, ...)
 /// parse here so Main stays free of arg-spelunking and every consumer reads
 /// one consistent, validated options object.
