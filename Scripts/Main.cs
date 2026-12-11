@@ -31,16 +31,10 @@ public partial class Main : Node2D
 		("Rival 8", "#a3cb38"),
 	};
 
-	// Menu picks that must survive ReloadCurrentScene (player-count cycling
-	// reloads the scene to rebuild actors/HUD cleanly). 0 = use CLI default;
-	// MenuDifficultyIndex stores the difficulty index shifted by +1, so index 0
-	// (Easy) is a valid pick.
-	public static int MenuDifficultyIndex;
-	public static int MenuPlayerCount;
-	/// Set by CyclePlayers before the scene reload: a reload is a user-driven
-	/// menu action, so the reloaded instance must land on the menu — never
-	/// re-enter a CLI auto-launch (--demo / checks) that would hijack it.
-	private static bool _reloadToMenu;
+	// Menu picks (player count + difficulty index) as one value object. They
+	// live on this instance — no statics, no scene reload: a count change
+	// rebuilds the contestants + HUD in place (see RebuildContestants).
+	private MenuSelection _selection;
 
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
@@ -103,22 +97,10 @@ public partial class Main : Node2D
 		}
 
 		_config = MatchConfig.FromCli(_cli);
-		// Menu picks survive a scene reload (player-count cycling reloads the
-		// scene to rebuild actors/HUD cleanly). 0 = use the CLI default; the
-		// stored value is shifted by +1 so index 0 (Easy) is a valid pick.
-		if (MenuDifficultyIndex > 0)
-		{
-			_difficultyIndex = MenuDifficultyIndex - 1;
-			_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
-		}
-		else
-		{
-			_difficultyIndex = _cli.DifficultyIndex;
-		}
-		if (MenuPlayerCount > 0)
-		{
-			_config.PlayerCount = MenuPlayerCount;
-		}
+		// Menu picks start from the CLI defaults; cycling updates the
+		// selection in place (no scene reload — see CyclePlayers).
+		_selection = new MenuSelection(_config.PlayerCount, _cli.DifficultyIndex);
+		_difficultyIndex = _selection.DifficultyIndex;
 
 		RegisterInput();
 
@@ -174,11 +156,10 @@ public partial class Main : Node2D
 			GD.Print($"{_checks.Label.ToUpperInvariant()} CHECK: started ({_checks.BudgetSeconds}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
-		else if (_config.Mode == RuntimeMode.Demo && !_reloadToMenu)
+		else if (_config.Mode == RuntimeMode.Demo)
 		{
 			// --demo: skip the menu and go straight into the all-AI demo
 			// (attract) mode — same mode the menu's DEMO button starts.
-			// A player-count reload (_reloadToMenu) still lands on the menu.
 			GD.Print("[demo] launched from the command line (--demo)");
 			StartGame(demo: true);
 		}
@@ -198,6 +179,20 @@ public partial class Main : Node2D
 		// Injected seeded RNG (MatchConfig owns it; default = time-based).
 		_hound.Rng = _config.Rng;
 
+		CreateContestants();
+
+		_stone = new FelStone { Name = "FelStone" };
+		_arena.AddChild(_stone);
+		_stone.Arrived += OnStoneArrived;
+		// The hound chases the BALL (drawn to its energy), not the holder's body.
+		_hound.Stone = _stone;
+	}
+
+	/// Create the contestants for the current player count. Menu cycling can
+	/// rebuild them in place (see RebuildContestants) — the same _players
+	/// list instance is reused, so CheckRunner's reference stays valid.
+	private void CreateContestants()
+	{
 		bool allAi = _config.Mode != RuntimeMode.Normal;
 		// Contestants start spread evenly on a ring inside the arena — scales to
 		// any player count (1..8). The radius derives from the arena's
@@ -230,12 +225,20 @@ public partial class Main : Node2D
 			player.Others = _players;
 			player.PassRequested += RequestPass;
 		}
+	}
 
-		_stone = new FelStone { Name = "FelStone" };
-		_arena.AddChild(_stone);
-		_stone.Arrived += OnStoneArrived;
-		// The hound chases the BALL (drawn to its energy), not the holder's body.
-		_hound.Stone = _stone;
+	/// Menu count cycling: free the old contestants and recreate them for the
+	/// new count IN PLACE (no scene reload). The HUD scoreboard rebuilds via
+	/// Hud.Rebuild (old plate + rows released, fresh ones built).
+	private void RebuildContestants()
+	{
+		foreach (Player player in _players)
+		{
+			player.QueueFree();
+		}
+		_players.Clear();
+		CreateContestants();
+		_hud.Rebuild(_players);
 	}
 
 	private void RegisterInput()
@@ -326,25 +329,29 @@ public partial class Main : Node2D
 		_menuIdle = 0f;
 		// Index-based cycling: landing on the Procedural slot re-rolls
 		// a fresh random profile every time.
-		_difficultyIndex = (_difficultyIndex + 1) % AiProfile.All.Count;
-		_config.Difficulty = AiProfile.Materialize(AiProfile.All[_difficultyIndex]);
-		// Persist the pick so it survives the player-count scene reload
-		// (stored shifted +1; 0 still means "use the CLI default").
-		MenuDifficultyIndex = _difficultyIndex + 1;
+		_selection = _selection with
+		{
+			DifficultyIndex = (_selection.DifficultyIndex + 1) % AiProfile.All.Count,
+		};
+		_difficultyIndex = _selection.DifficultyIndex;
+		_config.Difficulty = AiProfile.Materialize(AiProfile.All[_selection.DifficultyIndex]);
 		SyncMenuLabels();
 	}
 
 	private void CyclePlayers()
 	{
 		_menuIdle = 0f;
-		// Reload the scene so actors/HUD rebuild for the new count.
-		MenuPlayerCount = _config.PlayerCount >= MatchConfig.MaxPlayers
-			? 4
-			: _config.PlayerCount + 1;
-		// The reloaded scene must show the menu with the new count, not
-		// re-enter a CLI auto-launch (see _reloadToMenu).
-		_reloadToMenu = true;
-		GetTree().ReloadCurrentScene();
+		// Rebuild the contestants + HUD in place for the new count — no
+		// scene reload, no statics to persist (the selection lives here).
+		_selection = _selection with
+		{
+			PlayerCount = _selection.PlayerCount >= MatchConfig.MaxPlayers
+				? 4
+				: _selection.PlayerCount + 1,
+		};
+		_config.PlayerCount = _selection.PlayerCount;
+		RebuildContestants();
+		SyncMenuLabels();
 	}
 
 	private void CycleSmoothEdges()

@@ -36,6 +36,21 @@ public partial class Hud : CanvasLayer
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 	private bool _touch;
 
+	/// Rebuild the scoreboard for a new player set (menu count cycling):
+	/// release the old plate + rows, then build fresh ones via Setup.
+	public void Rebuild(List<Player> players)
+	{
+		if (GodotObject.IsInstanceValid(_board))
+		{
+			_board.QueueFree();
+		}
+		_players.Clear();
+		_rowNames.Clear();
+		_rowStone.Clear();
+		_rowLives.Clear();
+		Setup(players);
+	}
+
 	public void Setup(List<Player> players)
 	{
 		_players.AddRange(players);

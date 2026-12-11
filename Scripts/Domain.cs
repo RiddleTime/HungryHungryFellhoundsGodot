@@ -50,3 +50,9 @@ public enum RuntimeMode
 	/// all-AI, teleport disabled for determinism, no bite-message beat.
 	HeadlessCheck,
 }
+
+/// The menu's picks (player count + AI difficulty index) as one value object.
+/// Replaces the old statics that had to survive a scene reload — the picks
+/// live on Main's instance, and a player-count change rebuilds the
+/// contestants + HUD in place instead of reloading the whole scene.
+public readonly record struct MenuSelection(int PlayerCount, int DifficultyIndex);
