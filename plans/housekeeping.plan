@@ -129,23 +129,31 @@ bump, e.g. 0.5.14.0 -> 0.5.15.0).
 
 ## Phase 2: Balance extraction + menu-state cleanup
 
-Status: Not started
+Status: Complete
 
-- [ ] Create `Scripts\Balance.cs` holding the gameplay feel constants currently
+- [x] Create `Scripts\Balance.cs` holding the gameplay feel constants currently
   buried in Player/Felhound/Main (KiteRadius, KiteWeight, ReleaseCharge,
   ReleaseMargin, FumbleTime, SnapStart*/IceAccel/SnapAcceleration, ChargeDelay,
   ChargeRate, MaxChargeBonus, UnleashBonus, UnleashDuration, MinTurnRate,
   MaxTurnRadius, KiteOffsetDegrees, wall margins, speeds). Group by concern
   (player movement, hound pursuit, charge/unleash, feedback timings). Values
-  unchanged — pure relocation.
-- [ ] Remove the `ReloadCurrentScene()` hack for player-count cycling:
+  unchanged — pure relocation. — done, commit `310d8e4`: Balance.cs grouped by
+  concern; Player/Felhound/Main pull via `using static Balance`; CheckRunner
+  reads Balance.PlayerSpeed. All four checks PASS, build 0 warnings.
+- [x] Remove the `ReloadCurrentScene()` hack for player-count cycling:
   replace `Main.MenuPlayerCount`/`MenuDifficultyIndex` statics + `_reloadToMenu`
   with a `MenuSelection` value object; rebuilding actors for a new player count
   means disposing/recreating the actor nodes (or `Arena` children) in place
-  instead of reloading the whole scene.
-- [ ] Replace `Sfx.Instance` / `TouchStick.Direction` static-singleton access
+  instead of reloading the whole scene. — done, commit `92995c7`: MenuSelection
+  record struct (Domain.cs); CyclePlayers rebuilds contestants + HUD in place
+  (RebuildContestants / Hud.Rebuild); CreateActors split into
+  CreateActors/CreateContestants; zero ReloadCurrentScene left.
+- [x] Replace `Sfx.Instance` / `TouchStick.Direction` static-singleton access
   with instance wiring through Main (constructor/service injection), so demo
-  and check modes can each own their instances.
+  and check modes can each own their instances. — done, commit `20b5fbf`:
+  Sfx.Instance removed (Felhound.Sfx / Player.Sfx wired by Main);
+  TouchStick.Direction is an instance property (Player.Stick wired to every
+  contestant). Each Main instance owns its own Sfx + stick.
 
 ### Verification Plan
 
@@ -157,7 +165,32 @@ Status: Not started
 
 ### Phase Summary
 
-_(write when phase completes)_
+Done — three small commits on `dev` (all pushed), each gated by build + all
+four headless checks:
+
+- `310d8e4` — Balance extraction: new `Scripts/Balance.cs` is the single home
+  for the gameplay feel constants, grouped by concern (player movement, hound
+  pursuit, charge/unleash, release loop, skills, feedback timings). Values
+  unchanged — pure relocation; Player/Felhound/Main pull via `using static
+  Balance`; CheckRunner reads Balance.PlayerSpeed.
+- `92995c7` — Menu-state cleanup: `MenuSelection` record struct (Domain.cs)
+  replaces the MenuPlayerCount/MenuDifficultyIndex statics + `_reloadToMenu`;
+  player-count cycling rebuilds contestants + HUD IN PLACE (RebuildContestants
+  / Hud.Rebuild) — no ReloadCurrentScene. Safety: cycling only fires in
+  GameState.Menu, where the stone/hound holder refs are null, and FelStone
+  guards Holder with IsInstanceValid.
+- `20b5fbf` — Instance wiring: Sfx.Instance static removed (Felhound.Sfx /
+  Player.Sfx wired by Main); TouchStick.Direction is now an instance property
+  (Player.Stick wired to every contestant). Each Main instance owns its own
+  Sfx + stick.
+
+Verification: all four checks PASS after each commit (identical budgets);
+git grep clean of reload hacks and statics. Manual smoke (cycle players 4→8 in
+the menu — no reload flash, HUD rows rebuild): windowed run launched for the
+user — pending their confirmation.
+
+Release: HELD per user (no release yet — Phase 2 is internal cleanup; the next
+release question comes at the user's word / after Phase 3).
 
 ---
 
