@@ -3,6 +3,8 @@ using System;
 using System.IO;
 using System.Text.Json;
 
+namespace HungryHungryFellhounds;
+
 /// User-facing rendering options, applied game-wide at once: the lightweight
 /// edge anti-aliasing for runtime-drawn circles (CircleBlob / Arena._Draw).
 /// The Compatibility renderer has no 2D MSAA, so the draw-parameter feather

@@ -1,0 +1,673 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Godot;
+using static HungryHungryFellhounds.Balance;
+
+namespace HungryHungryFellhounds;
+
+/// The pure-C# match engine: owns ALL gameplay state (contestants, hound,
+/// felstone, arena geometry) and the match rules (round flow, movement, bite
+/// detection via swept segment, pass execution, charge / pass-unleash). Ticked
+/// by Tick(dt). NO Godot node APIs and NO GlobalPosition game logic live here —
+/// Vector2 / Mathf / Color / Rect2 are value structs/helpers, so the math stays
+/// planar. The view adapters read this state and render; Main orchestrates.
+///
+/// Movement is MANUAL integration (the handoff fact): there are no collision
+/// bodies — contestants move THROUGH each other and containment is exact radial
+/// projection — so the sim integrates position += velocity*dt directly (the old
+/// MoveAndSlide solver never did anything here) and the physics-check speed cap
+/// still holds (velocity is capped by MoveToward toward the steer target).
+public sealed class MatchSimulation
+{
+	// Body radii (single source for sim math; the views render at these too).
+	public const float PlayerRadius = 22f;
+	public const float HoundRadius = 26f;
+	public const float StoneRadius = 14f;
+
+	private readonly MatchConfig _config;
+	private readonly MatchStats _stats;
+
+	/// The AI brain for every AI contestant (pure C#; created once here).
+	public PlayerBrain Brain { get; }
+
+	public MatchSimulation(MatchConfig config, MatchStats stats)
+	{
+		_config = config;
+		_stats = stats;
+		Brain = new PlayerBrain(this);
+	}
+
+	/// The match's seeded RNG (owned by MatchConfig). Internal: PlayerBrain
+	/// and the rules read it; the views never do.
+	internal Random Rng => _config.Rng;
+
+	public SimArena Arena { get; } = new SimArena();
+	public readonly List<SimPlayer> Players = [];
+	public SimHound Hound { get; } = new SimHound();
+	public SimStone Stone { get; } = new SimStone();
+
+	public int Round;
+	public float RoundTimeLeft;
+	public Vector2 HoundSpawn;
+
+	/// Catch-check mode: force a DETERMINISTIC holder that HOLDS (never passes).
+	/// Set by Main from CheckRunner.IsCatchCheck.
+	public bool CatchCheckMode;
+
+	/// Teleport skill enabled (disabled in headless checks for determinism).
+	public bool TeleportEnabled = true;
+
+	// ---------- Feedback events (Main subscribes for SFX / HUD / logs) ----------
+	/// A pass executed: (thrower index, receiver index).
+	public event Action<int, int>? Passed;
+	/// The stone landed on a receiver: receiver index.
+	public event Action<int>? Caught;
+	/// A bite (or timeout burn): (victim index, reason label).
+	public event Action<int, string>? Bitten;
+	/// A teleport blinked: the departure spot.
+	public event Action<Vector2>? Blinked;
+	/// A human blink was denied by the cooldown: the blinker index.
+	public event Action<int>? BlinkDenied;
+
+	// ---------- Setup ----------
+
+	public void AddPlayer(SimPlayer player) => Players.Add(player);
+
+	/// Freeze / unfreeze the simulation (menu / round intro / the post-bite
+	/// message beat). Eliminated players stay frozen; the hound follows.
+	public void SetSimulationEnabled(bool enabled)
+	{
+		foreach (SimPlayer p in Players)
+		{
+			p.SimEnabled = enabled && !p.Eliminated;
+		}
+		Hound.SimEnabled = enabled;
+	}
+
+	/// Reset for a brand-new match: lives, holder flags, elimination.
+	public void ResetMatch()
+	{
+		foreach (SimPlayer p in Players)
+		{
+			p.Lives = _config.StartingLives;
+			p.IsHolder = false;
+			p.ForceHold = false;
+			p.Velocity = Vector2.Zero;
+			p.SimEnabled = false;
+			p.Eliminated = false;
+		}
+		_stats.Passes = 0;
+		_stats.Bites = 0;
+		_stats.HoundBites = 0;
+		_stats.RoundsCompleted = 0;
+		_stats.DemoChecks = 0;
+		_stats.DemoViolations = 0;
+		Round = 0;
+	}
+
+	/// Start a round: reposition survivors, reset the hound + charges, hide the
+	/// stone, clear the target. The countdown / bite-message beats are Main's
+	/// orchestration; this is the gameplay reset.
+	public void StartRound()
+	{
+		Round++;
+		RoundTimeLeft = _config.RoundTimeLimit;
+
+		foreach (SimPlayer p in Players)
+		{
+			p.SimEnabled = !p.Eliminated;
+			p.HoldPosition = !p.IsHuman;   // AI holds its spawn during the countdown
+			p.PassCooldown = 0f;           // fresh round: no leftover cooldown
+			p.TeleportCooldown = 0f;
+		}
+		Hound.SimEnabled = false; // the hound waits until GO
+
+		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
+		var spawnRect = Arena.Bounds.Grow(-90f);
+		var placed = new List<Vector2>();
+		foreach (SimPlayer p in Players)
+		{
+			if (p.Eliminated)
+			{
+				continue;
+			}
+			p.Position = SampleSpawnPoint(spawnRect, placed, 80f, HoundSpawn, 160f);
+			p.Velocity = Vector2.Zero;
+			placed.Add(p.Position);
+		}
+
+		Hound.Position = HoundSpawn;
+		Hound.Velocity = Vector2.Zero;
+		ResetHoundForRound();
+
+		// The stone stays hidden until GO, and there is no carrier yet.
+		Stone.Visible = false;
+		Hound.TargetIndex = -1;
+	}
+
+	private void ResetHoundForRound()
+	{
+		Hound.RoundTime = 0f;
+		Hound.BaseRoundSpeed =
+			(HoundSpeed + Mathf.Max(0, Round - 1) * HoundPerRoundGain) * _config.Difficulty.HoundSpeedMult;
+		Hound.HasHeading = false;          // face the ball on the first active tick
+		Hound.UnleashTimer = 0f;           // fresh round: no active pass-unleash
+		ResetCharge();
+	}
+
+	/// Reset the KAMEHAME-HAAA HOLD charge: a fresh calm before the next build
+	/// (called on every catch; StartRound calls it per round). The pass-unleash
+	/// is NOT reset here — it decays on its own timer.
+	public void ResetCharge()
+	{
+		Hound.ChargeDelay = ChargeDelay;
+		Hound.ChargeBonus = 0f;
+		Hound.ReactPending = false;
+		Hound.ReactDelay = 0f;
+		Hound.CurrentSpeed = HoundCurrentSpeed();
+	}
+
+	/// GO! — reveal a random carrier among the survivors, hand them the stone,
+	/// and start the hound. Catch-check mode forces the deterministic holder.
+	public void BeginPlay()
+	{
+		var survivors = Players.Where(p => !p.Eliminated).ToList();
+		SimPlayer holder = CatchCheckMode
+			? survivors[0]
+			: survivors[Rng.Next(survivors.Count)];
+
+		foreach (SimPlayer p in Players)
+		{
+			p.IsHolder = false;
+			p.HoldPosition = false;
+			p.ForceHold = CatchCheckMode && ReferenceEquals(p, holder);
+		}
+		holder.IsHolder = true;
+		Hound.TargetIndex = holder.Index;
+		AttachStone(holder);
+		Hound.SimEnabled = true;
+	}
+
+	private void AttachStone(SimPlayer holder)
+	{
+		Stone.State = FelStoneState.Held;
+		Stone.HolderIndex = holder.Index;
+		Stone.FlyTargetIndex = -1;
+		Stone.Visible = true;
+	}
+
+	// ---------- The hot potato ----------
+
+	/// Can this contestant pass right now? (state / holder / cooldown gates).
+	public bool CanPass(int fromIndex)
+	{
+		SimPlayer from = Players[fromIndex];
+		return Stone.State == FelStoneState.Held
+			&& Stone.HolderIndex == fromIndex
+			&& from.PassCooldown <= 0f;
+	}
+
+	/// AI pass-target choice: blends "nearest to me" (safe hand-off) with
+	/// "farthest from the hound" (best sling geometry), weighted by smarts.
+	public int ChoosePassTarget(int fromIndex)
+	{
+		float smarts = Players[fromIndex].Profile.TargetSmarts;
+		int best = -1;
+		double bestScore = double.NegativeInfinity;
+		foreach (SimPlayer candidate in Players)
+		{
+			if (candidate.Index == fromIndex || candidate.Eliminated)
+			{
+				continue;
+			}
+			double houndDist = Hound.Position.DistanceTo(candidate.Position);
+			double fromDist = Players[fromIndex].Position.DistanceTo(candidate.Position);
+			double score = smarts * houndDist - (1f - smarts) * fromDist;
+			if (score > bestScore)
+			{
+				bestScore = score;
+				best = candidate.Index;
+			}
+		}
+		return best;
+	}
+
+	/// Human pass aim: the contestant closest to the cursor. Passer and
+	/// eliminated excluded; falls back to the calculated choice if nobody else.
+	public int ChooseTargetAtCursor(int fromIndex, Vector2 cursor)
+	{
+		int best = -1;
+		float bestDist = float.MaxValue;
+		foreach (SimPlayer candidate in Players)
+		{
+			if (candidate.Index == fromIndex || candidate.Eliminated)
+			{
+				continue;
+			}
+			float d = candidate.Position.DistanceTo(cursor);
+			if (d < bestDist)
+			{
+				bestDist = d;
+				best = candidate.Index;
+			}
+		}
+		return best < 0 ? ChoosePassTarget(fromIndex) : best;
+	}
+
+	/// Execute a pass: the stone flies to the receiver and the hound retargets
+	/// THE MOMENT the stone leaves a hand (the sling). Raises Passed.
+	public void ExecutePass(int fromIndex, int targetIndex)
+	{
+		SimPlayer from = Players[fromIndex];
+		SimPlayer target = Players[targetIndex];
+
+		from.IsHolder = false;
+		Stone.State = FelStoneState.Flying;
+		Stone.HolderIndex = -1;
+		Stone.FlyTargetIndex = targetIndex;
+		Stone.FlyFrom = Stone.Position;
+		Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
+		Stone.FlyT = 0f;
+
+		Hound.TargetIndex = targetIndex;
+		ReactToRedirect();
+
+		_stats.Passes++;
+		from.PassCooldown = PassCooldownSeconds;
+		Passed?.Invoke(fromIndex, targetIndex);
+	}
+
+	/// The sling: the pass UNLEASHES the hound — charge spent, speed spikes to
+	/// ×2.00 toward the new carrier, ramps down over UnleashDuration. A pending
+	/// redirect reaction arms (difficulty-scaled) before the commit.
+	private void ReactToRedirect()
+	{
+		Hound.ChargeBonus = 0f;
+		Hound.UnleashTimer = UnleashDuration;
+		Hound.ReactPending = true;
+		Hound.ReactDelay = Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
+	}
+
+	/// The sling redirect commit: snap heading straight at the new target and
+	/// start at a charge-scaled initial speed (accelerates from there).
+	private void SnapHeadingAtTarget()
+	{
+		Vector2 aim = Hound.TargetIndex >= 0 && !Players[Hound.TargetIndex].Eliminated
+			? Players[Hound.TargetIndex].Position
+			: Stone.Position;
+		Vector2 to = aim - Hound.Position;
+		if (to.LengthSquared() > 1f)
+		{
+			Hound.Heading = to.Angle();
+			Hound.HasHeading = true;
+		}
+		float startFrac = Hound.UnleashTimer > 0f
+			? SnapStartUnleashedFrac
+			: Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, Hound.ChargeBonus / MaxChargeBonus);
+		Hound.CurrentSpeed = HoundCurrentSpeed() * startFrac;
+	}
+
+	// ---------- Teleport ----------
+
+	/// Human teleport attempt: gated by state/cooldown. Returns true if the
+	/// blink fired, false if denied (Main plays the rate-limited blip).
+	public bool TryHumanTeleport(int index, Vector2 destination)
+	{
+		SimPlayer p = Players[index];
+		if (p.Eliminated || !p.SimEnabled || !TeleportEnabled || p.TeleportCooldown > 0f)
+		{
+			BlinkDenied?.Invoke(index);
+			return false;
+		}
+		DoTeleport(p, destination);
+		return true;
+	}
+
+	internal void DoTeleport(SimPlayer p, Vector2 destination)
+	{
+		Vector2 target = Arena.ClampToPlayCircle(destination, PlayerRadius);
+		p.EchoPos = p.Position;
+		p.EchoTimer = EchoTime;
+		p.Position = target;
+		p.TeleportCooldown = TeleportCooldownSeconds;
+		Blinked?.Invoke(p.EchoPos);
+	}
+
+	// ---------- The tick ----------
+
+	/// One gameplay step: move everyone (manual integration + containment), run
+	/// the hound's charge/carve, fly the stone, detect bites, tick timers.
+	///
+	/// Bite detection and the round timer run ONLY during live play (the hound
+	/// active) — matching the old Main, whose bite/timeout checks sit in the
+	/// Playing/Demo branch AFTER the countdown and bite-message branches (which
+	/// break out first). The countdown and the frozen bite-message beat keep the
+	/// hound inactive, so nobody is re-bitten and the timer does not burn.
+	public void Tick(float dt, InputState input)
+	{
+		TickPlayers(dt, input);
+		TickHound(dt);
+		TickStone(dt);
+
+		if (!Hound.SimEnabled)
+		{
+			return; // countdown / frozen beat: no bites, no timer burn
+		}
+
+		DetectBites();
+
+		// The round timer only exists when a limit is set (the headless-check
+		// accelerator). Normal play is last-man-standing: no timer burn.
+		if (_config.RoundTimeLimit > 0f)
+		{
+			RoundTimeLeft -= dt;
+		}
+	}
+
+	private void TickPlayers(float dt, InputState input)
+	{
+		foreach (SimPlayer p in Players)
+		{
+			if (p.Eliminated || !p.SimEnabled)
+			{
+				p.Velocity = Vector2.Zero;
+				continue;
+			}
+
+			if (p.PassCooldown > 0f)
+			{
+				p.PassCooldown = Mathf.Max(0f, p.PassCooldown - dt);
+			}
+			if (p.TeleportCooldown > 0f)
+			{
+				p.TeleportCooldown = Mathf.Max(0f, p.TeleportCooldown - dt);
+			}
+			if (p.EchoTimer > 0f)
+			{
+				p.EchoTimer = Mathf.Max(0f, p.EchoTimer - dt);
+			}
+			if (p.Flash > 0f)
+			{
+				p.Flash -= dt;
+			}
+
+			// Catch detection (kite-charge-release loop): pick the circle
+			// direction for this hold; clear the release state on stone changes.
+			if (p.IsHolder && !p.WasHolder)
+			{
+				p.WasHolder = true;
+				p.ReleaseRolled = false;
+				p.Fumble = 0f;
+				Brain.PickKiteDirection(p);
+			}
+			else if (!p.IsHolder)
+			{
+				p.WasHolder = false;
+				p.ReleaseRolled = false;
+				p.Fumble = 0f;
+			}
+
+			Vector2 direction = p.IsHuman ? input.Move : Brain.Steer(p, dt);
+			p.LastSteer = direction;
+
+			// Acceleration-limited movement (manual integration): velocity
+			// approaches the steer target instead of snapping — momentum feel,
+			// and it keeps the per-frame speed cap a hard bound.
+			p.Velocity = p.Velocity.MoveToward(
+				direction * (PlayerSpeed * p.Profile.SpeedMult), PlayerAcceleration * dt);
+			p.Position += p.Velocity * dt;
+			Arena.ContainPlayer(p, PlayerRadius);
+			ContainmentWatchdog(p);
+		}
+	}
+
+	private void TickHound(float dt)
+	{
+		bool chasing = Hound.TargetIndex >= 0 && !Players[Hound.TargetIndex].Eliminated;
+
+		if (!Hound.SimEnabled)
+		{
+			Hound.Velocity = Vector2.Zero;
+			return;
+		}
+
+		Hound.PrevPosition = Hound.Position; // the swept-bite segment start
+		Hound.RoundTime += dt;
+		UpdateCharge(dt);
+		if (Hound.UnleashTimer > 0f)
+		{
+			Hound.UnleashTimer = Mathf.Max(0f, Hound.UnleashTimer - dt);
+		}
+
+		if (chasing)
+		{
+			// The hound aims at the BALL (the stone), not the holder's body.
+			Vector2 ball = Stone.Position;
+			Vector2 to = ball - Hound.Position;
+
+			if (Hound.ReactPending)
+			{
+				Hound.ReactDelay -= dt;
+				if (Hound.ReactDelay <= 0f)
+				{
+					Hound.ReactPending = false;
+					SnapHeadingAtTarget();
+				}
+			}
+			else if (to.LengthSquared() > 1f)
+			{
+				// Rate-limited carve: the heading turns toward the ball (a few
+				// degrees off it, KiteOffsetDegrees) so circling contestants can
+				// kite it. Turn rate scales with speed to cap the turn radius.
+				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+				if (!Hound.HasHeading)
+				{
+					Hound.Heading = desired;
+					Hound.HasHeading = true;
+				}
+				else
+				{
+					float turnRate = Mathf.Max(MinTurnRate, HoundCurrentSpeed() / MaxTurnRadius);
+					float diff = Mathf.Wrap(desired - Hound.Heading, -Mathf.Pi, Mathf.Pi);
+					Hound.Heading += Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
+				}
+			}
+
+			// Speed ramps toward the target: charge-scaled ramp (slow "ice" when
+			// uncharged -> SnapAcceleration as the charge builds; fast while the
+			// burst is active). MoveToward never overshoots the cap on the way up.
+			float accel = Hound.UnleashTimer > 0f
+				? SnapAcceleration
+				: Mathf.Lerp(IceAccel, SnapAcceleration, Hound.ChargeBonus / MaxChargeBonus);
+			Hound.CurrentSpeed = Mathf.MoveToward(Hound.CurrentSpeed, HoundCurrentSpeed(), accel * dt);
+			Hound.Velocity = new Vector2(Mathf.Cos(Hound.Heading), Mathf.Sin(Hound.Heading)) * Hound.CurrentSpeed;
+		}
+		else
+		{
+			Hound.Velocity = Vector2.Zero;
+			Hound.CurrentSpeed = 0f;
+		}
+
+		Hound.Position += Hound.Velocity * dt;
+		Arena.ContainHound(Hound, HoundRadius);
+	}
+
+	private void TickStone(float dt)
+	{
+		switch (Stone.State)
+		{
+			case FelStoneState.Held:
+				if (Stone.HolderIndex >= 0)
+				{
+					SimPlayer holder = Players[Stone.HolderIndex];
+					Vector2 ahead = holder.Velocity.LengthSquared() > 1f
+						? holder.Velocity.Normalized()
+						: Vector2.Up;
+					Stone.Position = holder.Position + ahead * StoneHoldOffset;
+				}
+				break;
+
+			case FelStoneState.Flying:
+				Stone.FlyT += FlySpeedValue * dt / Stone.FlyDist;
+				Stone.Position = Stone.FlyFrom.Lerp(
+					Players[Stone.FlyTargetIndex].Position, Mathf.Clamp(Stone.FlyT, 0f, 1f));
+				if (Stone.FlyT >= 1f)
+				{
+					OnStoneArrived();
+				}
+				break;
+		}
+	}
+
+	private const float StoneHoldOffset = 34f;   // carried slightly ahead of the carrier
+	private const float FlySpeedValue = 2200f;   // hot-potato zip speed (px/s)
+
+	private void OnStoneArrived()
+	{
+		int receiver = Stone.FlyTargetIndex;
+		if (receiver < 0 || Players[receiver].Eliminated)
+		{
+			// No valid receiver: hand the stone to a random survivor.
+			var survivors = Players.Where(p => !p.Eliminated).ToList();
+			receiver = survivors.Count > 0
+				? survivors[Rng.Next(survivors.Count)].Index
+				: Players[0].Index;
+		}
+
+		Players[receiver].IsHolder = true;
+		AttachStone(Players[receiver]);
+		Hound.TargetIndex = receiver;
+		ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
+		Caught?.Invoke(receiver);
+	}
+
+	// ---------- Bite detection ----------
+
+	/// A bite (or the round-timeout "stone burn"): the carrier loses a life.
+	/// Swept segment test so 50x-speed hounds can't tunnel past the carrier.
+	private void DetectBites()
+	{
+		if (Stone.State != FelStoneState.Held || Stone.HolderIndex < 0)
+		{
+			return;
+		}
+		SimPlayer carrier = Players[Stone.HolderIndex];
+
+		if (HoundBites(carrier))
+		{
+			_stats.HoundBites++;
+			Bite(carrier, "was bitten");
+		}
+		else if (_config.RoundTimeLimit > 0f && RoundTimeLeft <= 0f)
+		{
+			// Anti-idle rule — only when a round limit is set.
+			Bite(carrier, "was burned by the stone (timeout)");
+		}
+	}
+
+	/// True when the hound is biting `contestant` right now (swept segment from
+	/// the hound's previous position to its current position).
+	public bool HoundBites(SimPlayer contestant)
+	{
+		if (Hound.TargetIndex != contestant.Index || contestant.Eliminated)
+		{
+			return false;
+		}
+		Vector2 a = Hound.PrevPosition;
+		Vector2 ab = Hound.Position - a;
+		float t = ab.LengthSquared() > 0.0001f
+			? Mathf.Clamp((contestant.Position - a).Dot(ab) / ab.LengthSquared(), 0f, 1f)
+			: 0f;
+		Vector2 closest = a + ab * t;
+		return contestant.Position.DistanceTo(closest) <= HoundRadius + PlayerRadius;
+	}
+
+	private void Bite(SimPlayer victim, string reason)
+	{
+		_stats.Bites++;
+		_stats.RoundsCompleted++;
+		victim.Flash = 0.35f; // red flash feedback (view reads it)
+		victim.Lives--;
+		victim.IsHolder = false;
+
+		if (victim.Lives <= 0)
+		{
+			victim.Eliminated = true;
+			victim.Velocity = Vector2.Zero;
+		}
+		Bitten?.Invoke(victim.Index, reason);
+	}
+
+	// ---------- Charge ----------
+
+	private void UpdateCharge(float dt)
+	{
+		if (Stone.State != FelStoneState.Held)
+		{
+			return; // in flight the charge holds its value
+		}
+		if (Hound.ChargeDelay > 0f)
+		{
+			Hound.ChargeDelay -= dt;
+			if (Hound.ChargeDelay > 0f)
+			{
+				return; // still in the calm
+			}
+		}
+		Hound.ChargeBonus = Mathf.Min(MaxChargeBonus, Hound.ChargeBonus + ChargeRate * dt);
+	}
+
+	public float HoundCurrentSpeed() =>
+		(Hound.BaseRoundSpeed + Hound.RoundTime * HoundInRoundRamp) * Hound.ChargeMultiplier;
+
+	// ---------- Spawn sampling ----------
+
+	private Vector2 SampleSpawnPoint(Rect2 area, List<Vector2> placed, float minPlayerDistance, Vector2 houndSpawn, float minHoundDistance)
+	{
+		for (int attempt = 0; attempt < 80; attempt++)
+		{
+			Vector2 candidate = new Vector2(
+				(float)(Rng.NextDouble() * (area.End.X - area.Position.X) + area.Position.X),
+				(float)(Rng.NextDouble() * (area.End.Y - area.Position.Y) + area.Position.Y));
+
+			bool tooClose = !Arena.IsInside(candidate, 50f) ||
+				candidate.DistanceTo(houndSpawn) < minHoundDistance;
+			foreach (Vector2 other in placed)
+			{
+				if (candidate.DistanceTo(other) < minPlayerDistance)
+				{
+					tooClose = true;
+					break;
+				}
+			}
+			if (!tooClose)
+			{
+				return candidate;
+			}
+		}
+		return area.GetCenter() + new Vector2(0f, -100f);
+	}
+
+	// ---------- Containment watchdog ----------
+
+	/// Hard guarantee: a contestant can never escape or NaN out. The sim's
+	/// containment already keeps everyone inside; this is the belt-and-braces
+	/// net (self-heals instead of losing a player).
+	private void ContainmentWatchdog(SimPlayer p)
+	{
+		Vector2 pos = p.Position;
+		if (float.IsNaN(pos.X) || float.IsNaN(pos.Y))
+		{
+			p.Position = Arena.Center;
+			p.Velocity = Vector2.Zero;
+			return;
+		}
+		Vector2 clamped = Arena.ClampInside(pos);
+		if (clamped.DistanceSquaredTo(pos) > 0.01f)
+		{
+			p.Position = clamped;
+		}
+	}
+}

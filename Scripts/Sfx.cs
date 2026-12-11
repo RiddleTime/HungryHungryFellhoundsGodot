@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// Procedural sound effects (user): everything synthesized at runtime —
 /// no audio assets anywhere. One-shots are baked into AudioStreamWavs at
 /// startup (throw whoosh / your-catch chime / others'-catch thud / chant
@@ -15,9 +17,6 @@ public partial class Sfx : Node
 	/// Set by Main at startup: the 2D audio listener is pinned here, so
 	/// positional panning reads relative to the arena.
 	public Vector2 ListenerCenter { get; set; } = Vector2.Zero;
-
-	/// Set in _Ready for the nodes that wire themselves by hand (Felhound).
-	public static Sfx? Instance { get; private set; }
 
 	private const string BusName = "SFX";
 
@@ -53,7 +52,6 @@ public partial class Sfx : Node
 
 	public override void _Ready()
 	{
-		Instance = this;
 		// The headless/CI dummy driver plays nothing: skip generating
 		// sounds there (the generator playback would linger as an ObjectDB
 		// leak at shutdown, and one-shot players would pile up).

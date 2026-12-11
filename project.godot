@@ -1,14 +1,14 @@
 ; Engine configuration file.
-; Godot 4.7.2-stable mono (.NET 8 / C#)
+; Godot 4.8-stable mono (.NET 10 / C#)
 
 config_version=5
 
 [application]
 
 config/name="Hungry Hungry Fellhounds"
-config/version="0.5.14.0"
+config/version="0.6.0.0"
 run/main_scene="res://scenes/Main.tscn"
-config/features=PackedStringArray("4.7", "C#", "Compatibility")
+config/features=PackedStringArray("4.8", "C#", "Compatibility")
 config/icon="res://icon.svg"
 
 [display]

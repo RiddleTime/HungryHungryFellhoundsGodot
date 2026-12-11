@@ -1,10 +1,10 @@
-# Plan — Hungry Hungry Fellhounds (Godot 4.7.2 .NET)
+# Plan — Hungry Hungry Fellhounds (Godot 4.8 .NET)
 
 A lightweight **replica** of the Warcraft III custom map **"Hungry Hungry
 Felhounds"** — and nothing else: contestants keep passing the **felstone**
 while the ravenous felhound, drawn to its dark energy, chases whoever carries
 it — a bite burns a life, last one standing goes home. Built with Godot
-4.7.2-stable **mono (.NET 8 / C#)**, Compatibility renderer (old-GPU / ARM /
+4.8-stable **mono (.NET 10 / C#)**, Compatibility renderer (old-GPU / ARM /
 Chromebook friendly), playable with **keyboard + mouse and touch**. Physics and
 gameplay come first; graphics polish (custom shaders) comes after a working
 PoC.
@@ -13,8 +13,8 @@ PoC.
 
 | Topic | Decision | Why |
 |---|---|---|
-| Engine | Godot 4.7.2-stable mono | User has it locally at `C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64` |
-| Language | C# via `Godot.NET.Sdk/4.7.2`, TFM `net8.0` | GodotSharp 4.7.2 only ships `net8.0` → .NET 8 is the latest possible |
+| Engine | Godot 4.8-stable mono | User has it locally at `C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64` (migrated from 4.7.2 on 2026-12-11) |
+| Language | C# via `Godot.NET.Sdk/4.8.0`, TFM `net10.0` | Godot 4.8 requires .NET 10 as the minimum TFM |
 | Renderer | Compatibility (GL) | Old ARM GPU on Chromebook, Android phones, lightest footprint |
 | Resolution | `canvas_items` stretch + `aspect: expand`, landscape | Whole arena visible; adapts to phone/tablet/Chromebook aspect ratios |
 | Input | Keyboard (desktop) + multi-touch corner pads (mobile) | Touch-playable without extra UI framework |
@@ -127,7 +127,7 @@ arena variants are already data (`Arena.Variants`).
 ### Phase 4 — CI: GitHub Actions desktop builds (main branch)
 - [x] `export_presets.cfg` (Windows x64 + Linux x64 release presets)
 - [x] PR workflow `.github/workflows/build.yml`: triggers `pull_request: branches: [main]`
-      + `workflow_dispatch` only (never on push); .NET 8 + Godot 4.7.2 mono headless
+      + `workflow_dispatch` only (never on push); .NET 10 + Godot 4.8 mono headless
       export; physics + gameplay self-checks gate the build; per-system artifacts
       **only** (no release is cut from PRs)
 - [x] Proper release workflow `.github/workflows/release.yml`: pushing a `v*` tag runs
@@ -282,7 +282,7 @@ arena variants are already data (`Arena.Variants`).
 
 ```powershell
 dotnet build   # C# compiles
-$godot = "C:\Users\Reinier\Documents\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
 & $godot --headless --path . --check-physics --quit-after 5000                    # -> PHYSICS CHECK: PASS
 & $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
 & $godot --headless --path . --check-demo --round-time 8 --difficulty hard --quit-after 90000  # -> DEMO CHECK: PASS

@@ -1,5 +1,7 @@
 using Godot;
 
+namespace HungryHungryFellhounds;
+
 /// A filled circle drawn at runtime — the replacement for the circular
 /// Polygon2D blobs (player bodies, hound, stone, …). Polygon2D has no
 /// antialiased parameter and the Compatibility renderer has no 2D MSAA, so

@@ -1,3 +1,7 @@
+using System;
+
+namespace HungryHungryFellhounds;
+
 /// Everything that defines one match. The (planned, see PLAN.md Phase 8)
 /// campaign builds a MatchConfig per level — seeded difficulty, lives, round
 /// time, player count — instead of Main hard-coding constants. Adding a
@@ -6,6 +10,17 @@ public sealed class MatchConfig
 {
     /// Hard cap on contestants (HUD chips + ring layout are tuned for this).
     public const int MaxPlayers = 8;
+
+    /// How this process runs (Normal / Demo / HeadlessCheck). Behavior sites
+    /// read this instead of scattered CLI bool flags; set from the CLI at
+    /// startup (FromCli).
+    public RuntimeMode Mode { get; set; } = RuntimeMode.Normal;
+
+    /// The match's RNG: every simulation randomness site (carrier pick, spawn
+    /// sampling, hound-mode roll, AI jitter, reaction rolls) reads this instead
+    /// of the global GD.RandRange. Seedable — a fixed seed makes a run
+    /// reproducible (the campaign's per-level pattern); default = time-based.
+    public Random Rng { get; set; } = new();
 
     public AiProfile Difficulty { get; set; } = AiProfile.Normal;
     public HoundMode HoundModeChoice { get; set; } = HoundMode.Mix;
@@ -22,6 +37,9 @@ public sealed class MatchConfig
     /// Default match from the command line (menu play, headless checks).
     public static MatchConfig FromCli(CliOptions cli) => new()
     {
+        Mode = cli.AnyCheck ? RuntimeMode.HeadlessCheck
+            : cli.DemoLaunch ? RuntimeMode.Demo
+            : RuntimeMode.Normal,
         Difficulty = cli.Difficulty,
         HoundModeChoice = cli.HoundModeChoice,
         RoundTimeLimit = cli.RoundTimeLimit,

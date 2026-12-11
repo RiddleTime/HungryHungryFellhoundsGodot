@@ -1,0 +1,450 @@
+# Housekeeping & 3D-Readiness Refactor — HungryHungryFellhounds
+
+Restructure the C# codebase so the eventual 3D conversion (WC3-style
+Hungry Hungry Felhounds) is cheap: namespaces, mode/RNG cleanup, balance
+extraction, simulation extraction, then the 3D view flip. All phases are
+behavior-neutral except the final one, and every phase is gated by the
+existing headless checks.
+
+Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
+Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer.
+
+## Session status (as of 2026-12-11)
+
+- Phase 1 (Housekeeping): COMPLETE — commits 6e54830, 75cb964, d7da17b,
+  f063050, 5131788 (all pushed to origin/dev).
+- Phase 2 (Balance + menu-state + instance wiring): COMPLETE — commits
+  310d8e4, 92995c7, 20b5fbf (all pushed to origin/dev).
+- Phase 3 (Simulation extraction): COMPLETE — commits a1f85c4 (sim
+  data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters + CheckRunner
+  repoint + Main orchestration swap), all pushed to origin/dev. User
+  verification (manual play + release question) still PENDING — HOLD.
+- Phase 4 (3D view flip): Not started.
+- RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
+  small bump would be 0.5.15.0 — ALWAYS ask before cutting.
+- Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
+  cycles the count, no flashing on the score screen. Game window closed,
+  PC idle (no stray processes).
+
+## For Future Agents
+
+As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is
+done, set its status to `Complete` and write its **Phase Summary** (what was
+done, key decisions, anything needed to continue with zero context); run the
+phase's **Verification Plan** and record the result before moving on. When all
+phases are done, fill in **Final Recap** and **Deployment Plan**.
+
+Repo rules that apply to EVERY phase (from AGENTS.md — do not re-derive):
+- Commit small, focused commits IMMEDIATELY as each verified step lands.
+- Local-first: `dotnet build` + all headless checks before any push.
+- ALWAYS ask the user before cutting a release; bump size follows batch size
+  (small batches -> small bumps, e.g. 0.5.14.0 -> 0.5.15.0). Bump BOTH version
+  fields (csproj + project.godot) before opening the PR.
+- One PR per batch -> one CI run -> merge -> tag. Never tag per tweak.
+- Never push to main directly; PR from dev only.
+- Keep the user's PC idle; no lingering loops or stray processes.
+
+Standard verification commands (run after every phase, expect PASS):
+
+```powershell
+dotnet build
+$godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
+& $godot --headless --path . --check-physics  --quit-after 5000                  # PHYSICS CHECK: PASS
+& $godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000  # GAMEPLAY CHECK: PASS
+& $godot --headless --path . --check-catch   --quit-after 60000                  # CATCH CHECK: PASS
+& $godot --headless --path . --check-demo    --quit-after 90000                  # DEMO CHECK: PASS
+```
+
+---
+
+## Phase 1: Housekeeping batch (namespaces, enums, RuntimeMode, seeded RNG)
+
+Status: Complete
+
+Behavior-neutral C# hygiene. Small release bump when done.
+
+- [x] Add file-scoped namespace `namespace HungryHungryFellhounds;` to all 18
+  files under Scripts\ (C# 10 feature; zero runtime risk). Keep class names
+  unchanged. — done, commit `6e54830`, build + PHYSICS/GAMEPLAY PASS.
+- [x] Consolidate the scattered enums (`GameState`, `HoundMode`,
+  `FelStoneState`) into one `Scripts\Domain.cs` file (names unchanged, just
+  relocated). — done, commit `75cb964`, build + PHYSICS/GAMEPLAY PASS.
+- [x] Replace scattered CLI-bool flags (`Player.ForceHold`,
+  `Player.TeleportEnabled`, `_cli.CheckPhysics`/`CheckGameplay` prints, etc.)
+  with a single `RuntimeMode { Normal, Demo, HeadlessCheck }` enum carried on
+  `MatchConfig` (or `CliOptions` -> config). Each behavior site reads the enum
+  instead of multiple bools. Keep semantics identical: checks disable teleport
+  + force deterministic holder; demo disables human input. — done, commit
+  `d7da17b`: enum on MatchConfig (FromCli maps CLI), CheckRunner owns the
+  check-specific bits (Label/Budget/IsCatchCheck/LogPass); all four checks PASS.
+- [x] Inject a seeded RNG into the simulation instead of global `GD.RandRange`:
+  add a `System.Random` (seedable, default = time-based seed) owned by
+  `MatchConfig`/simulation; replace `GD.RandRange` call sites in Main
+  (carrier pick, spawn sampling, hound mode roll), Player (AI jitter, release
+  delay rolls), Felhound (reaction jitter). Campaign already uses seeded
+  `Random` — align that pattern. — done: `MatchConfig.Rng` (time-based
+  default, seedable), wired to Player/Felhound by Main; all simulation sites
+  replaced (remaining `GD.RandRange`: AiProfile.MakeProcedural menu roll +
+  Sfx pitch — both non-simulation flavor). All four checks PASS (catch run
+  8/8; one earlier outlier = pre-existing marginal geometry flakiness, see
+  Phase Summary note).
+- [x] Adopt cheap C# 12 idioms where they clean code: `= [];` collection
+  expressions in Hud/CheckRunner lists; primary constructor or options record
+  for `CheckRunner`'s 7-arg ctor; `AiProfile` -> consider `record` (value
+  equality helps campaign determinism assertions). — done, commit `5131788`:
+  `= []` in Hud/CheckRunner/Felhound/Main lists; CheckRunner primary ctor
+  (captured fields, LabelFor/BudgetFor static helpers); AiProfile is a record.
+  All four checks PASS.
+
+### Verification Plan
+
+- Run all four headless checks above; all PASS with identical PASS lines.
+- `dotnet build` with zero warnings-as-errors surprises (Nullable enabled —
+  namespace move must not break `null!` fields).
+- Manual smoke: launch the game window, menu -> play -> bite -> game over all work.
+
+### Phase Summary
+
+Done — five small commits on `dev` (all pushed to origin/dev), each gated by
+build + headless checks:
+
+- `6e54830` — file-scoped `namespace HungryHungryFellhounds;` on all 18
+  Scripts files (class names unchanged; scene references are path-based, so
+  zero runtime risk — confirmed by all checks).
+- `75cb964` — `Scripts/Domain.cs` now holds GameState, HoundMode,
+  FelStoneState (names unchanged, relocated) + the new RuntimeMode.
+- `d7da17b` — `RuntimeMode { Normal, Demo, HeadlessCheck }` on MatchConfig
+  (FromCli maps the CLI flags). Behavior sites read the enum: teleport off +
+  no bite-message beat + all-AI in HeadlessCheck; no human input in Demo.
+  Check-specific bits live in CheckRunner (Label/BudgetSeconds/
+  RunsInDemoMode/IsCatchCheck/LogPass) so semantics stay identical — the
+  catch check remains the only one forcing a deterministic holder
+  (Player.ForceHold stays as match state, set from CheckRunner.IsCatchCheck).
+- `f063050` — seeded RNG: `MatchConfig.Rng` (System.Random, seedable,
+  time-based default) wired to Player/Felhound by Main; every simulation
+  GD.RandRange site replaced (carrier pick, spawn sampling, hound-mode roll,
+  AI jitter, release/panic/reaction rolls). Remaining GD.RandRange:
+  AiProfile.MakeProcedural (menu difficulty roll) + Sfx pitch randomization —
+  both non-simulation flavor, left as-is.
+- `5131788` — C# 12 idioms: `= []` collection expressions (Hud/CheckRunner/
+  Felhound/Main lists); CheckRunner primary constructor; AiProfile -> record.
+
+Verification: `dotnet build` 0 warnings; PHYSICS (6s), GAMEPLAY (30s),
+CATCH (20s), DEMO (40s) all PASS with unchanged budgets.
+
+Note for Phase 3+: the CATCH check is inherently marginal — convergence
+depends on random spawn geometry (observed 1 FAIL in 12 runs, pre-existing;
+the RNG change is distribution-neutral). If check determinism is ever wanted,
+a fixed seed for headless runs would do it (out of this plan's scope — needs
+user sign-off).
+
+Next: Phase 2 (Balance extraction + menu-state cleanup + Sfx/TouchStick
+instance wiring). Release: ask the user before cutting (small batch -> small
+bump, e.g. 0.5.14.0 -> 0.5.15.0).
+
+---
+
+## Phase 2: Balance extraction + menu-state cleanup
+
+Status: Complete
+
+- [x] Create `Scripts\Balance.cs` holding the gameplay feel constants currently
+  buried in Player/Felhound/Main (KiteRadius, KiteWeight, ReleaseCharge,
+  ReleaseMargin, FumbleTime, SnapStart*/IceAccel/SnapAcceleration, ChargeDelay,
+  ChargeRate, MaxChargeBonus, UnleashBonus, UnleashDuration, MinTurnRate,
+  MaxTurnRadius, KiteOffsetDegrees, wall margins, speeds). Group by concern
+  (player movement, hound pursuit, charge/unleash, feedback timings). Values
+  unchanged — pure relocation. — done, commit `310d8e4`: Balance.cs grouped by
+  concern; Player/Felhound/Main pull via `using static Balance`; CheckRunner
+  reads Balance.PlayerSpeed. All four checks PASS, build 0 warnings.
+- [x] Remove the `ReloadCurrentScene()` hack for player-count cycling:
+  replace `Main.MenuPlayerCount`/`MenuDifficultyIndex` statics + `_reloadToMenu`
+  with a `MenuSelection` value object; rebuilding actors for a new player count
+  means disposing/recreating the actor nodes (or `Arena` children) in place
+  instead of reloading the whole scene. — done, commit `92995c7`: MenuSelection
+  record struct (Domain.cs); CyclePlayers rebuilds contestants + HUD in place
+  (RebuildContestants / Hud.Rebuild); CreateActors split into
+  CreateActors/CreateContestants; zero ReloadCurrentScene left.
+- [x] Replace `Sfx.Instance` / `TouchStick.Direction` static-singleton access
+  with instance wiring through Main (constructor/service injection), so demo
+  and check modes can each own their instances. — done, commit `20b5fbf`:
+  Sfx.Instance removed (Felhound.Sfx / Player.Sfx wired by Main);
+  TouchStick.Direction is an instance property (Player.Stick wired to every
+  contestant). Each Main instance owns its own Sfx + stick.
+
+### Verification Plan
+
+- All four headless checks PASS (behavior-neutral relocation).
+- Manual smoke: cycle players 4->8 in the menu WITHOUT scene reload artifacts
+  (no flash, HUD rows rebuild correctly, difficulty pick survives).
+- `git grep` confirms no remaining `ReloadCurrentScene` / static `Instance`
+  references for Sfx.
+
+### Phase Summary
+
+Done — three small commits on `dev` (all pushed), each gated by build + all
+four headless checks:
+
+- `310d8e4` — Balance extraction: new `Scripts/Balance.cs` is the single home
+  for the gameplay feel constants, grouped by concern (player movement, hound
+  pursuit, charge/unleash, release loop, skills, feedback timings). Values
+  unchanged — pure relocation; Player/Felhound/Main pull via `using static
+  Balance`; CheckRunner reads Balance.PlayerSpeed.
+- `92995c7` — Menu-state cleanup: `MenuSelection` record struct (Domain.cs)
+  replaces the MenuPlayerCount/MenuDifficultyIndex statics + `_reloadToMenu`;
+  player-count cycling rebuilds contestants + HUD IN PLACE (RebuildContestants
+  / Hud.Rebuild) — no ReloadCurrentScene. Safety: cycling only fires in
+  GameState.Menu, where the stone/hound holder refs are null, and FelStone
+  guards Holder with IsInstanceValid.
+- `20b5fbf` — Instance wiring: Sfx.Instance static removed (Felhound.Sfx /
+  Player.Sfx wired by Main); TouchStick.Direction is now an instance property
+  (Player.Stick wired to every contestant). Each Main instance owns its own
+  Sfx + stick.
+
+Verification: all four checks PASS after each commit (identical budgets);
+git grep clean of reload hacks and statics. Manual smoke (cycle players 4→8 in
+the menu): CONFIRMED by user (2026-12-11) — pressing P cycles the count with
+NO flashing on the score screen; window closed after testing, PC idle.
+
+Release: HELD per user (no release yet — Phase 2 is internal cleanup; the next
+release question comes at the user's word / after Phase 3).
+
+---
+
+## Phase 3: Simulation extraction (pure C# MatchSimulation + view adapters)
+
+Status: Complete
+
+The big behavior-neutral refactor: gameplay math leaves the Godot nodes.
+
+### Handoff note (for the fresh session — do not re-derive)
+
+Why deferred: Phase 3 is COUPLED — the simulation must OWN the game state
+before AI logic can be extracted as pure C# (PlayerBrain reads positions /
+velocities / stone, currently node fields). It is a coordinated rewrite of
+Player / Felhound / FelStone / Arena / Main / CheckRunner, not a drop-in.
+
+Suggested order (each step gated by all four checks; commit per step):
+1. `Scripts/Simulation/` pure data + rules: state types (player pos/vel/lives/
+   holder/eliminated/cooldowns; hound heading/speed/charge/unleash; stone
+   held/flying/position; arena circle containment), an `InputState` struct,
+   and match rules (round flow, bite via swept segment, pass execution).
+2. `PlayerBrain` (pure C#): move Player.RunAi / FleeDirection / SupportDirection
+   / TryPass / TryTeleportAi / PickKiteDirection onto sim state.
+3. Thin view adapters (PlayerView / FelhoundView / FelStoneView / ArenaView):
+   rendering only (_Draw, rings, labels, flashes), reading sim state.
+4. CheckRunner runs against the simulation directly (stats + invariants);
+   budgets/assertions unchanged (6/30/20/40 s game time).
+5. Main becomes wiring/orchestration (state machine + input routing), NOT the
+   simulation owner.
+
+Current-state facts gathered this session:
+- Player movement is MANUAL integration: Velocity.MoveToward(dir * speed,
+  PlayerAcceleration * dt) then MoveAndSlide() + ContainToArena() +
+  ContainmentWatchdog(). Speed cap = PlayerSpeed * Profile.SpeedMult (checks
+  assert it; the over-cap-at-tick-start transient is tolerated by the
+  sustained-overshoot guard — do NOT loosen containment).
+- Player.cs mixes state + AI + rendering + input in one CharacterBody2D (the
+  extraction target). AI: RunAi / FleeDirection / SupportDirection / TryPass /
+  TryTeleportAi / PickKiteDirection. Human input: HumanInput (keyboard wins,
+  then mouse-follow, then Stick.Direction).
+- FelStone.Holder is guarded with GodotObject.IsInstanceValid; holder is
+  attached at ROUND START (_stone.AttachTo) — null at menu.
+- Felhound: heading-based carve (MinTurnRate / MaxTurnRadius / KiteOffset),
+  charge/unleash (ChargeDelay/ChargeRate/MaxChargeBonus/UnleashBonus/
+  UnleashDuration), reaction delay (HoundReactionTime), swept Bites().
+- CheckRunner runs against the NODES today; budgets live in CheckRunner
+  (Label/BudgetSeconds/RunsInDemoMode/IsCatchCheck/LogPass). Phase 3 repoints
+  it at the simulation.
+- All feel constants now live in Scripts/Balance.cs (Phase 2) — the sim reads
+  that single source of truth.
+- Gates: dotnet build + the four headless checks (physics 6s / gameplay 30s
+  --round-time 8 / catch 20s / demo 40s; quit-after nets 5000/60000/60000/
+  90000). Catch check is marginally flaky (~1-in-12 spawn-geometry outlier,
+  pre-existing) — report, don't loosen.
+
+- [x] Create `Scripts\Simulation\MatchSimulation.cs` — a plain C# class (no
+  Node inheritance) owning: player state (position, velocity, lives, holder,
+  eliminated, cooldowns), hound state (heading, speed, charge, unleash),
+  stone state (held/flying, position), arena geometry (circle containment),
+  and match rules (round flow, bite detection via swept segment, pass
+  execution). Ticked by `Tick(dt)`. All math stays Vector2 on a plane.
+  — done, commit `a1f85c4`: `Scripts/Simulation/SimState.cs` (SimPlayer /
+  SimHound / SimStone / SimArena / InputState) + `MatchSimulation.cs`
+  (manual-integration movement, analytic circle containment, swept-segment
+  bite, pass execution + sling reaction, charge/unleash, stone lifecycle,
+  spawn sampling, containment watchdog, feedback events). Unwired
+  scaffolding — the old game was unchanged. All four checks PASS.
+- [x] Move the AI decision logic (`Player.RunAi`, `FleeDirection`,
+  `SupportDirection`, `TryPass`, `TryTeleportAi`) into a `PlayerBrain` class
+  inside the simulation; human input becomes an `InputState` struct
+  (move vector, aim point, pass/blink requests) fed into the sim.
+  — done, commit `1d6291a`: `Scripts/Simulation/PlayerBrain.cs` ports the
+  whole AI (steering cadence, perception-lag flee/kite, support hover,
+  charge/danger release loop with panic-fumble + emergency reflex,
+  emergency blink, wall/separation) onto sim state; MatchSimulation owns
+  the Brain, `SteerAi` placeholder replaced. InputState = move vector
+  (pass/blink requests routed by Main directly). All four checks PASS.
+- [x] Thin Godot view adapters (`PlayerView : CharacterBody2D` or Node2D,
+  `FelhoundView`, `FelStoneView`, `ArenaView`) that read simulation state and
+  own only rendering (`_Draw`, labels, rings, flashes). Main becomes the
+  wiring/orchestration layer (state machine + input routing), NOT the
+  simulation owner.
+  — done, commit `9905c80` (coupled swap, steps 3-5 together): ArenaView /
+  PlayerView / FelhoundView / FelStoneView are Node2D render-only adapters
+  reading SimState; Main owns the MatchSimulation, ticks it, syncs view
+  positions, routes input (keyboard/mouse/touch), owns the state machine +
+  feedback events (SFX/HUD/round flow). Old Player/Felhound/FelStone/Arena
+  node classes deleted. All four checks PASS.
+- [x] `CheckRunner` runs against the simulation directly (stats + invariants);
+  budgets/assertions unchanged.
+  — done, commit `9905c80`: CheckRunner reads MatchSimulation state +
+  MatchStats directly (visibility from views); budgets 6/30/20/40 s and all
+  assertions unchanged. All four checks PASS.
+- [x] Keep `MoveAndSlide` semantics: currently movement is manual integration +
+  analytic containment, so the sim can integrate velocity directly; ensure the
+  physics check's speed-cap assertions still hold.
+  — done in `a1f85c4`: manual integration (`pos += vel*dt`) + analytic
+  circle containment (no collision bodies exist — the MoveAndSlide solver
+  never did anything here); PHYSICS check speed cap PASS (moved=4/4,
+  speedViolations=0), sustained-overshoot guard untouched.
+
+### Verification Plan
+
+- All four headless checks PASS with the SAME pass lines and same budgets
+  (6s/30s/20s/40s game time).
+- Gameplay feel unchanged: manual play session — kite loop, pass cooldown ring,
+  teleport blink echo, KAMEHAME charge label all behave as before.
+- No `GlobalPosition`-based game logic left in simulation classes
+  (grep the Simulation folder for Godot node APIs — should be zero).
+
+### Phase Summary
+
+Done — three commits on `dev` (all pushed to origin/dev), each gated by build
++ all four headless checks. The final swap is one coupled commit (steps 3-5
+only compile as a whole, as the handoff warned):
+
+- `a1f85c4` — sim data/rules: `Scripts/Simulation/SimState.cs` (SimPlayer /
+  SimHound / SimStone / SimArena / InputState — plain C#, no node inheritance)
+  + `MatchSimulation.cs` (the engine: manual-integration movement with
+  analytic true-circle containment — no MoveAndSlide solver, there are no
+  collision bodies; swept-segment bite detection; pass execution + sling
+  reaction; two-stage KAMEHAME charge / decaying pass-unleash; stone
+  lifecycle; spawn sampling; containment watchdog; feedback events
+  Passed/Caught/Bitten/Blinked/BlinkDenied for Main's SFX/HUD). Body radii
+  are consts on the sim (PlayerRadius 22 / HoundRadius 26 / StoneRadius 14;
+  StoneHoldOffset 34 / FlySpeed 2200). Unwired scaffolding — old game
+  unchanged. Root namespace `HungryHungryFellhounds` (Balance/MatchStats/
+  enums stay simple).
+- `1d6291a` — `Scripts/Simulation/PlayerBrain.cs`: the whole AI ported onto
+  sim state — steering reaction-time cadence, perception-lag flee (seen-hound
+  sample + kite tangential with fixed per-hold circle direction), support
+  hover near the carrier, the carrier's charge/danger release loop (panic
+  fumble, emergency reflex vs planned short delay), the emergency blink from
+  the hound's projected spot, wall avoidance + separation. MatchSimulation
+  owns the Brain; `Rng`/`DoTeleport` internal; the `SteerAi` placeholder and
+  the duplicate `PickKiteDirection` removed. InputState (move vector) is fed
+  by Main; pass/blink requests route through Main directly.
+- `9905c80` — the coupled swap (steps 3-5): thin render-only view adapters
+  ArenaView (true-circle draw + per-round palette), PlayerView (body/nose/
+  tag marquee/holder glow/pass+teleport rings/bite flash/departure echo/
+  smooth facing), FelhoundView (underdamped elastic squash, always-ball-facing
+  gaze, KAMEHAME-HAAA label, demo arc preview), FelStoneView (fel-energy
+  pulse) — all reading SimState, syncing position from Main each frame.
+  CheckRunner repointed at the simulation directly (stats + invariants;
+  MatchStats shared by sim and checks; budgets 6/30/20/40 s unchanged).
+  Main rewritten as wiring/orchestration only: state machine
+  (Menu/Playing/Demo/GameOver), input routing (keyboard/mouse/touch),
+  feedback events -> SFX/HUD/round flow, `SetSimulationEnabled` freeze for
+  the menu / countdown / post-bite message beat. Old Player/Felhound/FelStone/
+  Arena node classes deleted. SimPlayer gains `LastSteer` (view facing).
+
+Key decisions (do not re-derive):
+- Manual integration + analytic containment replaces MoveAndSlide (there are
+  no collision bodies — the solver never did anything); the physics check's
+  speed cap still holds via MoveToward + the sustained-overshoot guard.
+- Bite detection + round-timer burn gated on `Hound.SimEnabled` (live play
+  only) to mirror the old Main branch ordering (countdown / bite-message
+  break out first).
+- Feedback via events; `PassDenied` dropped (Main uses CanPass + cooldown
+  directly) to keep the build at 0 warnings.
+- InputState is a plain struct (mutable fields), not a readonly record struct.
+
+Bug found + fixed during the swap: headless `OnSimBitten` called
+`_sim.StartRound()` instead of Main's `StartRound()`, so `_roundIntro` never
+reset and the match stalled after the first bite (GAMEPLAY FAIL: passes=0,
+rounds=1) — now routed through Main's StartRound.
+
+Verification results (after `9905c80`):
+- `dotnet build`: 0 warnings, 0 errors.
+- PHYSICS CHECK: PASS (players=4, moved=4/4, errors=0, speedViolations=0).
+- GAMEPLAY CHECK: PASS (passes=27, lifeLosses=3, houndBites=2, rounds=3,
+  survivors=4, difficulty=Normal).
+- CATCH CHECK: PASS (houndBites=3, passes=0, rounds=3).
+- DEMO CHECK: PASS (watchdogTicks=40, violations=0, passes=45, lifeLosses=3,
+  rounds=3, survivors=4).
+- Grep of `Scripts/Simulation` for Godot node APIs: comments only — zero
+  node-API game logic.
+- PENDING (user): manual play session — kite loop, pass cooldown ring, blink
+  echo, KAMEHAME label; then the release question. RELEASE stays HELD
+  (version 0.5.14.0; next small bump would be 0.5.15.0 — ask first).
+
+Next: Phase 4 (3D view flip) — not started; the view adapters are now the
+seam it flips through. Release: ask the user before cutting.
+
+---
+
+## Phase 4: 3D view flip (WC3-style presentation, math stays planar)
+
+Status: Not started
+
+Only phase that changes behavior-visible presentation. Stay on the
+Compatibility renderer (Chromebook ARM / Android requirement) — 3D works
+there; no Forward+ needed.
+
+- [ ] Flip node types: `Node2D`/`CharacterBody2D` -> `Node3D`/`CharacterBody3D`
+  (or plain Node3D followers, since movement is manual integration). All
+  positions live on a single plane (XZ or XY — pick one and document it).
+- [ ] Add a `Camera3D` with a WC3-style angled top-down view framing the arena
+  circle; fit `Arena.Bounds` logic to the camera frustum instead of the window
+  rect.
+- [ ] Replace `CircleBlob` runtime circles with `MeshInstance3D` (sphere/disc
+  meshes) under each view; the AA-feather trick disappears (3D has real MSAA
+  options on Forward+ but Compatibility keeps it simple — decide per-platform).
+- [ ] Replace `Label` name tags / KAMEHAME charge label with `Label3D` or
+  `Sprite3D` billboards.
+- [ ] Mouse aiming: replace `GetGlobalMousePosition()` with `Camera3D`
+  unproject onto the ground plane (single `AimAtCursor()` function). Touch
+  blink direction unchanged (steering-direction based).
+- [ ] Audio: `AudioStreamPlayer2D` + pinned listener -> `AudioStreamPlayer3D`
+  (position-based players; Sfx simplifies — no listener pinning).
+- [ ] HUD stays a `CanvasLayer` (unaffected by the 3D world).
+- [ ] Arena per-round palettes (grass/ice/lava/dirt) become per-round materials
+  on the 3D floor/wall meshes.
+- [ ] Update `--check-physics`/`--check-gameplay` gates if node types changed
+  the sampling paths; keep budgets identical.
+
+### Verification Plan
+
+- All four headless checks PASS (simulation math untouched; only rendering).
+- Manual: windowed play in 3D — arena reads correctly at 1280x720 and at
+  stretched window sizes; mouse pass aiming hits the cursor-nearest contestant;
+  name tags readable; audio positional.
+- Touch path smoke if a touch device is available; otherwise verify the touch
+  code paths compile and gate correctly.
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Final Recap
+
+_(write when all phases complete: summary of the entire piece of work —
+what changed, version bumps applied, releases cut, anything deferred)_
+
+## Deployment Plan
+
+_(write when all phases complete: step-by-step — batch PRs from dev, CI green,
+merge, tag v* on main, release zips published, local dev synced with main)_
