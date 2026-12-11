@@ -164,22 +164,16 @@ public partial class Main : Node2D
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
 
-		if (_cli.AnyCheck)
+		if (_config.Mode == RuntimeMode.HeadlessCheck)
 		{
 			// Headless checks run the full simulation with every contestant on AI.
-			StartGame(demo: _cli.DemoCheck);
+			// The check's identity (name, budget, demo-vs-live) lives in CheckRunner.
+			StartGame(demo: _checks.RunsInDemoMode);
 			_checks.RecordSpawnPositions();
-			string mode = _cli.DemoCheck ? "demo"
-				: (_cli.CheckPhysics ? "physics"
-					: (_cli.CheckCatch ? "catch" : "gameplay"));
-			float budget = _cli.DemoCheck ? CheckRunner.DemoCheckSeconds
-				: (_cli.CheckPhysics ? CheckRunner.PhysicsCheckSeconds
-					: (_cli.CheckCatch ? CheckRunner.CatchCheckSeconds
-						: CheckRunner.GameplayCheckSeconds));
-			GD.Print($"{mode.ToUpperInvariant()} CHECK: started ({budget}s game time, all-AI, " +
+			GD.Print($"{_checks.Label.ToUpperInvariant()} CHECK: started ({_checks.BudgetSeconds}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
-		else if (_cli.DemoLaunch && !_reloadToMenu)
+		else if (_config.Mode == RuntimeMode.Demo && !_reloadToMenu)
 		{
 			// --demo: skip the menu and go straight into the all-AI demo
 			// (attract) mode — same mode the menu's DEMO button starts.
@@ -201,7 +195,7 @@ public partial class Main : Node2D
 		_arena.AddChild(_hound);
 		_hound.GlobalPosition = _houndSpawn;
 
-		bool allAi = _cli.AnyCheck;
+		bool allAi = _config.Mode != RuntimeMode.Normal;
 		// Contestants start spread evenly on a ring inside the arena — scales to
 		// any player count (1..8). The radius derives from the arena's
 		// inscribed circle, so every spawn is clear of the wall.
@@ -218,7 +212,7 @@ public partial class Main : Node2D
 				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
 			// Teleport skill (user): the AI blink stays OFF in headless checks
 			// so the physics/gameplay/catch/demo runs stay deterministic.
-			player.TeleportEnabled = !_cli.AnyCheck;
+			player.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			player.GlobalPosition = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,
@@ -381,7 +375,7 @@ public partial class Main : Node2D
 			player.ResetForNewGame();
 		}
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
-		_players[0].IsHuman = !demo && !_cli.AnyCheck;
+		_players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
 
 		_stats.Passes = 0;
 		_stats.Bites = 0;
@@ -467,14 +461,14 @@ public partial class Main : Node2D
 		// Catch check: force a DETERMINISTIC holder that HOLDS (ForceHold — it
 		// never passes) so the hound's convergence on a kiting carrier is
 		// testable. Normal play picks a random carrier.
-		Player holder = _cli.CheckCatch
+		Player holder = _checks.IsCatchCheck
 			? survivors[0]
 			: survivors[(int)GD.RandRange(0, survivors.Count - 1)];
 		foreach (Player player in _players)
 		{
 			player.IsHolder = false;
 			player.HoldPosition = false;
-			player.ForceHold = _cli.CheckCatch && ReferenceEquals(player, holder);
+			player.ForceHold = _checks.IsCatchCheck && ReferenceEquals(player, holder);
 		}
 		holder.IsHolder = true;
 		_hound.Target = holder;
@@ -598,11 +592,8 @@ public partial class Main : Node2D
 		// The throw starts the pass-skill cooldown (user): the countdown ring
 		// runs on the thrower; if the stone comes back before it ends, they run.
 		from.StartPassCooldown();
-
-		if (_cli.CheckPhysics || _cli.CheckGameplay)
-		{
-			GD.Print($"[pass #{_stats.Passes}] {from.PlayerName} -> {target.PlayerName} (hound retargets)");
-		}
+		// Verbose pass log lives in CheckRunner (physics/gameplay checks only).
+		_checks.LogPass(from, target);
 	}
 
 	/// Human teleport entry (E key action + right-click + BLINK pad): gated to
@@ -733,7 +724,7 @@ public partial class Main : Node2D
 		{
 			EndGame();
 		}
-		else if (!_cli.AnyCheck)
+		else if (_config.Mode != RuntimeMode.HeadlessCheck)
 		{
 			// User: everyone sees WHO got bitten for ~2 s before the next
 			// round starts. Headless checks skip the beat (no budget churn).

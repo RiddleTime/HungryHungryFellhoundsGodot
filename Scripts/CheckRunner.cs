@@ -58,6 +58,17 @@ public sealed class CheckRunner
     private readonly bool _demoCheck;
     private readonly bool _anyCheck;
 
+    /// The check's name for the CLI banner ("physics"/"gameplay"/"catch"/
+    /// "demo"; empty when no check is active).
+    public string Label { get; }
+    /// The check's game-time budget in seconds.
+    public float BudgetSeconds { get; }
+    /// The demo check runs the all-AI demo mode; the other checks run live play.
+    public bool RunsInDemoMode => _demoCheck;
+    /// The catch check forces a DETERMINISTIC holder that holds (never passes)
+    /// — Main reads this at carrier pick; the only check that does.
+    public bool IsCatchCheck => _checkCatch;
+
     // Physics-quality sampler state (speed cap uses a sustained-overshoot
     // streak; see SamplePhysicsQuality).
     private int _speedViolations;
@@ -84,6 +95,42 @@ public sealed class CheckRunner
         _checkCatch = cli.CheckCatch;
         _demoCheck = cli.DemoCheck;
         _anyCheck = cli.AnyCheck;
+
+        if (_demoCheck)
+        {
+            Label = "demo";
+            BudgetSeconds = DemoCheckSeconds;
+        }
+        else if (_checkPhysics)
+        {
+            Label = "physics";
+            BudgetSeconds = PhysicsCheckSeconds;
+        }
+        else if (_checkCatch)
+        {
+            Label = "catch";
+            BudgetSeconds = CatchCheckSeconds;
+        }
+        else if (_checkGameplay)
+        {
+            Label = "gameplay";
+            BudgetSeconds = GameplayCheckSeconds;
+        }
+        else
+        {
+            Label = "";
+            BudgetSeconds = 0f;
+        }
+    }
+
+    /// Verbose pass log — physics/gameplay checks only (the old
+    /// CheckPhysics || CheckGameplay print gate; catch/demo stay quiet).
+    public void LogPass(Player from, Player target)
+    {
+        if (_checkPhysics || _checkGameplay)
+        {
+            GD.Print($"[pass #{_stats.Passes}] {from.PlayerName} -> {target.PlayerName} (hound retargets)");
+        }
     }
 
     /// Remember where everyone spawned (the physics check asserts movement).

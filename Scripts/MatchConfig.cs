@@ -9,6 +9,11 @@ public sealed class MatchConfig
     /// Hard cap on contestants (HUD chips + ring layout are tuned for this).
     public const int MaxPlayers = 8;
 
+    /// How this process runs (Normal / Demo / HeadlessCheck). Behavior sites
+    /// read this instead of scattered CLI bool flags; set from the CLI at
+    /// startup (FromCli).
+    public RuntimeMode Mode { get; set; } = RuntimeMode.Normal;
+
     public AiProfile Difficulty { get; set; } = AiProfile.Normal;
     public HoundMode HoundModeChoice { get; set; } = HoundMode.Mix;
     /// 0 = last-man-standing (user): no round timer — rounds end by bites
@@ -24,6 +29,9 @@ public sealed class MatchConfig
     /// Default match from the command line (menu play, headless checks).
     public static MatchConfig FromCli(CliOptions cli) => new()
     {
+        Mode = cli.AnyCheck ? RuntimeMode.HeadlessCheck
+            : cli.DemoLaunch ? RuntimeMode.Demo
+            : RuntimeMode.Normal,
         Difficulty = cli.Difficulty,
         HoundModeChoice = cli.HoundModeChoice,
         RoundTimeLimit = cli.RoundTimeLimit,

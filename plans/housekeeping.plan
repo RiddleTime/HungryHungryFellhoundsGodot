@@ -46,12 +46,12 @@ Status: Not started
 
 Behavior-neutral C# hygiene. Small release bump when done.
 
-- [ ] Add file-scoped namespace `namespace HungryHungryFellhounds;` to all 18
+- [x] Add file-scoped namespace `namespace HungryHungryFellhounds;` to all 18
   files under Scripts\ (C# 10 feature; zero runtime risk). Keep class names
-  unchanged.
-- [ ] Consolidate the scattered enums (`GameState`, `HoundMode`,
+  unchanged. — done, commit `6e54830`, build + PHYSICS/GAMEPLAY PASS.
+- [x] Consolidate the scattered enums (`GameState`, `HoundMode`,
   `FelStoneState`) into one `Scripts\Domain.cs` file (names unchanged, just
-  relocated).
+  relocated). — done, commit `75cb964`, build + PHYSICS/GAMEPLAY PASS.
 - [ ] Replace scattered CLI-bool flags (`Player.ForceHold`,
   `Player.TeleportEnabled`, `_cli.CheckPhysics`/`CheckGameplay` prints, etc.)
   with a single `RuntimeMode { Normal, Demo, HeadlessCheck }` enum carried on
