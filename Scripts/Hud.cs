@@ -22,7 +22,7 @@ public partial class Hud : CanvasLayer
 	private const float RowHeight = 26f;
 	private const float BoardWidth = 260f;
 
-	private readonly List<Player> _players = [];
+	private readonly List<PlayerView> _players = [];
 	private readonly List<Label> _rowNames = [];
 	private readonly List<Label> _rowStone = [];
 	private readonly List<Label> _rowLives = [];
@@ -38,7 +38,7 @@ public partial class Hud : CanvasLayer
 
 	/// Rebuild the scoreboard for a new player set (menu count cycling):
 	/// release the old plate + rows, then build fresh ones via Setup.
-	public void Rebuild(List<Player> players)
+	public void Rebuild(List<PlayerView> players)
 	{
 		if (GodotObject.IsInstanceValid(_board))
 		{
@@ -51,7 +51,7 @@ public partial class Hud : CanvasLayer
 		Setup(players);
 	}
 
-	public void Setup(List<Player> players)
+	public void Setup(List<PlayerView> players)
 	{
 		_players.AddRange(players);
 
@@ -212,7 +212,7 @@ public partial class Hud : CanvasLayer
 
 		for (int i = 0; i < _players.Count; i++)
 		{
-			Player player = _players[i];
+			PlayerView player = _players[i];
 			if (player.Eliminated)
 			{
 				_rowLives[i].Text = "OUT";
@@ -247,7 +247,7 @@ public partial class Hud : CanvasLayer
 	/// Minimal control-scheme card, bottom-right (see class comment).
 	private void UpdateStatusCard()
 	{
-		Player? human = _players.FirstOrDefault(p => p.IsHuman);
+		PlayerView? human = _players.FirstOrDefault(p => p.IsHuman);
 		if (human == null)
 		{
 			_cardLabel.Visible = false;

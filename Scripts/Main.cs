@@ -12,9 +12,12 @@ namespace HungryHungryFellhounds;
 /// sling the hound onto the next carrier, lives, rounds with rising pressure,
 /// an AI difficulty model, and the headless self-checks that gate CI.
 ///
-/// Growth seams (see PLAN.md "Architecture"): CLI parsing lives in CliOptions,
-/// per-match knobs in MatchConfig (the campaign will build one per level), and
-/// every self-check / watchdog / physics-quality invariant in CheckRunner.
+/// Phase 3: Main is the WIRING / ORCHESTRATION layer — the app state machine
+/// (Menu / Playing / Demo / GameOver), input routing, HUD / menu / overlays and
+/// the feedback events (SFX, bite beat, round flow). The GAMEPLAY itself lives
+/// in the pure-C# MatchSimulation, which Main owns and ticks; the Godot nodes
+/// (ArenaView / PlayerView / FelhoundView / FelStoneView) are thin view adapters
+/// that read the simulation state and render. No gameplay math lives here.
 public partial class Main : Node2D
 {
 	private const float MenuAutoDemoSeconds = 25f;
@@ -31,9 +34,7 @@ public partial class Main : Node2D
 		("Rival 8", "#a3cb38"),
 	};
 
-	// Menu picks (player count + difficulty index) as one value object. They
-	// live on this instance — no statics, no scene reload: a count change
-	// rebuilds the contestants + HUD in place (see RebuildContestants).
+	// Menu picks (player count + difficulty index) as one value object.
 	private MenuSelection _selection;
 
 	private CliOptions _cli = new();
@@ -42,25 +43,26 @@ public partial class Main : Node2D
 	private readonly MatchStats _stats = new();
 	private int _difficultyIndex = 1; // index into AiProfile.All (menu cycling)
 
-	private Arena _arena = null!;
+	// ---------- The simulation (pure C# gameplay owner) ----------
+	private MatchSimulation _sim = null!;
+
+	// ---------- The view adapters (rendering only) ----------
+	private ArenaView _arenaView = null!;
+	private readonly List<PlayerView> _playerViews = [];
+	private FelhoundView _houndView = null!;
+	private FelStoneView _stoneView = null!;
+
 	private Hud _hud = null!;
 	private MenuScreen _menu = null!;
 	private Overlay _gameOverOverlay = null!;
 	private TouchPads _touchPads = null!;
 	private TouchStick _touchStick = null!;
-
-	private readonly List<Player> _players = [];
-	private Felhound _hound = null!;
-	private FelStone _stone = null!;
 	private Sfx _sfx = null!;
-	private Vector2 _houndSpawn;
 
 	private GameState _state = GameState.Menu;
-	private int _round;
-	private float _roundTime;
 	private float _roundIntro;
 	// Post-bite "who got bitten" beat (user): ~2 s frozen message before the
-	// next round starts (Balance.BiteMessageSeconds). 0 = no beat running.
+	// next round starts. 0 = no beat running.
 	private float _biteMessageTimer;
 
 	// Frame clock for the check budgets (CheckRunner owns the budgets).
@@ -71,8 +73,7 @@ public partial class Main : Node2D
 	private float _menuIdle;
 	private float _demoWatch;
 	private float _demoRestart;
-	// Rate-limit the "denied" blip so spamming the pass button during the
-	// cooldown (or the blink button during the teleport cooldown) does not
+	// Rate-limit the "denied" blip so spamming the pass / blink button does not
 	// machine-gun the sound.
 	private float _denyBlip;
 	private float _tpDenyBlip;
@@ -81,9 +82,11 @@ public partial class Main : Node2D
 	private int? _campaignLevel;
 
 	/// Set when --cli-help prints usage and asks to quit; guards the frame
-	/// callbacks so they don't run against a half-built Main (Quit() in _Ready
-	/// does not stop _Process this same frame).
+	/// callbacks so they don't run against a half-built Main.
 	private bool _quitForHelp;
+
+	// Mouse-follow / touch gating (see HumanMoveVector).
+	private static readonly bool TouchDevice = DisplayServer.IsTouchscreenAvailable();
 
 	public override void _Ready()
 	{
@@ -97,8 +100,6 @@ public partial class Main : Node2D
 		}
 
 		_config = MatchConfig.FromCli(_cli);
-		// Menu picks start from the CLI defaults; cycling updates the
-		// selection in place (no scene reload — see CyclePlayers).
 		_selection = new MenuSelection(_config.PlayerCount, _cli.DifficultyIndex);
 		_difficultyIndex = _selection.DifficultyIndex;
 
@@ -107,21 +108,34 @@ public partial class Main : Node2D
 		// Rendering options (smooth edges) load before the first draw.
 		VisualOptions.Load();
 
-		_arena = new Arena();
-		AddChild(_arena);
+		// The simulation owns all gameplay state; Main orchestrates it.
+		_sim = new MatchSimulation(_config, _stats);
+		// Teleport skill: the AI blink stays OFF in headless checks so the
+		// physics/gameplay/catch/demo runs stay deterministic.
+		_sim.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
+		_sim.CatchCheckMode = _cli.CheckCatch;
 
-		// Procedural SFX (user): the audio listener is pinned to the arena
-		// centre (there is no camera in this game).
-		_sfx = new Sfx { ListenerCenter = _arena.Bounds.GetCenter() };
+		_arenaView = new ArenaView(_sim.Arena);
+		AddChild(_arenaView);
+
+		// Procedural SFX: the audio listener is pinned to the arena centre.
+		_sfx = new Sfx { ListenerCenter = _sim.Arena.Center };
 		AddChild(_sfx);
 
 		CreateActors();
 
-		_checks = new CheckRunner(_players, _hound, _arena, _stone, _config, _stats, _cli);
+		// Wire the simulation's feedback events to SFX / logs / round flow.
+		_sim.Passed += OnSimPassed;
+		_sim.Caught += OnSimCaught;
+		_sim.Bitten += OnSimBitten;
+		_sim.Blinked += OnSimBlinked;
+		_sim.BlinkDenied += OnSimBlinkDenied;
+
+		_checks = new CheckRunner(_sim, _playerViews, _config, _stats, _cli);
 
 		_hud = new Hud();
 		AddChild(_hud);
-		_hud.Setup(_players);
+		_hud.Setup(_playerViews);
 
 		_menu = new MenuScreen();
 		AddChild(_menu);
@@ -139,24 +153,14 @@ public partial class Main : Node2D
 		AddChild(_gameOverOverlay);
 		_gameOverOverlay.HideOverlay();
 
-		// Touch controls (touch devices only): PASS pad + move joystick, both
-		// gated — the stick only eats touches during play (Active), and the
-		// pad hides while the menu is up (SetTouchPadsVisible).
+		// Touch controls (touch devices only): PASS pad + move joystick.
 		_touchPads = new TouchPads();
 		AddChild(_touchPads);
 		_touchStick = new TouchStick();
 		AddChild(_touchStick);
-		// Instance wiring: every contestant reads the stick's analog direction
-		// (no static singleton — each Main instance owns its own stick).
-		foreach (Player player in _players)
-		{
-			player.Stick = _touchStick;
-		}
 
 		if (_config.Mode == RuntimeMode.HeadlessCheck)
 		{
-			// Headless checks run the full simulation with every contestant on AI.
-			// The check's identity (name, budget, demo-vs-live) lives in CheckRunner.
 			StartGame(demo: _checks.RunsInDemoMode);
 			_checks.RecordSpawnPositions();
 			GD.Print($"{_checks.Label.ToUpperInvariant()} CHECK: started ({_checks.BudgetSeconds}s game time, all-AI, " +
@@ -164,8 +168,6 @@ public partial class Main : Node2D
 		}
 		else if (_config.Mode == RuntimeMode.Demo)
 		{
-			// --demo: skip the menu and go straight into the all-AI demo
-			// (attract) mode — same mode the menu's DEMO button starts.
 			GD.Print("[demo] launched from the command line (--demo)");
 			StartGame(demo: true);
 		}
@@ -177,80 +179,69 @@ public partial class Main : Node2D
 
 	private void CreateActors()
 	{
-		_houndSpawn = _arena.Bounds.GetCenter();
+		_sim.HoundSpawn = _sim.Arena.Center;
 
-		_hound = new Felhound { Name = "Felhound" };
-		_arena.AddChild(_hound);
-		_hound.GlobalPosition = _houndSpawn;
-		// Injected seeded RNG (MatchConfig owns it; default = time-based).
-		_hound.Rng = _config.Rng;
-		// Instance wiring: the hound's charge hum / KAMEHAME blast.
-		_hound.Sfx = _sfx;
+		_houndView = new FelhoundView(_sim) { Name = "Felhound" };
+		_arenaView.AddChild(_houndView);
+		_houndView.GlobalPosition = _sim.HoundSpawn;
 
 		CreateContestants();
 
-		_stone = new FelStone { Name = "FelStone" };
-		_arena.AddChild(_stone);
-		_stone.Arrived += OnStoneArrived;
-		// The hound chases the BALL (drawn to its energy), not the holder's body.
-		_hound.Stone = _stone;
+		_stoneView = new FelStoneView { Name = "FelStone" };
+		_arenaView.AddChild(_stoneView);
+		_stoneView.State = _sim.Stone;
+		_stoneView.GlobalPosition = _sim.Stone.Position;
 	}
 
-	/// Create the contestants for the current player count. Menu cycling can
-	/// rebuild them in place (see RebuildContestants) — the same _players
-	/// list instance is reused, so CheckRunner's reference stays valid.
+	/// Create the contestants (sim state + views) for the current player count.
+	/// Menu cycling rebuilds them in place (see RebuildContestants).
 	private void CreateContestants()
 	{
 		bool allAi = _config.Mode != RuntimeMode.Normal;
 		// Contestants start spread evenly on a ring inside the arena — scales to
-		// any player count (1..8). The radius derives from the arena's
-		// inscribed circle, so every spawn is clear of the wall.
-		Vector2 ringCenter = _arena.Bounds.GetCenter();
-		float ringRadius = _arena.InscribedRadius - 70f;
+		// any player count (1..8). The radius derives from the arena's inscribed
+		// circle, so every spawn is clear of the wall.
+		Vector2 ringCenter = _sim.Arena.Center;
+		float ringRadius = _sim.Arena.InscribedRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)
 		{
-			var player = new Player { Name = PlayerTable[i].name };
-			_arena.AddChild(player);
-			player.Setup(
-				PlayerTable[i].name,
-				Color.FromString(PlayerTable[i].color, Colors.White),
-				isHuman: i == 0 && !allAi,
-				profile: i == 0 ? AiProfile.Normal : _config.Difficulty);
-			// Teleport skill (user): the AI blink stays OFF in headless checks
-			// so the physics/gameplay/catch/demo runs stay deterministic.
-			player.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
-			player.Rng = _config.Rng;
-			player.Sfx = _sfx;
-			// Stick may be null on the first build (created after actors);
-			// the _Ready wiring loop assigns it once the stick exists.
-			player.Stick = _touchStick;
+			var state = new SimPlayer
+			{
+				Index = i,
+				Name = PlayerTable[i].name,
+				Color = Color.FromString(PlayerTable[i].color, Colors.White),
+				IsHuman = i == 0 && !allAi,
+				Profile = i == 0 ? AiProfile.Normal : _config.Difficulty,
+			};
+			_sim.AddPlayer(state);
+
+			var view = new PlayerView { Name = PlayerTable[i].name, State = state };
+			_arenaView.AddChild(view);
+			view.BuildVisuals();
+
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
-			player.GlobalPosition = ringCenter + new Vector2(
+			Vector2 spawn = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,
 				Mathf.Sin(angle) * ringRadius);
-			player.Hound = _hound;
-			_players.Add(player);
-		}
+			view.GlobalPosition = spawn;
+			state.Position = spawn;
 
-		foreach (Player player in _players)
-		{
-			player.Others = _players;
-			player.PassRequested += RequestPass;
+			_playerViews.Add(view);
 		}
 	}
 
-	/// Menu count cycling: free the old contestants and recreate them for the
-	/// new count IN PLACE (no scene reload). The HUD scoreboard rebuilds via
-	/// Hud.Rebuild (old plate + rows released, fresh ones built).
+	/// Menu count cycling: free the old contestants + views and recreate them
+	/// for the new count IN PLACE (no scene reload). The HUD scoreboard rebuilds.
 	private void RebuildContestants()
 	{
-		foreach (Player player in _players)
+		foreach (PlayerView view in _playerViews)
 		{
-			player.QueueFree();
+			view.QueueFree();
 		}
-		_players.Clear();
+		_playerViews.Clear();
+		_sim.Players.Clear();
 		CreateContestants();
-		_hud.Rebuild(_players);
+		_hud.Rebuild(_playerViews);
 	}
 
 	private void RegisterInput()
@@ -263,8 +254,8 @@ public partial class Main : Node2D
 		InputMap.AddAction("pass_p1");
 		InputMap.ActionAddEvent("pass_p1", new InputEventKey { PhysicalKeycode = Key.Space });
 
-		// Teleport skill (user): E key — the BLINK pad fires the same action
-		// on touch; right-click is handled in _UnhandledInput (gameplay only).
+		// Teleport skill: E key — the BLINK pad fires the same action on touch;
+		// right-click is handled in _UnhandledInput (gameplay only).
 		InputMap.AddAction("teleport_p1");
 		InputMap.ActionAddEvent("teleport_p1", new InputEventKey { PhysicalKeycode = Key.E });
 
@@ -273,24 +264,19 @@ public partial class Main : Node2D
 		AddMoveAction("move_up", Key.W, Key.Up);
 		AddMoveAction("move_down", Key.S, Key.Down);
 
-		// Menu: cycle the AI difficulty.
 		InputMap.AddAction("cycle_difficulty");
 		InputMap.ActionAddEvent("cycle_difficulty", new InputEventKey { PhysicalKeycode = Key.Tab });
 
-		// Menu: cycle the contestant count (4..8).
 		InputMap.AddAction("cycle_players");
 		InputMap.ActionAddEvent("cycle_players", new InputEventKey { PhysicalKeycode = Key.P });
 
-		// Menu: play the campaign ladder at the next unlocked level.
 		InputMap.AddAction("campaign");
 		InputMap.ActionAddEvent("campaign", new InputEventKey { PhysicalKeycode = Key.C });
 
-		// Demo mode: watch all-AI play (menu) / leave the demo (during play).
 		InputMap.AddAction("demo");
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.Enter });
 		InputMap.ActionAddEvent("demo", new InputEventKey { PhysicalKeycode = Key.KpEnter });
 
-		// Bail a live match (or the game-over screen) back to the menu.
 		InputMap.AddAction("to_menu");
 		InputMap.ActionAddEvent("to_menu", new InputEventKey { PhysicalKeycode = Key.Escape });
 	}
@@ -316,7 +302,6 @@ public partial class Main : Node2D
 		SetTouchPadsVisible(true);
 	}
 
-	/// The PASS pad frees itself on non-touch devices; guard the reference.
 	private void SetTouchPadsVisible(bool visible)
 	{
 		if (GodotObject.IsInstanceValid(_touchPads))
@@ -333,14 +318,9 @@ public partial class Main : Node2D
 		_menu.SetSmoothEdges(VisualOptions.Antialiased);
 	}
 
-	/// Menu actions — shared by the buttons (MenuScreen events) and the
-	/// keyboard aliases (Tab / P / C handled in _Process).
-
 	private void CycleDifficulty()
 	{
 		_menuIdle = 0f;
-		// Index-based cycling: landing on the Procedural slot re-rolls
-		// a fresh random profile every time.
 		_selection = _selection with
 		{
 			DifficultyIndex = (_selection.DifficultyIndex + 1) % AiProfile.All.Count,
@@ -353,8 +333,6 @@ public partial class Main : Node2D
 	private void CyclePlayers()
 	{
 		_menuIdle = 0f;
-		// Rebuild the contestants + HUD in place for the new count — no
-		// scene reload, no statics to persist (the selection lives here).
 		_selection = _selection with
 		{
 			PlayerCount = _selection.PlayerCount >= MatchConfig.MaxPlayers
@@ -369,7 +347,6 @@ public partial class Main : Node2D
 	private void CycleSmoothEdges()
 	{
 		_menuIdle = 0f;
-		// The setter persists the pick and repaints every canvas item.
 		VisualOptions.Antialiased = !VisualOptions.Antialiased;
 		SyncMenuLabels();
 	}
@@ -386,28 +363,12 @@ public partial class Main : Node2D
 	private void StartGame(bool demo = false)
 	{
 		_demo = demo;
-		// Demo-only teaching aid (user): the dotted arc preview on the hound.
-		_hound.ShowArc = demo;
-		foreach (Player player in _players)
-		{
-			player.Lives = _config.StartingLives;
-			player.IsHolder = false;
-			player.ForceHold = false;
-			player.Velocity = Vector2.Zero;
-			player.SimEnabled = false;
-			player.ResetForNewGame();
-		}
+		_houndView.ShowArc = demo;
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
-		_players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
+		_sim.Players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
 
-		_stats.Passes = 0;
-		_stats.Bites = 0;
-		_stats.HoundBites = 0;
-		_stats.RoundsCompleted = 0;
-		_stats.DemoChecks = 0;
-		_stats.DemoViolations = 0;
+		_sim.ResetMatch();
 
-		_round = 0;
 		_menuIdle = 0f;
 		_demoRestart = 0f;
 		_state = demo ? GameState.Demo : GameState.Playing;
@@ -420,101 +381,42 @@ public partial class Main : Node2D
 
 	private void StartRound()
 	{
-		_round++;
-		_roundTime = _config.RoundTimeLimit;
+		_sim.StartRound();
 		_roundIntro = _config.RoundIntroDuration;
 
-		// The countdown phase (user): contestants MAY MOVE and pick a
-		// position while the hound waits at its spawn — the AI holds its
-		// spawn spot, the human steers freely; the stone and the carrier are
-		// revealed at GO (BeginPlay).
-		foreach (Player player in _players)
-		{
-			player.SimEnabled = !player.Eliminated;
-			player.HoldPosition = !player.IsHuman;
-			player.ResetPassCooldown(); // fresh round: no leftover cooldown
-			player.ResetTeleportCooldown(); // fresh round: no leftover blink cooldown
-		}
-		_hound.SimEnabled = false;
+		// Difficulty-scaled reaction: the hound's redirect reaction time mirrors
+		// the difficulty profile's ReactionTime.
+		_sim.Hound.ReactionTime = _config.Difficulty.ReactionTime;
+		_sim.Hound.Mode = ResolveHoundMode();
 
-		// Reposition survivors: clear of walls, rivals, and the hound's spawn.
-		// Sampling happens in the rect, but only circle-interior points pass
-		// (SampleSpawnPoint rejects the rect corners the circle cut away).
-		var spawnRect = _arena.Bounds.Grow(-90f);
-		var placed = new List<Vector2>();
-		foreach (Player player in _players)
-		{
-			if (player.Eliminated)
-			{
-				continue;
-			}
-			Vector2 pos = SampleSpawnPoint(spawnRect, placed, 80f, _houndSpawn, 160f);
-			player.GlobalPosition = pos;
-			player.Velocity = Vector2.Zero;
-			placed.Add(pos);
-		}
-
-		_hound.GlobalPosition = _houndSpawn;
-		_hound.Velocity = Vector2.Zero;
-		_hound.ResetForRound(_round, _config.Difficulty.HoundSpeedMult);
-		// User invariant: a fresh round (a bite) must start with a fresh
-		// KAMEHAME charge. The checks assert it (NoteRoundStart no-ops live).
+		// User invariant: a fresh round must start with a fresh KAMEHAME charge.
 		_checks.NoteRoundStart();
-		// Difficulty-scaled reaction (user): the hound's redirect reaction time
-		// mirrors the difficulty profile's ReactionTime (Hard fast, Easy slow).
-		_hound.HoundReactionTime = _config.Difficulty.ReactionTime;
-		_hound.Mode = ResolveHoundMode();
-		_arena.ApplyVariant(_round); // palette rotates per round (grass/ice/lava/dirt)
 
-		// The stone stays hidden until GO, and there is no carrier yet.
-		_stone.Visible = false;
-		_hound.Target = null;
-
-		_hud.Update(_round, RoundLabel());
+		_arenaView.ApplyVariant(_sim.Round); // palette rotates per round
+		_hud.Update(_sim.Round, RoundLabel());
 	}
 
-	/// GO! — the countdown ended: reveal a random carrier among the
-	/// survivors, hand them the stone, and the hound starts moving (user:
-	/// everyone picked a position first).
+	/// GO! — the countdown ended: reveal a random carrier, hand them the stone,
+	/// and the hound starts moving.
 	private void BeginPlay()
 	{
-		// Random carrier among the survivors (WC3: "a random player begins each
-		// round holding the felstone").
-		var survivors = _players.Where(p => !p.Eliminated).ToList();
-		// Catch check: force a DETERMINISTIC holder that HOLDS (ForceHold — it
-		// never passes) so the hound's convergence on a kiting carrier is
-		// testable. Normal play picks a random carrier.
-		Player holder = _checks.IsCatchCheck
-			? survivors[0]
-			: survivors[_config.Rng.Next(survivors.Count)];
-		foreach (Player player in _players)
-		{
-			player.IsHolder = false;
-			player.HoldPosition = false;
-			player.ForceHold = _checks.IsCatchCheck && ReferenceEquals(player, holder);
-		}
-		holder.IsHolder = true;
-		_hound.Target = holder;
-		_stone.AttachTo(holder); // AttachTo makes the stone visible again
-		_hound.SimEnabled = true;
-
-		_hud.Update(_round, RoundLabel());
-		GD.Print($"[round {_round}] carrier: {holder.PlayerName} (hound base speed {Mathf.RoundToInt(_hound.BaseRoundSpeed)}, mode {_hound.Mode})");
+		_sim.BeginPlay();
+		SimPlayer holder = _sim.Players[_sim.Stone.HolderIndex];
+		_hud.Update(_sim.Round, RoundLabel());
+		GD.Print($"[round {_sim.Round}] carrier: {holder.Name} (hound base speed {Mathf.RoundToInt(_sim.Hound.BaseRoundSpeed)}, mode {_sim.Hound.Mode})");
 	}
 
 	private string RoundLabel() =>
-		$"{_config.Difficulty.Name} · hound {_hound.Mode} · {_arena.CurrentVariantName}";
+		$"{_config.Difficulty.Name} · hound {_sim.Hound.Mode} · {_arenaView.CurrentVariantName}";
 
 	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
-	/// rolls per round with weights by difficulty (Easy = mostly straight-line,
-	/// Hard = all three modes in play).
+	/// rolls per round with weights by difficulty.
 	private HoundMode ResolveHoundMode()
 	{
 		if (_config.HoundModeChoice != HoundMode.Mix)
 		{
 			return _config.HoundModeChoice;
 		}
-
 		double roll = _config.Rng.NextDouble();
 		if (_config.Difficulty.HoundSpeedMult < 0.9f)
 		{
@@ -527,220 +429,109 @@ public partial class Main : Node2D
 		return roll < 0.4 ? HoundMode.Seek : (roll < 0.8 ? HoundMode.Intercept : HoundMode.CutOff);
 	}
 
-	private Vector2 SampleSpawnPoint(Rect2 area, List<Vector2> placed, float minPlayerDistance, Vector2 houndSpawn, float minHoundDistance)
-	{
-		for (int attempt = 0; attempt < 80; attempt++)
-		{
-			Vector2 candidate = new Vector2(
-				(float)(_config.Rng.NextDouble() * (area.End.X - area.Position.X) + area.Position.X),
-				(float)(_config.Rng.NextDouble() * (area.End.Y - area.Position.Y) + area.Position.Y));
+	// ---------- The hot potato (input routing -> sim) ----------
 
-			// The arena is a circle inscribed in the sampling rect: reject
-			// candidates outside it (with body-radius clearance for the walls).
-			bool tooClose = !_arena.IsInside(candidate, 50f) ||
-				candidate.DistanceTo(houndSpawn) < minHoundDistance;
-			foreach (Vector2 other in placed)
-			{
-				if (candidate.DistanceTo(other) < minPlayerDistance)
-				{
-					tooClose = true;
-					break;
-				}
-			}
-			if (!tooClose)
-			{
-				return candidate;
-			}
-		}
-		// Fallback: arena centre offset upward (rarely reached).
-		return area.GetCenter() + new Vector2(0f, -100f);
-	}
-
-	private void SetSimulation(bool enabled)
-	{
-		foreach (Player player in _players)
-		{
-			player.SimEnabled = enabled && !player.Eliminated;
-		}
-		_hound.SimEnabled = enabled;
-	}
-
-	// ---------- The hot potato ----------
-
-	/// Execute a pass from the given carrier: the stone flies to the chosen
-	/// receiver and the hound retargets THE MOMENT the stone leaves a hand -
-	/// that redirect is the "sling".
-	private void RequestPass(Player from)
+	/// Human pass (Space / PASS pad / left-click): aim with the cursor. The sim
+	/// validates + executes; the Passed event fires the SFX + log.
+	private void RequestPass(int fromIndex)
 	{
 		if ((_state != GameState.Playing && _state != GameState.Demo) || _roundIntro > 0f)
 		{
 			return;
 		}
-		if (_stone.State != FelStoneState.Held || _stone.Holder != from)
+		if (_sim.Stone.State != FelStoneState.Held || _sim.Stone.HolderIndex != fromIndex)
 		{
 			return;
 		}
-
-		// Pass-skill cooldown (user): the thrower just threw — while the
-		// cooldown runs they CANNOT pass again. Humans get a soft "denied"
-		// blip (rate-limited); AI carriers are gated in Player.TryPass instead.
-		if (from.PassCooldown > 0f)
+		// Pass-skill cooldown: the thrower just threw — while it runs they
+		// CANNOT pass again. Humans get a soft "denied" blip (rate-limited).
+		if (_sim.Players[fromIndex].PassCooldown > 0f)
 		{
-			if (from.IsHuman && _denyBlip <= 0f)
+			if (_sim.Players[fromIndex].IsHuman && _denyBlip <= 0f)
 			{
-				_sfx.BlockedPass(from.GlobalPosition);
-				_denyBlip = 0.45f;
+				_sfx.BlockedPass(_sim.Players[fromIndex].Position);
+				_denyBlip = DenyBlipSeconds;
 			}
 			return;
 		}
-
-		// Human passes aim with the cursor (user): the stone goes to the
-		// contestant closest to the mouse; AI keeps its calculated choice.
-		Player? target = from.IsHuman ? ChooseTargetAtMouse(from) : ChoosePassTarget(from);
-		if (target == null)
+		int target = _sim.Players[fromIndex].IsHuman
+			? _sim.ChooseTargetAtCursor(fromIndex, GetGlobalMousePosition())
+			: _sim.ChoosePassTarget(fromIndex);
+		if (target < 0)
 		{
 			return;
 		}
-
-		from.IsHolder = false;
-		_stone.FlyTo(target);
-		_sfx.Throw(from.GlobalPosition); // the sling's whoosh (user)
-		_hound.Target = target;
-		// The sling (user): the moment the stone leaves a hand, the hound
-		// REACTS to the redirect — it keeps its old heading for a short
-		// difficulty-scaled reaction time, then commits to the new target
-		// (the drift/carve resumes from there on later ticks).
-		_hound.ReactToRedirect();
-		_stats.Passes++;
-		// The throw starts the pass-skill cooldown (user): the countdown ring
-		// runs on the thrower; if the stone comes back before it ends, they run.
-		from.StartPassCooldown();
-		// Verbose pass log lives in CheckRunner (physics/gameplay checks only).
-		_checks.LogPass(from, target);
+		_sim.ExecutePass(fromIndex, target);
 	}
 
-	/// Human teleport entry (E key action + right-click + BLINK pad): gated to
-	/// live play outside the countdown; a blink attempted during its cooldown
-	/// gets a rate-limited "denied" blip (same pattern as a blocked pass).
+	private void OnSimPassed(int from, int to)
+	{
+		_sfx.Throw(_sim.Players[from].Position);
+		_checks.LogPass(from, to);
+	}
+
+	private void OnSimCaught(int receiver)
+	{
+		// Catch feedback: a distinct chime when YOU receive the stone.
+		if (_sim.Players[receiver].IsHuman)
+		{
+			_sfx.CatchYou(_sim.Players[receiver].Position);
+		}
+		else
+		{
+			_sfx.CatchOther(_sim.Players[receiver].Position);
+		}
+	}
+
+	private void OnSimBlinked(Vector2 at) => _sfx.Blink(at);
+
+	private void OnSimBlinkDenied(int index)
+	{
+		if (_tpDenyBlip <= 0f)
+		{
+			_sfx.BlockedPass(_sim.Players[index].Position);
+			_tpDenyBlip = DenyBlipSeconds;
+		}
+	}
+
+	/// Human teleport entry (E key + right-click + BLINK pad): gated to live
+	/// play outside the countdown; the sim checks the cooldown and fires the blink.
 	private void HumanTeleport()
 	{
 		if (_state != GameState.Playing || _roundIntro > 0f)
 		{
 			return;
 		}
-		Player p1 = _players[0];
-		if (!p1.TeleportReady)
+		SimPlayer p1 = _sim.Players[0];
+		Vector2 destination;
+		if (!TouchDevice)
 		{
-			if (_tpDenyBlip <= 0f)
-			{
-				_sfx.BlockedPass(p1.GlobalPosition);
-				_tpDenyBlip = 0.45f;
-			}
-			return;
-		}
-		p1.TryTeleportHuman();
-	}
-
-	private void OnStoneArrived(FelStone stone)
-	{
-		if (_stone.State != FelStoneState.Flying)
-		{
-			return; // stale/duplicate arrival
-		}
-
-		Player? receiver = stone.FlyTarget;
-		if (receiver == null || receiver.Eliminated)
-		{
-			// No valid receiver: hand the stone to a random survivor.
-			var survivors = _players.Where(p => !p.Eliminated).ToList();
-			receiver = survivors.Count > 0
-				? survivors[_config.Rng.Next(survivors.Count)]
-				: _players[0];
-		}
-
-		receiver.IsHolder = true;
-		_stone.AttachTo(receiver);
-		_hound.Target = receiver;
-		_hound.ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
-
-		// Catch feedback (user): a distinct chime when YOU receive the
-		// stone — a soft thud for everyone else.
-		if (receiver.IsHuman)
-		{
-			_sfx.CatchYou(receiver.GlobalPosition);
+			destination = GetGlobalMousePosition();
 		}
 		else
 		{
-			_sfx.CatchOther(receiver.GlobalPosition);
+			Vector2 dir = HumanMoveVector();
+			if (dir.LengthSquared() < 0.001f)
+			{
+				return; // not steering: nowhere to blink
+			}
+			destination = p1.Position + dir.Normalized() * TouchBlinkDistance;
 		}
+		_sim.TryHumanTeleport(0, destination);
 	}
 
-	/// The human's aim (user): the contestant closest to the mouse cursor —
-	/// the cursor is what you point with, so "click near who you want the
-	/// stone". The passer and the eliminated are excluded; if there is
-	/// nobody else, fall back to the calculated choice.
-	private Player? ChooseTargetAtMouse(Player from)
+	/// A bite (or the round-timeout "stone burn"): the sim already updated lives /
+	/// elimination / stats and raised this event; Main owns the round flow + the
+	/// hound's elastic squash impulse.
+	private void OnSimBitten(int victimIndex, string reason)
 	{
-		Vector2 mouse = from.GetGlobalMousePosition();
-		Player? best = null;
-		float bestDist = float.MaxValue;
-		foreach (Player candidate in _players)
+		SimPlayer victim = _sim.Players[victimIndex];
+		_houndView.OnBite(); // elastic squash impulse on the hound
+		GD.Print($"[bite] {victim.Name} {reason} - lives left: {victim.Lives}");
+
+		if (victim.Eliminated)
 		{
-			if (candidate == from || candidate.Eliminated)
-			{
-				continue;
-			}
-			float d = candidate.GlobalPosition.DistanceTo(mouse);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = candidate;
-			}
-		}
-		return best ?? ChoosePassTarget(from);
-	}
-
-	/// Pass-target choice blends "nearest to me" (safe hand-off) with "farthest
-	/// from the hound" (best sling geometry), weighted by the profile's smarts.
-	private Player? ChoosePassTarget(Player from)
-	{
-		float smarts = from.IsHuman ? AiProfile.Normal.TargetSmarts : from.Profile.TargetSmarts;
-
-		Player? best = null;
-		double bestScore = double.NegativeInfinity;
-		foreach (Player candidate in _players)
-		{
-			if (candidate == from || candidate.Eliminated)
-			{
-				continue;
-			}
-			double houndDist = _hound.GlobalPosition.DistanceTo(candidate.GlobalPosition);
-			double fromDist = from.GlobalPosition.DistanceTo(candidate.GlobalPosition);
-			double score = smarts * houndDist - (1f - smarts) * fromDist;
-			if (score > bestScore)
-			{
-				bestScore = score;
-				best = candidate;
-			}
-		}
-		return best;
-	}
-
-	/// A bite (or the round-timeout "stone burn"): the carrier loses a life.
-	private void Bite(Player victim, string reason)
-	{
-		_stats.Bites++;
-		_stats.RoundsCompleted++;
-		_hound.OnBite(); // elastic squash impulse on the hound
-		victim.Flash();  // red flash feedback on the victim
-		victim.Lives--;
-		victim.IsHolder = false;
-		GD.Print($"[bite] {victim.PlayerName} {reason} - lives left: {victim.Lives}");
-
-		if (victim.Lives <= 0)
-		{
-			victim.Eliminate();
-			GD.Print($"[out] {victim.PlayerName} is eliminated - the rest spend eternity in hell");
+			GD.Print($"[out] {victim.Name} is eliminated - the rest spend eternity in hell");
 		}
 
 		if (Survivors() <= 1)
@@ -749,28 +540,28 @@ public partial class Main : Node2D
 		}
 		else if (_config.Mode != RuntimeMode.HeadlessCheck)
 		{
-			// User: everyone sees WHO got bitten for ~2 s before the next
-			// round starts. Headless checks skip the beat (no budget churn).
+			// User: everyone sees WHO got bitten for ~2 s before the next round.
 			StartBiteMessage(victim);
 		}
 		else
 		{
+			// Headless: straight to the next round (Main's StartRound resets the
+			// countdown + hound reaction + HUD; the sim does the gameplay reset).
 			StartRound();
 		}
 	}
 
 	/// User: a bite pauses the match so EVERY contestant sees who was bitten
-	/// (~2 s), then the next round starts. The sim is frozen during the beat
-	/// (nobody moves, no re-bite); the message shows, then StartRound.
-	private void StartBiteMessage(Player victim)
+	/// (~2 s), then the next round starts. The sim is frozen during the beat.
+	private void StartBiteMessage(SimPlayer victim)
 	{
-		SetSimulation(false); // freeze: a clean static beat, no re-bite
-		_hud.SetBiteMessage($"{victim.PlayerName} was bitten!");
+		_sim.SetSimulationEnabled(false); // freeze: a clean static beat, no re-bite
+		_hud.SetBiteMessage($"{victim.Name} was bitten!");
 		_biteMessageTimer = BiteMessageSeconds;
-		GD.Print($"[bite-message] {victim.PlayerName} was bitten - message {BiteMessageSeconds}s");
+		GD.Print($"[bite-message] {victim.Name} was bitten - message {BiteMessageSeconds}s");
 	}
 
-	private int Survivors() => _players.Count(p => !p.Eliminated);
+	private int Survivors() => _sim.Players.Count(p => !p.Eliminated);
 
 	/// Leave the demo: back to the menu, simulation frozen, stick released.
 	private void ExitDemo()
@@ -781,14 +572,12 @@ public partial class Main : Node2D
 		ExitToMenu();
 	}
 
-	/// Back to the menu from anywhere live (demo or manual play): simulation
-	/// frozen, menu shown, stick released, overlays cleared. (User: manual
-	/// play used to have no way out — Esc now bails at any time.)
+	/// Back to the menu from anywhere live: simulation frozen, menu shown.
 	private void ExitToMenu()
 	{
 		_demo = false;
 		_state = GameState.Menu;
-		SetSimulation(false);
+		_sim.SetSimulationEnabled(false);
 		_menuIdle = 0f;
 		ShowMenu();
 		_hud.SetDemo(false);
@@ -799,26 +588,23 @@ public partial class Main : Node2D
 	private void EndGame()
 	{
 		_state = GameState.GameOver;
-		SetSimulation(false);
+		_sim.SetSimulationEnabled(false);
 		if (_demo)
 		{
-			// Demo/training loop: restart the all-AI game after a short beat so
-			// the watchdog keeps running (headless --check-demo) or the attract
-			// mode keeps playing (in-game demo / --demo launch).
 			_demoRestart = 3f;
 		}
 		_touchStick.Active = false;
 
-		Player? winner = _players.FirstOrDefault(p => !p.Eliminated);
+		SimPlayer? winner = _sim.Players.FirstOrDefault(p => !p.Eliminated);
 		string message = winner == null
 			? "Mutual destruction. Nobody goes home."
-			: winner == _players[0]
+			: winner == _sim.Players[0]
 				? "YOU SURVIVE! Sent back to earth - the fellhounds go hungry."
-				: $"{winner.PlayerName} survives... the rest spend eternity in hell.";
+				: $"{winner.Name} survives... the rest spend eternity in hell.";
 
 		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again");
 		_gameOverOverlay.ShowOverlay();
-		GD.Print($"[gameover] winner: {(winner?.PlayerName ?? "none")} after {_round} rounds");
+		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
 	}
 
 	// ---------- Frame loop ----------
@@ -845,7 +631,6 @@ public partial class Main : Node2D
 		switch (_state)
 		{
 			case GameState.Menu:
-				// Attract mode: after a while idle on the menu, the AI plays itself.
 				_menuIdle += dt;
 				if (_menuIdle >= MenuAutoDemoSeconds)
 				{
@@ -877,8 +662,6 @@ public partial class Main : Node2D
 
 			case GameState.Playing:
 			case GameState.Demo:
-				// Esc: bail a live match back to the menu (user: manual play
-				// had no way out until this existed).
 				if (Input.IsActionJustPressed("to_menu"))
 				{
 					ExitToMenu();
@@ -887,7 +670,6 @@ public partial class Main : Node2D
 
 				if (_state == GameState.Demo)
 				{
-					// Leave the demo: back to the menu (any pass input).
 					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("demo"))
 					{
 						ExitDemo();
@@ -902,85 +684,57 @@ public partial class Main : Node2D
 					}
 				}
 
-				// Post-bite message beat (user): the sim is frozen and everyone
-				// sees who got bitten for ~2 s; when it elapses the next round
-				// starts. Bite detection / input are skipped during the beat.
+				// Post-bite message beat: the sim is frozen; when it elapses the
+				// next round starts.
 				if (_biteMessageTimer > 0f)
 				{
 					_biteMessageTimer -= dt;
 					if (_biteMessageTimer <= 0f)
 					{
 						_biteMessageTimer = 0f;
-						_hud.SetBiteMessage(""); // clear the message
-						StartRound();            // next round (countdown + reposition)
+						_hud.SetBiteMessage("");
+						StartRound();
 					}
 					else
 					{
-						_hud.Update(_round, RoundLabel());
+						_hud.Update(_sim.Round, RoundLabel());
 					}
 					break;
 				}
 
 				if (_roundIntro > 0f)
 				{
-					// The countdown (user): a big 3-2-1 while everyone picks
-					// a position; the hound waits until GO.
+					// The countdown: a big 3-2-1 while everyone picks a position.
 					_roundIntro -= dt;
 					if (_roundIntro <= 0f)
 					{
 						BeginPlay();
-						_hud.SetCountdown("GO!"); // flashes, then auto-clears
+						_hud.SetCountdown("GO!");
 					}
 					else
 					{
 						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString());
-						_hud.Update(_round, RoundLabel());
+						_hud.Update(_sim.Round, RoundLabel());
 					}
 					break;
 				}
 
-				// The round timer only exists when a limit is set (the
-				// headless-check accelerator). Normal play is
-				// last-man-standing: no timer, rounds end by bites alone.
-				if (_config.RoundTimeLimit > 0f)
-				{
-					_roundTime -= dt;
-				}
-
 				// Human pass (the pad fires the same action on touch) — never in demo.
 				if (_state == GameState.Playing &&
-					_players[0].IsHolder && _stone.State == FelStoneState.Held &&
+					_sim.Stone.State == FelStoneState.Held && _sim.Stone.HolderIndex == 0 &&
 					Input.IsActionJustPressed("pass_p1"))
 				{
-					RequestPass(_players[0]);
+					RequestPass(0);
 				}
 
-				// Human teleport (the BLINK pad fires the same action on touch)
-				// — never in demo; the countdown gate lives in HumanTeleport.
+				// Human teleport (the BLINK pad fires the same action on touch).
 				if (_state == GameState.Playing &&
 					Input.IsActionJustPressed("teleport_p1"))
 				{
 					HumanTeleport();
 				}
 
-				// Bite: hound reaches the carrier while the stone is held.
-				if (_stone.State == FelStoneState.Held && _stone.Holder is Player carrier)
-				{
-					if (_hound.Bites(carrier))
-					{
-						_stats.HoundBites++;
-						Bite(carrier, "was bitten");
-					}
-					else if (_config.RoundTimeLimit > 0f && _roundTime <= 0f)
-					{
-						// Anti-idle rule (v3.42) — only when a round limit is
-						// set (the headless-check accelerator). Normal play is
-						// last-man-standing: no timer burn.
-						Bite(carrier, "was burned by the stone (timeout)");
-					}
-				}
-
-				_hud.Update(_round, RoundLabel());
+				_hud.Update(_sim.Round, RoundLabel());
 				break;
 
 			case GameState.GameOver:
@@ -1005,30 +759,24 @@ public partial class Main : Node2D
 		}
 	}
 
-	/// Mouse input (user): a left click PASSES and a right click TELEPORTS
-	/// during play — gameplay only. Handled here, NOT as action events, so the
-	/// menu stays exactly as it is (buttons + Space; a click on Difficulty must
-	/// not start the game) and the demo keeps its Space/tap-to-exit. Touch
-	/// devices are skipped: taps belong to the stick + pads there.
+	/// Mouse input: a left click PASSES and a right click TELEPORTS during play.
+	/// Gameplay only; the menu and demo keep their own handling.
 	public override void _UnhandledInput(InputEvent @event)
 	{
 		if (_quitForHelp || DisplayServer.IsTouchscreenAvailable() || _state != GameState.Playing)
 		{
 			return;
 		}
-		// MOUSE_BUTTON_LEFT = 1, RIGHT = 2; the 4.7 C# binding exposes
-		// ButtonIndex without the MouseButtonIndex enum name in scope — compare
-		// as int.
 		if (@event is InputEventMouseButton { Pressed: true } btn)
 		{
 			int button = (int)btn.ButtonIndex;
 			if (button == 1)
 			{
-				RequestPass(_players[0]); // validates holder/stone/intro internally
+				RequestPass(0);
 			}
 			else if (button == 2)
 			{
-				HumanTeleport(); // validates state/countdown/cooldown internally
+				HumanTeleport();
 			}
 		}
 	}
@@ -1039,12 +787,47 @@ public partial class Main : Node2D
 		{
 			return;
 		}
-		// Per-frame physics-quality sampling lives in CheckRunner (speed caps
-		// only — the interpenetration assertion was removed: contestants move
-		// through each other by design); the physics check asserts its counters.
+		// The simulation ticks the gameplay during live play; the views are then
+		// synced from the sim state (positions) for rendering.
 		if (_state == GameState.Playing || _state == GameState.Demo)
 		{
+			_sim.Tick((float)delta, new InputState { Move = HumanMoveVector() });
+			SyncViews();
+			// Per-frame physics-quality sampling (speed caps) reads the sim.
 			_checks.SamplePhysicsQuality();
 		}
+	}
+
+	/// Sync the view adapters from the simulation state (positions only — the
+	/// views own their own visual animation in their _Process/_Draw).
+	private void SyncViews()
+	{
+		for (int i = 0; i < _playerViews.Count; i++)
+		{
+			_playerViews[i].GlobalPosition = _sim.Players[i].Position;
+		}
+		_houndView.GlobalPosition = _sim.Hound.Position;
+		_stoneView.GlobalPosition = _sim.Stone.Position;
+		_stoneView.Visible = _sim.Stone.Visible;
+	}
+
+	/// Human movement steer (player 0): keyboard wins, then mouse-follow, then
+	/// the touch stick. Feeds the simulation's InputState.
+	private Vector2 HumanMoveVector()
+	{
+		Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
+		if (keyboard.LengthSquared() > 0.001f)
+		{
+			return keyboard;
+		}
+		if (!TouchDevice)
+		{
+			Vector2 toMouse = GetGlobalMousePosition() - _sim.Players[0].Position;
+			if (toMouse.LengthSquared() > MouseDeadZone * MouseDeadZone)
+			{
+				return toMouse.Normalized();
+			}
+		}
+		return _touchStick?.Direction ?? Vector2.Zero;
 	}
 }

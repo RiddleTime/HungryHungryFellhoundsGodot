@@ -103,7 +103,7 @@ public sealed class PlayerBrain
 			return;
 		}
 		float biteRange = MatchSimulation.HoundRadius + MatchSimulation.PlayerRadius;
-		float closing = Mathf.Max(60f, Hound.CurrentSpeed - PlayerSpeed * p.Profile.SpeedMult);
+		float closing = Mathf.Max(60f, _sim.HoundCurrentSpeed() - PlayerSpeed * p.Profile.SpeedMult);
 		float timeToBite = (p.Position.DistanceTo(Hound.Position) - biteRange) / closing;
 		if (timeToBite > TeleportBiteMargin)
 		{
@@ -155,7 +155,7 @@ public sealed class PlayerBrain
 		// Calculated release: how long until the hound reaches us at its
 		// CURRENT (charged) closing speed?
 		float biteRange = MatchSimulation.HoundRadius + MatchSimulation.PlayerRadius;
-		float closing = Mathf.Max(60f, Hound.CurrentSpeed - PlayerSpeed * p.Profile.SpeedMult);
+		float closing = Mathf.Max(60f, _sim.HoundCurrentSpeed() - PlayerSpeed * p.Profile.SpeedMult);
 		float timeToBite = (p.Position.DistanceTo(Hound.Position) - biteRange) / closing;
 		bool danger = timeToBite <= ReleaseMargin;
 

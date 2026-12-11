@@ -63,6 +63,9 @@ public sealed class SimPlayer
 	public float Flash;           // s of red bite flash left
 	public Vector2 EchoPos;       // spot the last blink left from
 	public float EchoTimer;       // s left of the departure echo
+
+	/// The last steer direction this tick (view faces the movement direction).
+	public Vector2 LastSteer = Vector2.Right;
 }
 
 /// The felhound's gameplay state. Heading-based carve: it runs where its body

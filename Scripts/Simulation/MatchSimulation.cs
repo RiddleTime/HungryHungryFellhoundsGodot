@@ -75,6 +75,17 @@ public sealed class MatchSimulation
 
 	public void AddPlayer(SimPlayer player) => Players.Add(player);
 
+	/// Freeze / unfreeze the simulation (menu / round intro / the post-bite
+	/// message beat). Eliminated players stay frozen; the hound follows.
+	public void SetSimulationEnabled(bool enabled)
+	{
+		foreach (SimPlayer p in Players)
+		{
+			p.SimEnabled = enabled && !p.Eliminated;
+		}
+		Hound.SimEnabled = enabled;
+	}
+
 	/// Reset for a brand-new match: lives, holder flags, elimination.
 	public void ResetMatch()
 	{
@@ -399,6 +410,7 @@ public sealed class MatchSimulation
 			}
 
 			Vector2 direction = p.IsHuman ? input.Move : Brain.Steer(p, dt);
+			p.LastSteer = direction;
 
 			// Acceleration-limited movement (manual integration): velocity
 			// approaches the steer target instead of snapping — momentum feel,
