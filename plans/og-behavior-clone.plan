@@ -161,21 +161,40 @@ Status: Complete (user moved to release)
 Demo shown with visible console (resized OG-proportion entities, default drifting feel, charge layer kept). User played it and directed the release at 0.6.2.0 — feel accepted for shipping. Demo instance closed; PC idle. A/B OG-fidelity flags (--og-fidelity / --instant-pass) remain available for future comparison.
 
 ## Phase 10: Landing & Release
-Status: In progress
+Status: Complete
 - [x] Version bumped 0.6.1.0 -> **0.6.2.0** in BOTH fields (csproj `<Version>`, project.godot `config/version`) BEFORE the PR (small bump for this batch per user: "no 0.7 but a 0.6.+").
 - [x] PR #34 `og-behavior-clone` -> `dev` FIRST (user rule: dev first), merged (dev head `82268aa`).
 - [x] Batch PR #35 `dev` -> `main`; CI run 48913566157 green on head sha `82268aa`; merged (main head `c4100c6`).
-- [x] Tag `v0.6.2.0` created on main head `c4100c6` via API (lightweight path; explicit user go-ahead: "go to release"). Release build in flight — publish confirmation pending.
-- [x] Local `dev` synced with `main` (`git merge --ff-only origin/main` -> `c4100c6`).
+- [x] Tag `v0.6.2.0` created on main head `c4100c6` via API (lightweight path; explicit user go-ahead: "go to release"). Release PUBLISHED: `prerelease=False`, 2 zip assets attached.
+- [x] Local `dev` synced with `main` (`git merge --ff-only origin/main` -> `c4100c6`); one plan-only local commit (`fe6c19d`) rides the next batch.
 
 ### Verification Plan
 - PR CI green on the dev->main head sha; merge; release published (prerelease=False, zips attached); dev synced with main.
 
 ### Phase Summary
-_(write when release publish confirmed)_
+Batch landed dev-first per the user rule: PR #34 (`og-behavior-clone` -> `dev`) merged at `82268aa`; batch PR #35 (`dev` -> `main`) CI-green and merged at `c4100c6`; lightweight tag `v0.6.2.0` cut on main's head via API; release published with both export zips. Local `dev` fast-forwarded to `main` plus one plan-progress commit. Release title = tag only, commit-based notes, ASCII-sanitized (settled pipeline).
 
 ## Final Recap
-_(write when all phases complete)_
+The OG behavior-clone plan is COMPLETE (Phases 0-10). What was achieved, from the FULL LemexWC3 showcase video (1697 s @ 29.97 fps) + the recovered epicwar HHF 0.99 map JASS:
+
+1. **Sources settled** — showcase = main source (verified genuine OG gameplay); `hhf3.mp4` = secondary 60 fps recording; map JASS recovered via dependency-free brute-force zlib scan (tool: `tools/video-analysis/mpq-zlib-recover.py`).
+2. **Geometry calibrated** — recording is a 4:3 frame stretched to 16:9 → vertical squash k=0.75 from the natively-square inventory slot grid (measured 0.751-0.768, matches the exact theoretical factor); analysis divides y-distances by k; frames kept native.
+3. **Mechanics settled from map data** — OG pass = INSTANT item swap (spell cast, no projectile/flight); KAMEHAMEHA charge ramp (+0.09×k per 0.06 s) + 0.65 s burst on pass (map-backed → our charge layer is the matching choice, KEPT); hound = committed `deathcoil` chase with retarget guard; blink/teleport exists; round flow captured. Unit speeds gated (object data unrecoverable) → speeds video-derived.
+4. **Movement reference derived feel-first** — full-runtime scan (`og-events.csv`, `segment-index.md`) + per-frame tracking (`track-s1.csv`; noisy, documented) + robust aggregates (`og-reference.md`): player speeds ~200-300 true px/s corroborate PlayerSpeed 275; hound speed kept 310 (wide uncertainty); turn/kite kept as feel extensions. World-scale convention in engine-neutral WC3 world units (`world-scale.md`) for 3D portability.
+5. **Telemetry harness** — `Scripts/Telemetry/MotionTelemetry.cs` (ring-buffered per-tick motion + events, CSV/JSONL, off-by-default, zero-alloc off-path) wired into MatchSimulation/Main via `--telemetry[=PATH]`; `tools/compare/compare.py` diffs telemetry vs OG tracks.
+6. **Entity resize + A/B profiles** — measured OG proportions (arena:player ~17.4:1) → ×0.73 shrink: PlayerRadius 16, HoundRadius 19, StoneRadius 10, StoneHoldOffset 25; switchable `--og-fidelity` (committed chase) and `--instant-pass` (OG instant swap) profiles, both default OFF (current drifting/zip feel = fallback). Movement constants kept (already match measured ratios).
+7. **Verified + shipped** — all 4 headless checks green (default AND both profiles); demo shown with console, user played it and directed the release; landed dev-first (PR #34 -> #35), tag `v0.6.2.0`, release published.
+
+Key lesson honored: feel-first, NOT strict numeric fidelity (v0.5.3.0 history) — measurements are reference; the shipped feel is the user-playtested default, with OG-fidelity A/B flags available for future comparison.
 
 ## Deployment Plan
-_(write when all phases complete)_
+- **Shipped artifact**: GitHub Release `v0.6.2.0` on `main` (`c4100c6`) — title = tag only, commit-based notes; Windows + Linux export zips attached (C# exports = binary + .pck + data folder; no player prerequisite, Steam-friendly).
+- **Versioning**: 0.6.2.0 in csproj `<Version>` + project.godot `config/version` (kept in sync); next batch gets a small bump (0.6.3.0) per user rule.
+- **Branch state**: `dev` = `main` + plan-progress commit `fe6c19d` (rides the next batch PR). No stray Godot processes; PC idle after demo close.
+- **How to run**: `dotnet build` then launch via the mono console binary (`--path . --demo` with Start-Process for the visible console; no auto-kill). Checks: `--check-physics` / `--check-gameplay --round-time 8` / catch / demo (tick-counted budgets 6/30/20/40 s).
+- **Continuation points** (zero-context ready):
+  - 3D end-goal: movement/pass constants are engine-neutral (WC3 world units per `world-scale.md`); the sim layer (MatchSimulation + Telemetry) ports cleanly — build the 3D scene on the same tick model.
+  - Multiplayer: sim is fixed-step/deterministic-friendly; network layer via Godot MultiplayerAPI/ENet or dedicated server (no Steamworks).
+  - OG-fidelity comparison: `--og-fidelity` / `--instant-pass` + `--telemetry` + `tools/compare/compare.py` for measured A/B vs `tools/video-analysis/track-s1.csv`.
+  - Further tracking segments (S2-S8) can be extracted/tracked with `track.py` for tighter speed stats when needed.
+  - Release cadence: batch per AGENTS.md — ask the user before any release; small bumps for small batches; one PR -> one CI run -> merge -> tag per batch.
