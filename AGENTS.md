@@ -142,16 +142,21 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.1.0`
-(Phase 4 input-type-options batch: InputMode enum + InputOptions persistence
-(user://input.json, device-default fallback); Settings sub-menu — SETTINGS
-(S) -> Controls / Graphics, smooth edges migrated into Settings > Graphics;
-mode-driven input router — Keyboard+mouse = keyboard move + mouse aims/clicks
-(NO mouse-follow steering), Mouse-only = mouse-follow + clicks, Keyboard-only /
-Touch aim along the facing; touch UI forceable on any device (built always,
-shown only in Touch mode + live play); per-mode control hints in menu hint /
-HUD status card / Settings description. Cut via PR #33 -> tag `v0.6.1.0`,
-main `3c73daf`. `dev` is in sync with `main` past that release. Notes: the
+**Current state snapshot (update when it changes):** version `0.6.3.0`
+(OG behavior-clone batch: replicating OG "Hungry Hungry Felhounds" movement
+from the FULL showcase video + recovered epicwar map JASS — video-analysis
+tooling under `tools/video-analysis/` (k=0.75 squash calibration, event scan,
+tracking, og-map-data/og-reference/world-scale notes), telemetry harness
+(`MotionTelemetry`, `--telemetry[=path]`, off-by-default) + `tools/compare/
+compare.py`, OG committed chase (`--og-fidelity`) is now the DEFAULT hound
+movement; `--drift-feel` opts back into the legacy drifting carve;
+`--instant-pass` (OG instant swap) stays default OFF,
+entity resize to measured OG proportions ×0.73 (player 16 / hound 19 / stone
+10, hold-offset 25). Plan `plans/og-behavior-clone.plan` COMPLETE (Phases
+0-10, Final Recap + Deployment Plan filled). Cut via PR #34
+(og-behavior-clone→dev, `82268aa`) + PR #35 (dev→main, CI green) -> tag
+`v0.6.2.0`, main `c4100c6`; release published (2 zips, prerelease=False).
+Local `dev` carries the 0.6.3.0 batch (OG committed-chase default). Notes: the
 v0.5.10.0 release-run first attempt
 hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
 + full rerun published cleanly; patching a release body containing the ×
@@ -173,8 +178,9 @@ round start; mouse modes = jump straight to the cursor, touch / keyboard-only
 away from the hound's
 projected spot when time-to-bite ≤ 0.5 s — disabled in headless checks via
 `TeleportEnabled` for determinism; violet countdown ring on every contestant +
-fading departure echo, redraw-gated like the pass ring); hound = the drifting/lazy carve
-(`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°, gaze tracks the ball
+fading departure echo, redraw-gated like the pass ring); hound = committed chase (OG default: kite 0, near-instant redirect); the
+legacy drifting carve (`MaxTurnRadius 200`, `MinTurnRate 1.25`, kite 10°)
+stays behind `--drift-feel`; gaze tracks the ball
 instantly, BaseSpeed 310 (+22/round, +3.5/s), snap recovery 30–60% with a charge-scaled ramp 300->500 px/s²); true-circle arena + hound-only
 outer band; mouse controls (cursor-follow + left-click pass aiming at the
 cursor-nearest contestant); procedural SFX (no audio assets); smooth-edges AA
