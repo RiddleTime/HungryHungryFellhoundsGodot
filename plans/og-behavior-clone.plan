@@ -19,18 +19,18 @@ Key constraints (from AGENTS.md + user decisions):
 - Tools available: `ffmpeg` 9.1, `yt-dlp`, Python 3.15.
 
 ## Phase 0: Source Acquisition
-Status: Not started
-- [ ] Download the FULL showcase video locally (native resolution, no re-encode): `yt-dlp -f "bv*+ba/b" -o "tools/video-analysis/src/hhf-showcase.mp4" "https://www.youtube.com/watch?v=nYePTS5gaXY"`.
-- [ ] `ffprobe` the video: record resolution, fps, duration (this defines the full runtime to scan).
-- [ ] Attempt OG map-file extraction as a BONUS source: wc3maps.com returned 403 to direct fetch — try w3reforged.com / hiveworkshop, or ask the user if they have a map file. If accessible, unpack the MPQ and read unit speeds + pass mechanics (Phase 1). If gated, skip and rely on the full video.
-- [ ] Confirm the video is genuine OG map gameplay (terrain/UI/models match an archived HHF version).
+Status: Complete
+- [x] Download the FULL showcase video locally (native resolution, no re-encode): already on disk from an earlier session at `tools/video-analysis/src/hhf-showcase.mp4.mkv` (yt-dlp native download); yt-dlp metadata confirms duration 1697 s and title/uploader (LemexWC3).
+- [x] `ffprobe` the video: showcase = 1920x1080, h264, 29.97 fps (30000/1001), 1697.24 s (full runtime); secondary `video-src/hhf3.mp4` = 1920x1080, 60 fps, 1085.70 s. Values recorded in `tools/video-analysis/source-notes.md`.
+- [x] Attempt OG map-file extraction as a BONUS source: wc3maps.com 403 re-confirmed; hiveworkshop gated; **epicwar open** → downloaded "Hungry Hungry Felhounds 0.99" (RaVeN.34, 2007, 32x32) to `tools/video-analysis/src/hhf-0.99.w3x`. Unpacked via brute-force zlib block scan (`mpq-zlib-recover.py`): `war3map.j` (77,812 B, tail truncated) + w3e/blp/doo/wtg members recovered. Unit speeds NOT recoverable (object data stored raw) → documented gated; video-derived speeds stand (Phase 5/6).
+- [x] Confirm the video is genuine OG map gameplay: frames `frames/phase0/showcase_t*.png` + `hhf3_t*.png` show the classic HHF arena/felhound/stone/UI; showcase = clan session on the lava arena; hhf3 verified as a DIFFERENT recording (different roster/session/arena variant/charge tags) → kept as secondary 60 fps source, showcase stays main.
 
 ### Verification Plan
-- `yt-dlp` exit 0; `ffprobe` prints resolution/fps/duration (record values).
-- Map file: either unpackable MPQ present, or documented as gated (fallback = video-only).
+- PASS: yt-dlp metadata fetch exit 0 (duration 1697 s == local file duration); `ffprobe` printed resolution/fps/duration for both videos (recorded above + in source-notes.md).
+- PASS: map file unpackable — MPQ present at offset 512 behind the 512-byte HM3W pre-header; contents recovered by zlib brute force (war3map.j + 4 binary members); unit-speed table documented as gated (no StormLib/smpq on this machine) per the plan's fallback clause.
 
 ### Phase Summary
-_(write when phase completes)_
+Sources settled: MAIN = full LemexWC3 showcase (`hhf-showcase.mp4.mkv`, 1697.24 s @ 29.97 fps, 1080p) — the entire runtime, verified genuine OG HHF gameplay by frame inspection. SECONDARY = `video-src/hhf3.mp4` (60 fps, 1085.7 s) — verified a DIFFERENT recording/session (charge-flavored variant), kept for extra high-fps tracking samples in Phase 3. BONUS map: epicwar HHF 0.99 w3x acquired; JASS script recovered via a dependency-free brute-force zlib block scan (tool committed at `tools/video-analysis/mpq-zlib-recover.py`); recovered script tail-truncated (final block needs MPQ tables) and object/unit speeds gated → speeds come from video measurement, not map data. Key decision: no StormLib/smpq toolchain on this machine, so MPQ extraction = zlib block brute force (works for zlib-compressed members; raw/other-compression members unavailable). Provenance + all ffprobe values in `tools/video-analysis/source-notes.md`.
 
 ## Phase 1: OG Map-Data Extraction (bonus source — only if map file accessible)
 Status: Not started
