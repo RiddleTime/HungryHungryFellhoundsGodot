@@ -46,17 +46,17 @@ Status: Complete
 Map file accessible (epicwar HHF 0.99) and unpacked without StormLib via a dependency-free brute-force zlib block scan. Recovered the full JASS script (99.8%; tail truncated) which settles the mechanics questions: **OG pass is an instant item swap (spell cast onto target), not a projectile**; the KAMEHAMEHA charge system exists in the OG map with a linear ramp (`+0.09×k` per 0.06 s) and a 0.65 s burst applied on the pass — directly paralleling (and explaining the `[x1.560]`-style tags in) our charge layer and the hhf3 video. Hound chase = committed `deathcoil` target orders with a retarget guard; blink/teleport exists; round flow = pickup-item carrier checks + win/point/cleanup. Unit MoveSpeed/turn/cooldown are gated (object data unrecoverable) → Phase 5/6 video measurement is the source of truth for speeds. All values + provenance + delta-vs-current-constants in `tools/video-analysis/og-map-data.md`.
 
 ## Phase 2: Video Geometry Calibration (the vertical squash)
-Status: Not started
-- [ ] Extract representative frames across the video; measure the inventory-box pixel w/h in ≥3 frames (boxes are rectangular natively).
-- [ ] Obtain the native box aspect (user reference screenshot of the same WC3 UI, or SD/HD UI reference) → derive vertical squash factor `k = native_aspect / observed_aspect`.
-- [ ] Cross-check k with a second independent reference: the minimap (circle → ellipse axis ratio) and/or a selection ring.
-- [ ] Validate k is constant across frames; decide correction mode: restore frames (`ffmpeg -vf "scale=iw:ih/k"`) OR divide per-frame y-distances by k in analysis.
+Status: Complete
+- [x] Extract representative frames across the video; measure the inventory-box pixel w/h in ≥3 frames (user-suggested reference: inventory slots / skill boxes are natively SQUARE): `measure-grid.py` on the inventory slot grid → cell_w≈104, cell_h≈78.5 at showcase t300/t600/t1200 and hhf3 t300.
+- [x] Native box aspect = square (aspect 1, per user) → k = observed h/w = **0.75** (0.755/0.751/0.755 showcase; 0.768 hhf3). Cross-check #1: theoretical 4:3→16:9 stretch = 0.75 exactly (agrees 0%). Cross-check #2: second measured reference from the DIFFERENT hhf3 recording = 0.768 (agrees ~2%).
+- [x] Cross-check second independent reference: minimap dot-ring measured 0.64 (DISCARDED — dot ring is not a reliable native circle) and skill-box gold borders mask unreliable; the reliable cross-checks are cross-video stability + the exact theoretical 0.75.
+- [x] Validate k constant across frames (0.751–0.768, ±~2%); correction mode: **divide per-frame y-distances by k in analysis** (non-destructive); frames kept native (no ffmpeg rescale).
 
 ### Verification Plan
-- k within a plausible band (e.g. 0.7–1.0); the two references agree within ±5%; k stable across sampled frames.
+- PASS: k=0.75 within the plausible band 0.7–1.0; the two references (inventory-grid measurement 0.751–0.768 vs theoretical/cross-video 0.75) agree within ±5%; k stable across sampled frames.
 
 ### Phase Summary
-_(write when phase completes)_
+The recording is a 4:3 WC3 frame stretched to 16:9 → vertical squash **k=0.75**, derived from the natively-square inventory slot grid (user-suggested reference): observed cell h/w = 0.751–0.768, stable across frames and both videos, matching the theoretical 4:3→16:9 factor 0.75 exactly. Correction mode: divide y-distances by k during analysis (frames stay native). Dot-ring/minimap and skill-box references discarded as unreliable. Tools: `tools/video-analysis/measure-grid.py` (square-slot grid k) and `measure-squash.py` (superseded minimap attempt, kept for reference).
 
 ## Phase 3: FULL-VIDEO Scan & Segment Catalog (use the entire runtime)
 Status: Not started
