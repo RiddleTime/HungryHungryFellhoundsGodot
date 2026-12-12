@@ -27,4 +27,9 @@ Thumbs.db
 
 # Reference video sources (not committed)
 *.mp4
+*.mkv
 video-src/
+
+# Video-analysis media (large; derived docs/scripts/CSVs stay in repo)
+tools/video-analysis/src/
+tools/video-analysis/frames/
