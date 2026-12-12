@@ -1,0 +1,199 @@
+# OG Movement-Physics & Charge Fidelity
+
+Replicate the original Warcraft III "Hungry Hungry Felhounds" movement physics
+**relative to map size**, the Kamehameha **activation delay**, and the **charge
+multiplier's actual effect** — then align the Godot replica's physics, charge
+semantics (literal OG), pass (instant), and procedural charge audio.
+
+Ground truth sources: recovered 0.99 map JASS (`tools/video-analysis/map-0.99/war3map.j`),
+video tracking (`tools/video-analysis/track-s1.csv`, segments S1–S8), world-scale
+calibration (`tools/video-analysis/world-scale.md`, k=0.75 squash), and the
+showcase video (`tools/video-analysis/src/hhf-showcase.mp4.mkv`).
+
+## Locked decisions (user, 2026-12-12)
+1. **First goal** = replicate hound + player physics vs map size, the ~7 s Kamehameha
+   activation gate, and how much the charge multiplier actually provides.
+2. **Charge = literal OG**: carrier charge meter (ramps after a ~7 s per-receive
+   hold-gate, ~1.5/s, uncapped), released as a **0.65 s hound displacement burst**
+   on pass; hound speed no longer scales with charge while held; tag on the carrier.
+3. **Verify first** against the showcase-era build before tuning.
+4. **Pass = instant by default** (stone teleports to receiver); lerp stays opt-in.
+5. **Charge audio = procedural, OG-aligned** (no assets; re-aim existing hum/blast/chant).
+
+## Honest caveats (do not over-claim)
+- **Exact OG move speeds / turn rates / acceleration / ability cooldowns are GATED**
+  (object data `war3map.w3u` / `Units/*.sl2` unrecoverable by current tooling).
+  Physics alignment uses **coarse, map-size-relative estimates** from video tracking,
+  not exact OG numbers. Player 275 already corroborates the video range (~200–300).
+- **Solid map data** (not gated): charge activation gate (~7 s), ramp (+0.09×level /
+  0.06 s → 1.5/s default, up to 7.5/s), pass burst (0.65 s), instant pass, committed
+  chase, 1 hound, catch, blink existence.
+- **Multiplier effect** (from JASS): during hold = display only (no movement); on pass
+  = forced hound displacement `O14130 × 50` units/s over 0.65 s (~`32.5 × O14130`
+  total lunge) in the hound's facing direction + camera noise `O14130 × 2`. Direction
+  (toward old vs new carrier) is ambiguous; uncapped magnitude may need a feel clamp.
+
+## Assumptions (confirm/correct before executing)
+- Literal-OG charge becomes the **default**, with the legacy feel reachable behind a
+  fidelity flag (mirrors `--og-fidelity` / `--drift-feel`).
+- Charge uses **default level 1 (1.5/s)**; the OG's selectable levels 2–5 are not
+  exposed initially (can be added later).
+- Small bump on release (`0.6.3.0` → `0.6.4.0`); **always ask the user before releasing**.
+
+## For Future Agents
+As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is done,
+set its status to `Complete` and write its **Phase Summary** (what was done, key
+decisions, anything needed to continue with zero context); run the phase's
+**Verification Plan** and record the result before moving on. When all phases are
+done, fill in **Final Recap** and **Deployment Plan**.
+
+---
+
+## Phase 0: Measure OG world scale, physics, activation gate, multiplier effect
+Status: Complete
+
+- [x] Measure arena inner diameter `D_wc3` from the tracked lava rim; confirm the
+      tileset/world-unit scale (1 tile = 128 world units; 32×32 spans 4096 across).
+      JASS extent hints: x −640…384, y −640…256; charge polar distances up to 400 units.
+      → D_wc3 ≈ 1200 world units (range ~850–1400); replica scale 0.467 px/unit.
+- [x] Measure **player + hound speeds** from S1–S8 tracking as **player body-lengths/s**
+      and **arena-fractions/s** (divide y by squash k=0.75 first). Coarse/gated — record
+      uncertainty (video p90 ~227 true px/s for hound; player ~200–300).
+      → Players ~200–300 true px/s ≈ 0.19 arena/s ≈ 3.3 body-len/s (corroborates 275);
+      hound bone-locked → keep 310 (±30%). Tracked S1 + new S2/S8.
+- [x] Measure OG **turn behaviour** (turn radius as arena-fraction) — coarse/gated.
+      → Not cleanly measurable (committed deathcoil chase); MaxTurnRadius 200 px =
+      0.36 arena-diameters (replica); keep current feel.
+- [x] Verify the **~7 s Kamehameha activation gate** (the 7×1 s hold-check chain in
+      `O23780`, lines ~1382–1424) against the showcase-era build; optionally recover a
+      later-version JASS (2.9 / 3.38 from epicwar) and compare its pickup-gate + ramp.
+      → CONFIRMED 7 s per-receive (7×1 s hold-checks; pass before gate cancels). The
+      epicwar 2.9 cross-check downloaded but its JASS is protected/unrecoverable.
+- [x] Measure **how much the charge multiplier provides**: burst displacement
+      `O14130 × 50` units/s over 0.65 s (~`32.5 × O14130` total lunge); settle the
+      **direction** (hound facing vs toward-new-carrier); determine a **feel clamp** for
+      uncapped magnitudes (x20+ → ~666-unit lunge can overshoot the arena); express the
+      lunge as an arena-fraction (x1.56 ≈ ~4–6%, x20.5 ≈ ~50–80%).
+      → Direction = hound's OWN facing (→ toward the NEW carrier). Lunge ≈ 15.2×charge
+      replica px ≈ charge×0.027 arena (x1.56 ~4.2%, x20.5 ~56%). Clamp: cap burst
+      charge ~16 (≈43% arena); burst velocity ≈ 23 px/s per charge unit.
+- [x] Record the dimensionless physics profile + confirmed activation delay + multiplier
+      effect in `tools/video-analysis/og-reference.md` and `tools/video-analysis/og-map-data.md`.
+
+### Verification Plan
+- Ran `track.py` on committed S1 + newly extracted/tracked S2 (248–298) and S8
+  (1534–1632) at 640×360 @30 fps; `analyze-speed.py` robust aggregates; static
+  camera → arena-width residual 0; gate = 7 s (JASS-counted); `mpq-zlib-recover.py`
+  on the 2.9 map (JASS protected → cross-check unavailable).
+- Result: recorded physics profile, confirmed ~7 s gate, burst magnitude + direction
+  (hound facing → new carrier) + clamp (~16). Recorded in both reference docs.
+
+### Phase Summary
+Measured the OG world scale + charge semantics from the showcase tracking and the
+recovered 0.99 JASS. **D_wc3 ≈ 1200 world units** (range 850–1400; replica scale
+0.467 px/unit, 560 px arena ↔ 1200 units; player body ~69 units). Players ~200–300
+true px/s corroborate PlayerSpeed 275 (≈0.19 arena/s, 3.3 body-len/s); hound not
+cleanly measurable (bone-lock) → keep HoundSpeed 310. **Activation gate = 7 s
+per-receive** (7×1 s hold-check chain confirmed; optional 2.9 cross-check protected).
+**Charge = literal OG**: ramp +1.5/s uncapped after the gate; on pass a 0.65 s hound
+**displacement burst along its facing** toward the new carrier, total lunge ≈
+32.5×charge world units (≈15.2×charge replica px), feel-capped at ~16 charge (≈43%
+arena). Physics constants need NO change (already match the profile) → Phase 1 is
+confirmatory. New tooling `analyze-speed.py` / `measure-arena2.py`; new tracks
+`track-s2.csv` / `track-s8.csv`. Next: Phase 2 (literal-OG charge + audio), Phase 3
+(instant pass default), Phase 4 (verify/ship, ask before release).
+
+## Phase 1: Align replica physics to the OG profile
+Status: Complete
+
+- [x] Set **player + hound speeds** from the measured profile (body-lengths/s → px/s for
+      our arena), keeping the **committed chase** (OG default; kite 0, near-instant redirect).
+      → PlayerSpeed 275 corroborates the measured ~200–300 (≈0.19 arena/s, 3.3 body-len/s);
+      HoundSpeed 310 kept (bone-locked, not measurable; ≈0.21 arena/s, ±30%). Committed
+      chase is already the default (--og-fidelity). NO code change needed.
+- [x] Set **turn rate / radius** as arena-fractions; keep `MinTurnRate` / `MaxTurnRadius` /
+      `KiteOffsetDegrees` as feel within the measured range.
+      → Turn not cleanly measurable (committed deathcoil chase, kite 0 in OG-fidelity).
+      MaxTurnRadius 200 px = 0.36 arena-diameters (replica); keep current feel.
+- [x] Keep `PlayerSpeed 275` if it corroborates the measured ~200–300; adjust `HoundSpeed`
+      (310) only if the measurement warrants.
+      → Both corroborated/kept; the measurement does NOT warrant adjusting either.
+- [x] Gate behind a fidelity flag so the legacy feel stays reachable.
+      → --drift-feel already restores the legacy drifting carve; committed chase is default.
+
+### Verification Plan
+- `dotnet build` → Build succeeded (0 errors / 0 warnings).
+- physics → PHYSICS CHECK: PASS (moved=4/4, speedViolations=0).
+- gameplay (--round-time 8) → GAMEPLAY CHECK: PASS (passes=15, rounds=5).
+- catch → CATCH CHECK: PASS (houndBites=3). Baseline green BEFORE the Phase 2 changes.
+
+### Phase Summary
+Phase 1 is CONFIRMATORY — no physics code change. The Phase 0 measured profile
+corroborates the current constants: PlayerSpeed 275 (measured ~200–300 true px/s,
+≈0.19 arena/s, 3.3 body-len/s), HoundSpeed 310 (hound not cleanly measurable due to
+bone-lock; kept as chaser > player, ±30%), turn settings kept as feel (committed
+deathcoil chase is the OG-fidelity default, kite 0; MaxTurnRadius 200 px = 0.36 arena).
+The legacy feel stays reachable via --drift-feel. Baseline build + physics/gameplay/catch
+all PASS before starting Phase 2. Next: Phase 2 (literal-OG charge + procedural audio).
+
+## Phase 2: Charge semantics — literal OG (+ procedural audio)
+Status: Not started
+
+- [ ] `Scripts/Simulation/SimState.cs` / `SimHound`: replace the hound-speed charge
+      coupling with a **carrier charge meter** (accumulate after the hold-gate, uncapped).
+- [ ] `Scripts/Balance.cs`: `ChargeDelay` → ~7 s **per-receive**; `ChargeRate` → 1.5/s;
+      drop the ×1.15 cap (`MaxChargeBonus`); `UnleashDuration` → 0.65 s burst.
+- [ ] `Scripts/Simulation/MatchSimulation.cs`: on pass-while-charged, fire the 0.65 s
+      hound displacement burst (magnitude + direction per Phase 0); remove the
+      hound-speed × charge while held (the ~line 671 coupling).
+- [ ] `Scripts/Sfx.cs` (procedural, no assets): retarget the **charge hum to the
+      carrier's** charge, align the **blast to the 0.65 s burst**, run the **chant
+      during the ramp**.
+- [ ] Label: move "KAMEHAMEHA X\<val>" to the **carrier** (`PlayerView.cs`), off the
+      hound (`FelhoundView.cs`).
+- [ ] Keep the legacy charge reachable behind a fidelity flag.
+
+### Verification Plan
+- `dotnet build`
+- physics / gameplay / catch checks → PASS
+- `CheckRunner.ChargeResetViolations == 0` (a bite ends the round with a fresh charge).
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 3: Pass — instant by default
+Status: Not started
+
+- [ ] Make `--instant-pass` the **default** (stone teleports to the receiver, no flight);
+      keep the lerp as an opt-in feel mode.
+- [ ] Update checks / telemetry for the instant path.
+
+### Verification Plan
+- `dotnet build`; physics / gameplay / catch checks → PASS.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 4: Verify + ship
+Status: Not started
+
+- [ ] `dotnet build` + physics / gameplay / catch / demo checks (budgets 6/30/20/40 s
+      game time, counted in physics ticks).
+- [ ] **Live playtest (feel-first)**: charge/burst feel, and that the hound is still a
+      threat now that it no longer speeds up while held.
+- [ ] Commit small steps as they land; **ASK the user before releasing**; small bump
+      (`0.6.3.0` → `0.6.4.0`).
+
+### Verification Plan
+- All headless checks PASS; live demo (`Start-Process $godot -ArgumentList '--path','.','--demo'`)
+  runs cleanly with the console window; no stray Godot process lingers afterward.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Final Recap
+_(write when all phases complete: summary of the entire piece of work)_
+
+## Deployment Plan
+_(write when all phases complete: step-by-step deployment instructions — PR dev→main
+with green CI, then tag on main via the API, confirm the release publishes both zips)_

@@ -50,3 +50,41 @@ Map speeds gated (object data unrecoverable) → no map-data speed corroboration
 video speeds coarse (noisy tracking). Every settleable mechanic (pass instant,
 charge ramp/burst, committed chase, blink, round flow) is map-data corroborated.
 Feel-first: ship only when live playtest (Phase 9) confirms.
+
+## Physics profile — og-physics-charge-fidelity Phase 0 (2026-12-12)
+
+Measured from the showcase tracking (S1 committed `track-s1.csv` + newly tracked
+S2 `track-s2.csv` 248–298 s, S8 `track-s8.csv` 1534–1632 s, both 640×360 @30 fps,
+y squash-corrected k=0.75) + the JASS world scale (`og-map-data.md` Phase 0).
+Coarse / feel-first; per-frame tracking is bone-locked-noisy (documented limits).
+
+### Speeds (dimensionless)
+References: replica arena D = 560 px; player body-length = 32 px (player diameter).
+- **Players**: robust ~200–300 true px/s (contestant p90 = 402 / 269 / 315 true
+  px/s across S1/S2/S8; medians bone-locked at 0). **Corroborates `PlayerSpeed
+  275`.** Dimensionless: ≈ **0.19 arena-diameters/s**, ≈ **3.3 body-lengths/s**.
+- **Felhound**: NOT cleanly measurable (static bone lock; S2/S8 median/p90 = 0,
+  S1 p90 ~227 true px/s). Keep `HoundSpeed 310` (chaser > player, ratio 1.13),
+  wide uncertainty (±30%). Dimensionless: ≈ **0.21 arena/s**, ≈ **3.7 body-len/s**.
+
+### Turn behaviour (coarse / gated)
+- OG committed chase ("deathcoil" target order + retarget guard), not continuous
+  steering; kite offset 0 in the OG-fidelity default. Turn radius not cleanly
+  measurable → keep current feel (`MinTurnRate 1.25`, `MaxTurnRadius 200`).
+  `MaxTurnRadius 200 px` = **0.36 arena-diameters** (replica).
+
+### Charge activation + multiplier effect (JASS-solid, see og-map-data.md)
+- **Activation gate ≈ 7 s per-receive** (7×1 s hold-check chain, `O23780`).
+- **Ramp +1.5/s (level 1), uncapped** (`O23901`: +0.09×level / 0.06 s).
+- **Pass burst**: 0.65 s hound displacement along its facing, total lunge ≈
+  32.5 × O14130 world units ≈ **15.2 × charge replica px** (arena-fraction
+  ≈ charge × 0.027). Direction = hound facing → toward the NEW carrier.
+  Feel clamp: cap the burst charge at ~16 (≈43% arena lunge).
+
+### Delta vs current Godot constants
+- PlayerSpeed 275 — MATCHES the measured ~200–300. KEEP.
+- HoundSpeed 310 — OG not measurable; KEEP (chaser > player). Wide uncertainty.
+- Turn/kite — committed chase is the OG-fidelity default; keep feel settings.
+- Charge — OG literal semantics (7 s gate, 1.5/s uncapped, 0.65 s displacement
+  burst on pass, carrier tag) become the DEFAULT; legacy hound-speed charge stays
+  behind `--legacy-charge`. See Phase 2 implementation.

@@ -153,7 +153,8 @@ movement; `--drift-feel` opts back into the legacy drifting carve;
 `--instant-pass` (OG instant swap) stays default OFF,
 entity resize to measured OG proportions ×0.73 (player 16 / hound 19 / stone
 10, hold-offset 25). Plan `plans/og-behavior-clone.plan` COMPLETE (Phases
-0-10, Final Recap + Deployment Plan filled). Cut via PR #34
+0-10, shipped in v0.6.2.0; plan file removed from the repo in the 2026-12-12
+housekeeping pass). Cut via PR #34
 (og-behavior-clone→dev, `82268aa`) + PR #35 (dev→main, CI green) -> tag
 `v0.6.2.0`, main `c4100c6`; release published (2 zips, prerelease=False).
 Local `dev` carries the 0.6.3.0 batch (OG committed-chase default). Notes: the
