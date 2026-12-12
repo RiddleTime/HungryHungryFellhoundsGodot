@@ -1,0 +1,174 @@
+# OG Behavior Clone — 2D Mechanics First (3D End-Goal)
+
+Recreate the gameplay of the Warcraft III custom map **"Hungry Hungry Felhounds"**. The **end-goal is a 3D recreation**; we build the **2D version first to nail the mechanics** — the **FELHOUND movement**, the **FELSTONE (orb) throw**, and **PLAYER movement speed** are the core targets. The game will be **multiplayer** and **open-source** (probably not on Steam), so mechanics must be network-friendly and distributed without Steamworks. Primary source: the **FULL** LemexWC3 showcase video (`youtube.com/watch?v=nYePTS5gaXY`) — use the **entire runtime**, not just one timestamp. Feel-first: measurements are reference; ship only when live playtest confirms the feel.
+
+## For Future Agents
+As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is done, set its status to `Complete` and write its **Phase Summary** (what was done, key decisions, anything needed to continue with zero context); run the phase's **Verification Plan** and record the result before moving on. When all phases are done, fill in **Final Recap** and **Deployment Plan**.
+
+Key constraints (from AGENTS.md + user decisions):
+- Work on branch `og-behavior-clone` off `dev`; merge only after verification + user approval.
+- Analysis scripts + telemetry live in-repo under `tools/`.
+- **Feel-first**: do NOT ship strict numeric fidelity (v0.5.3.0 history — the tight "video-fidelity" arc failed live play and was deleted).
+- **Use the ENTIRE video** for analysis; gather many samples for robust statistics, not one clip.
+- Ask the user before any release; small bump for this batch.
+- Credentials in-memory only; no `gh` CLI (use REST API).
+- Keep headless checks quiet (telemetry default OFF).
+- **3D-readiness**: express movement/mechanics parameters in engine-neutral world units (not px-bound) so they port cleanly to the eventual 3D recreation; keep a world-scale convention.
+- **Multiplayer-aware**: mechanics must be deterministic / server-authoritative so all peers agree; movement/pass constants stay network-stable (fixed-step, no frame-rate-dependent drift).
+- **Distribution**: open-source, probably not Steam — no Steamworks/P2P networking; use Godot MultiplayerAPI/ENet or a dedicated server.
+- Tools available: `ffmpeg` 9.1, `yt-dlp`, Python 3.15.
+
+## Phase 0: Source Acquisition
+Status: Not started
+- [ ] Download the FULL showcase video locally (native resolution, no re-encode): `yt-dlp -f "bv*+ba/b" -o "tools/video-analysis/src/hhf-showcase.mp4" "https://www.youtube.com/watch?v=nYePTS5gaXY"`.
+- [ ] `ffprobe` the video: record resolution, fps, duration (this defines the full runtime to scan).
+- [ ] Attempt OG map-file extraction as a BONUS source: wc3maps.com returned 403 to direct fetch — try w3reforged.com / hiveworkshop, or ask the user if they have a map file. If accessible, unpack the MPQ and read unit speeds + pass mechanics (Phase 1). If gated, skip and rely on the full video.
+- [ ] Confirm the video is genuine OG map gameplay (terrain/UI/models match an archived HHF version).
+
+### Verification Plan
+- `yt-dlp` exit 0; `ffprobe` prints resolution/fps/duration (record values).
+- Map file: either unpackable MPQ present, or documented as gated (fallback = video-only).
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 1: OG Map-Data Extraction (bonus source — only if map file accessible)
+Status: Not started
+- [ ] Unpack the .w3x/.w3m MPQ (python `mpq` lib or mpqextract tool); list contents.
+- [ ] Extract object/unit data: Felhound MoveSpeed + turn settings; contestant MoveSpeed; stone/pass ability type (instant vs. projectile, projectile speed, cooldown); arena bounds in world units (32×32 tileset).
+- [ ] Extract JASS triggers if unencrypted (right-click pass handler, hound charge/retarget logic, round flow) — record exact mechanics.
+- [ ] Write `tools/video-analysis/og-map-data.md`: values + provenance.
+
+### Verification Plan
+- Unpack succeeds; unit-speed table populated OR documented why encrypted/gated.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 2: Video Geometry Calibration (the vertical squash)
+Status: Not started
+- [ ] Extract representative frames across the video; measure the inventory-box pixel w/h in ≥3 frames (boxes are rectangular natively).
+- [ ] Obtain the native box aspect (user reference screenshot of the same WC3 UI, or SD/HD UI reference) → derive vertical squash factor `k = native_aspect / observed_aspect`.
+- [ ] Cross-check k with a second independent reference: the minimap (circle → ellipse axis ratio) and/or a selection ring.
+- [ ] Validate k is constant across frames; decide correction mode: restore frames (`ffmpeg -vf "scale=iw:ih/k"`) OR divide per-frame y-distances by k in analysis.
+
+### Verification Plan
+- k within a plausible band (e.g. 0.7–1.0); the two references agree within ±5%; k stable across sampled frames.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 3: FULL-VIDEO Scan & Segment Catalog (use the entire runtime)
+Status: Not started
+- [ ] Scan the ENTIRE video (not just t=773s): extract frames at a sampling rate (e.g. every 0.5–1 s) across the full duration.
+- [ ] Catalog every distinct gameplay sequence: round start / carrier reveal, hound charge, player kiting, stone pass (throw), catch/bite, round end. Build a segment index (start/end timestamps + behavior tags).
+- [ ] Select representative segments covering the full behavior space (multiple rounds, multiple player counts, varied hound behaviors) — aim for MANY samples so speed/turn/throw statistics are robust, not one clip.
+- [ ] Note any segments with a moving/zooming camera (flag for Phase 4).
+
+### Verification Plan
+- Segment index covers the full runtime; ≥3 distinct chase sequences and ≥3 distinct pass sequences cataloged; each segment's camera-static flag recorded.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 4: Camera & World-Scale Handling
+Status: Not started
+- [ ] For each selected segment, detect camera motion/zoom: track static world references (arena wall, terrain landmarks) across frames; either pick static-camera sub-segments or estimate per-frame camera offset and subtract.
+- [ ] Define dimensionless measurement units: speeds in body-lengths/s, turn radius as arena-fraction, flight time as arena-crossing fraction — robust to squash and zoom.
+- [ ] Record the world-scale mapping convention in **engine-neutral world units** (3D-ready) so parameters port cleanly to the eventual 3D recreation; absolute px scale deferred, entity proportions decided in Phase 8.
+
+### Verification Plan
+- Camera-offset residual small (< ~2% of arena width per frame) on static-camera segments; chosen segments documented.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 5: Frame Tracking Across All Selected Segments
+Status: Not started
+- [ ] Extract frames for ALL cataloged segments at native fps (or ≥15 fps).
+- [ ] Track the Felhound, each contestant, and the Felstone (OpenCV template/color tracking if `numpy`/`opencv` available, else install; fallback semi-manual point annotation). The felhound is fiery — silhouette/color tracking may be noisy; use manual correction for outliers.
+- [ ] Produce per-entity CSVs: frame, t, x, y (squash-corrected), camera-corrected, entity id.
+- [ ] Sanity-check tracked speeds against Phase 1 map data (if available) — agreement raises confidence.
+
+### Verification Plan
+- CSV row counts ≈ frames × entities per segment; tracking residuals < ½ body length; spot-check 3 frames visually per segment.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 6: Derive Movement Reference Profiles (from the FULL dataset)
+Status: Not started
+- [ ] FELHOUND: speed curve (constant vs. ramp), acceleration, turn-rate distribution, aiming behavior (trail vs. intercept/lead), reaction delay after handoff, catch behavior (lunge? stun?).
+- [ ] PLAYERS: speed, acceleration, turning behavior, separation/collision behavior.
+- [ ] FELSTONE (orb): throw mechanics — instant vs. projectile; if projectile: speed, arc shape, whether it leads the receiver, catch radius, cooldown, wind-up. (OG description says "right-click another player" — determine if the stone flies or transfers instantly; the 0.76 exe version notes "instant cast, no more cast delay".)
+- [ ] Ratios table + uncertainty ranges: hound:player speed, turn radius : arena diameter, flight time : distance.
+- [ ] Cross-check video-derived numbers vs. map-data numbers (if Phase 1 succeeded) — agreement = confidence.
+- [ ] Quantify the delta vs. our current constants (`PlayerSpeed 275`, `HoundSpeed 310`, `MinTurnRate 1.25`, `MaxTurnRadius 200`, `KiteOffset 10°`, ice-ramp 300→500).
+- [ ] Write `tools/video-analysis/og-reference.md` (+ CSVs), every number with ≥2 independent estimates or map-data corroboration.
+
+### Verification Plan
+- Every reference number has ≥2 independent estimates or map-data corroboration; the delta table vs. current constants is populated.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 7: Telemetry Harness (branch + "more logging", designed carefully)
+Status: Not started
+- [ ] `git checkout -b og-behavior-clone` from `dev`.
+- [ ] Add `Scripts/Telemetry/MotionTelemetry.cs`: capped ring buffer, per-tick records — t, hound pos/vel/speed/heading/target, each player pos/vel, stone state/pos/vel, events (pass/catch/bite/blink/charge). CSV/JSONL export via a `--telemetry[=path]` CLI flag; DEFAULT OFF (headless checks stay quiet); zero allocation when off; cheap struct writes.
+- [ ] Wire into `MatchSimulation` tick + `Main` CLI arg; ensure headless checks unaffected when the flag is off.
+- [ ] Add `tools/compare/compare.py`: reads our telemetry CSV + og-reference CSVs; prints diff tables (speed curves, turn-rate curves, flight-time-vs-distance); optional plots if matplotlib available.
+
+### Verification Plan
+- `dotnet build` succeeds.
+- `& $godot --headless --path . --telemetry=test.csv --check-gameplay --round-time 8 --quit-after 60000` → GAMEPLAY CHECK: PASS, and `test.csv` populated with the expected columns.
+- `python tools/compare/compare.py test.csv tools/video-analysis/og-reference-*.csv` → prints a diff table.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 8: Feel-First Retuning + Entity Resizing (on the branch)
+Status: Not started
+- [ ] DECISION CHECKPOINT with user: (a) keep the KAMEHAME charge system as an optional layer vs. align the pass to OG simplicity; (b) confirm the entity-size direction (shrink player/hound).
+- [ ] Add an "OG-fidelity" movement profile — constants/profile switchable against the current drifting feel (keep current as fallback).
+- [ ] Re-tune hound speed/turn/accel toward the measured ratios; re-tune player speed.
+- [ ] RESIZE entities per OG proportions: player radius, hound radius, stone size; adjust arena proportions to match entity ratios (exact map size deferred per user — "do not worry about map size for now", but entity proportions ARE applied now).
+- [ ] Align the stone pass mechanics to the OG throw (instant vs. projectile arc/speed) — A/B against the current straight-line lerp + charge system.
+- [ ] Commit small, focused steps per AGENTS.md (never pile uncommitted).
+
+### Verification Plan
+- `dotnet build` + physics + gameplay checks PASS with BOTH profiles.
+- Telemetry diff vs. og-reference within agreed tolerance bands (starting bands: speed ratio ±15%, turn radius ±25% — feel-first, generous).
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 9: Live Feel Verification (user-driven)
+Status: Not started
+- [ ] Launch the demo WITH console: `Start-Process $godot -ArgumentList '--path','.','--demo'` (add `--telemetry` if comparing). No auto-kill; ONE instance only.
+- [ ] Side-by-side feel comparison against the OG video (or the user's recollection); iterate tuning until the user approves the feel.
+- [ ] Record the user's verdict in the Phase Summary.
+
+### Verification Plan
+- User says the feel matches the OG; checks still PASS; no stray Godot processes linger after the user is done.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 10: Landing & Release
+Status: Not started
+- [ ] PR `og-behavior-clone` → `dev` (bundled; CI green on the head sha).
+- [ ] ASK the user before any release; small bump for this batch (candidate 0.6.1.0 → 0.6.2.0 — confirm).
+- [ ] Batch PR `dev` → `main`; tag only on explicit go-ahead (one PR → one CI run → merge → tag per batch).
+
+### Verification Plan
+- PR CI green; merge; release published per rules (if approved); `dev` synced with `main`.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Final Recap
+_(write when all phases complete)_
+
+## Deployment Plan
+_(write when all phases complete)_
