@@ -29,6 +29,15 @@ public sealed class MatchConfig
     /// as a test accelerator.
     public float RoundTimeLimit { get; set; } = 0f;
     public int PlayerCount { get; set; } = 4;
+
+    /// OG-fidelity movement profile (Phase 8): the hound runs a COMMITTED chase
+    /// (no kite offset, near-instant redirect commit) instead of the drifting
+    /// carve. Default OFF — the current drifting feel stays the fallback.
+    public bool OgFidelity { get; set; }
+    /// OG-fidelity stone pass (Phase 8): the stone transfers INSTANTLY (the OG
+    /// item swap) instead of flying as a straight-line zip. Default OFF — the
+    /// current flight lerp stays the fallback. A/B against the charge layer.
+    public bool InstantPass { get; set; }
     public int StartingLives { get; set; } = 3;
     /// The pre-round countdown (user): contestants pick a position while the
     /// hound waits; the carrier + stone are revealed at GO.
@@ -44,5 +53,7 @@ public sealed class MatchConfig
         HoundModeChoice = cli.HoundModeChoice,
         RoundTimeLimit = cli.RoundTimeLimit,
         PlayerCount = cli.PlayerCount,
+        OgFidelity = cli.OgFidelity,
+        InstantPass = cli.InstantPass,
     };
 }

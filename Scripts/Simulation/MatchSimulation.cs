@@ -272,26 +272,47 @@ public sealed class MatchSimulation
 
 	/// Execute a pass: the stone flies to the receiver and the hound retargets
 	/// THE MOMENT the stone leaves a hand (the sling). Raises Passed.
+	/// OG-fidelity (--instant-pass): the stone transfers INSTANTLY (the OG item
+	/// swap — no flight), per the recovered map data.
 	public void ExecutePass(int fromIndex, int targetIndex)
 	{
 		SimPlayer from = Players[fromIndex];
 		SimPlayer target = Players[targetIndex];
 
 		from.IsHolder = false;
-		Stone.State = FelStoneState.Flying;
-		Stone.HolderIndex = -1;
-		Stone.FlyTargetIndex = targetIndex;
-		Stone.FlyFrom = Stone.Position;
-		Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
-		Stone.FlyT = 0f;
-
 		Hound.TargetIndex = targetIndex;
-		ReactToRedirect();
+
+		if (_config.InstantPass)
+		{
+			// Instant swap: the stone is held by the receiver at once.
+			Stone.State = FelStoneState.Held;
+			Stone.HolderIndex = targetIndex;
+			Stone.FlyTargetIndex = -1;
+			Stone.Visible = true;
+			Stone.Position = target.Position;
+			target.IsHolder = true;
+			ReactToRedirect();
+			ResetCharge(); // the OG burst lands on the pass; fresh calm here
+		}
+		else
+		{
+			Stone.State = FelStoneState.Flying;
+			Stone.HolderIndex = -1;
+			Stone.FlyTargetIndex = targetIndex;
+			Stone.FlyFrom = Stone.Position;
+			Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
+			Stone.FlyT = 0f;
+			ReactToRedirect();
+		}
 
 		_stats.Passes++;
 		from.PassCooldown = PassCooldownSeconds;
 		Telemetry?.RecordEvent("pass", fromIndex, targetIndex);
 		Passed?.Invoke(fromIndex, targetIndex);
+		if (_config.InstantPass)
+		{
+			Caught?.Invoke(targetIndex);
+		}
 	}
 
 	/// The sling: the pass UNLEASHES the hound — charge spent, speed spikes to
@@ -303,7 +324,11 @@ public sealed class MatchSimulation
 		Hound.UnleashTimer = UnleashDuration;
 		Telemetry?.RecordEvent("charge", Hound.TargetIndex, 0); // the spike arms here
 		Hound.ReactPending = true;
-		Hound.ReactDelay = Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
+		// OG-fidelity: no reaction delay — the redirect commits next tick
+		// (the OG committed chase); the drift feel keeps the scaled delay.
+		Hound.ReactDelay = _config.OgFidelity
+			? 0f
+			: Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 	}
 
 	/// The sling redirect commit: snap heading straight at the new target and
@@ -480,7 +505,9 @@ public sealed class MatchSimulation
 				// Rate-limited carve: the heading turns toward the ball (a few
 				// degrees off it, KiteOffsetDegrees) so circling contestants can
 				// kite it. Turn rate scales with speed to cap the turn radius.
-				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+				// OG-fidelity profile: no kite offset (straight committed chase).
+				float kite = _config.OgFidelity ? 0f : KiteOffsetDegrees;
+				float desired = to.Angle() + Mathf.DegToRad(kite);
 				if (!Hound.HasHeading)
 				{
 					Hound.Heading = desired;

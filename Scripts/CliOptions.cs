@@ -39,6 +39,12 @@ public sealed class CliOptions
                                and write it on exit. DEFAULT OFF (headless
                                checks stay quiet); bare --telemetry writes
                                telemetry.csv.
+
+        OG-fidelity profiles (Phase 8 A/B; default OFF = current feel):
+          --og-fidelity        hound = committed chase (no kite offset,
+                               near-instant redirect) instead of the drift carve
+          --instant-pass       stone transfers instantly (OG item swap)
+                               instead of the flight zip
         """;
 
     public bool CheckPhysics { get; private set; }
@@ -69,6 +75,13 @@ public sealed class CliOptions
     /// so headless checks stay quiet). Bare --telemetry -> telemetry.csv.
     public string? TelemetryPath { get; private set; }
 
+    /// OG-fidelity movement profile (--og-fidelity): committed hound chase
+    /// (no kite offset / reaction delay). Default OFF (drifting feel fallback).
+    public bool OgFidelity { get; private set; }
+    /// OG-fidelity stone pass (--instant-pass): instant item swap, no flight.
+    /// Default OFF (flight-lerp fallback).
+    public bool InstantPass { get; private set; }
+
     /// Any headless self-check mode active (checks run the sim all-AI).
     public bool AnyCheck => CheckPhysics || CheckGameplay || CheckCatch || DemoCheck;
 
@@ -86,6 +99,8 @@ public sealed class CliOptions
             // --cli-help, NOT --help/-h: the engine consumes those before the
             // game starts, so they would never reach OS.GetCmdlineArgs().
             Help = HasFlag(args, "--cli-help"),
+            OgFidelity = HasFlag(args, "--og-fidelity"),
+            InstantPass = HasFlag(args, "--instant-pass"),
         };
 
         int idx = Array.IndexOf(args, "--difficulty");
