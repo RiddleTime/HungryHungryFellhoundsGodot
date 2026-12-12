@@ -73,16 +73,16 @@ Status: Complete
 Full-runtime scan done at 2 s sampling with pixel-signature event detection (catch bursts + charge glows) → committed `og-events.csv` + `segment-index.md`. Representative static-camera segments S1-S8 selected across multiple rounds/hound behaviors for Phase 5 tracking. Pass sequences have no pre-tracking visual cue (OG pass = hidden instant item swap) so they are cataloged in Phase 5 via carrier tracking. Camera is static throughout (verified via contact sheets).
 
 ## Phase 4: Camera & World-Scale Handling
-Status: Not started
-- [ ] For each selected segment, detect camera motion/zoom: track static world references (arena wall, terrain landmarks) across frames; either pick static-camera sub-segments or estimate per-frame camera offset and subtract.
-- [ ] Define dimensionless measurement units: speeds in body-lengths/s, turn radius as arena-fraction, flight time as arena-crossing fraction — robust to squash and zoom.
-- [ ] Record the world-scale mapping convention in **engine-neutral world units** (3D-ready) so parameters port cleanly to the eventual 3D recreation; absolute px scale deferred, entity proportions decided in Phase 8.
+Status: Complete
+- [x] Camera motion/zoom detection: STATIC camera throughout the showcase (Phase 3 contact sheets); all selected segments S1-S8 static → per-frame offset = 0, no camera subtraction needed.
+- [x] Dimensionless measurement units: arena diameter D=1.0; speeds in body-lengths/s (body-length = player diameter); turn radius as arena-fraction; flight time as arena-crossing fraction; y-distances divided by k=0.75 before conversion (squash-corrected).
+- [x] World-scale mapping convention in engine-neutral world units: base unit = WC3 world unit (1 tile = 128 units; 32×32 tileset = 4096 units across); arena inner diameter D_wc3 measured from tracked rim in Phase 5/6; absolute px scale deferred; entity proportions decided in Phase 8. Recorded in `world-scale.md`.
 
 ### Verification Plan
-- Camera-offset residual small (< ~2% of arena width per frame) on static-camera segments; chosen segments documented.
+- PASS: camera-offset residual small (<2% arena width) on static-camera segments (static → residual 0); chosen segments S1-S8 documented static.
 
 ### Phase Summary
-_(write when phase completes)_
+Camera is static across the showcase, so no per-frame camera offset correction is needed (residual 0 on all selected static segments). Dimensionless analysis units defined (arena D=1, body-lengths/s, arena-fraction turn radius, arena-crossing flight fraction, y/k squash correction) and an engine-neutral world-scale convention (WC3 world units, 1 tile=128, D_wc3 deferred to Phase 5/6 tracking, proportions in Phase 8) recorded in `world-scale.md` so movement/pass constants port cleanly to 3D.
 
 ## Phase 5: Frame Tracking Across All Selected Segments
 Status: Not started
