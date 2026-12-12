@@ -22,9 +22,14 @@ namespace HungryHungryFellhounds;
 public sealed class MatchSimulation
 {
 	// Body radii (single source for sim math; the views render at these too).
-	public const float PlayerRadius = 22f;
-	public const float HoundRadius = 26f;
-	public const float StoneRadius = 14f;
+	// Phase 8 OG-proportion resize: measured from the showcase (player health-bar
+	// width ~84 px @1080p = unit diameter; arena lava blob ~1460 px wide ->
+	// arena:player ~17.4:1). Our 560 px arena with 44 px players was ~12.7:1
+	// (units too big); shrink by ~0.73 toward the OG ratio. Arena px size kept
+	// (map size deferred per user). Hound/stone keep their relative sizes.
+	public const float PlayerRadius = 16f;
+	public const float HoundRadius = 19f;
+	public const float StoneRadius = 10f;
 
 	private readonly MatchConfig _config;
 	private readonly MatchStats _stats;
@@ -58,6 +63,15 @@ public sealed class MatchSimulation
 
 	/// Teleport skill enabled (disabled in headless checks for determinism).
 	public bool TeleportEnabled = true;
+
+	/// Motion telemetry (Phase 7): capped ring buffer, CSV/JSONL export. OFF by
+	/// default — set from Main's --telemetry[=path] flag; every record site is
+	/// null-guarded so an off run pays one null check per tick, zero allocation.
+	public MotionTelemetry? Telemetry;
+
+	/// Accumulated game time (seconds) since the match started — the telemetry
+	/// time base (physics ticks are fixed-step, so this is deterministic).
+	public float SimTime;
 
 	// ---------- Feedback events (Main subscribes for SFX / HUD / logs) ----------
 	/// A pass executed: (thrower index, receiver index).
@@ -258,25 +272,47 @@ public sealed class MatchSimulation
 
 	/// Execute a pass: the stone flies to the receiver and the hound retargets
 	/// THE MOMENT the stone leaves a hand (the sling). Raises Passed.
+	/// OG-fidelity (--instant-pass): the stone transfers INSTANTLY (the OG item
+	/// swap — no flight), per the recovered map data.
 	public void ExecutePass(int fromIndex, int targetIndex)
 	{
 		SimPlayer from = Players[fromIndex];
 		SimPlayer target = Players[targetIndex];
 
 		from.IsHolder = false;
-		Stone.State = FelStoneState.Flying;
-		Stone.HolderIndex = -1;
-		Stone.FlyTargetIndex = targetIndex;
-		Stone.FlyFrom = Stone.Position;
-		Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
-		Stone.FlyT = 0f;
-
 		Hound.TargetIndex = targetIndex;
-		ReactToRedirect();
+
+		if (_config.InstantPass)
+		{
+			// Instant swap: the stone is held by the receiver at once.
+			Stone.State = FelStoneState.Held;
+			Stone.HolderIndex = targetIndex;
+			Stone.FlyTargetIndex = -1;
+			Stone.Visible = true;
+			Stone.Position = target.Position;
+			target.IsHolder = true;
+			ReactToRedirect();
+			ResetCharge(); // the OG burst lands on the pass; fresh calm here
+		}
+		else
+		{
+			Stone.State = FelStoneState.Flying;
+			Stone.HolderIndex = -1;
+			Stone.FlyTargetIndex = targetIndex;
+			Stone.FlyFrom = Stone.Position;
+			Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
+			Stone.FlyT = 0f;
+			ReactToRedirect();
+		}
 
 		_stats.Passes++;
 		from.PassCooldown = PassCooldownSeconds;
+		Telemetry?.RecordEvent("pass", fromIndex, targetIndex);
 		Passed?.Invoke(fromIndex, targetIndex);
+		if (_config.InstantPass)
+		{
+			Caught?.Invoke(targetIndex);
+		}
 	}
 
 	/// The sling: the pass UNLEASHES the hound — charge spent, speed spikes to
@@ -286,8 +322,13 @@ public sealed class MatchSimulation
 	{
 		Hound.ChargeBonus = 0f;
 		Hound.UnleashTimer = UnleashDuration;
+		Telemetry?.RecordEvent("charge", Hound.TargetIndex, 0); // the spike arms here
 		Hound.ReactPending = true;
-		Hound.ReactDelay = Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
+		// OG-fidelity: no reaction delay — the redirect commits next tick
+		// (the OG committed chase); the drift feel keeps the scaled delay.
+		Hound.ReactDelay = _config.OgFidelity
+			? 0f
+			: Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 	}
 
 	/// The sling redirect commit: snap heading straight at the new target and
@@ -332,6 +373,7 @@ public sealed class MatchSimulation
 		p.EchoTimer = EchoTime;
 		p.Position = target;
 		p.TeleportCooldown = TeleportCooldownSeconds;
+		Telemetry?.RecordEvent("blink", p.Index, 0);
 		Blinked?.Invoke(p.EchoPos);
 	}
 
@@ -347,9 +389,11 @@ public sealed class MatchSimulation
 	/// hound inactive, so nobody is re-bitten and the timer does not burn.
 	public void Tick(float dt, InputState input)
 	{
+		SimTime += dt;
 		TickPlayers(dt, input);
 		TickHound(dt);
 		TickStone(dt);
+		Telemetry?.RecordTick(SimTime, Round, Hound, Stone, Players);
 
 		if (!Hound.SimEnabled)
 		{
@@ -461,7 +505,9 @@ public sealed class MatchSimulation
 				// Rate-limited carve: the heading turns toward the ball (a few
 				// degrees off it, KiteOffsetDegrees) so circling contestants can
 				// kite it. Turn rate scales with speed to cap the turn radius.
-				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+				// OG-fidelity profile: no kite offset (straight committed chase).
+				float kite = _config.OgFidelity ? 0f : KiteOffsetDegrees;
+				float desired = to.Angle() + Mathf.DegToRad(kite);
 				if (!Hound.HasHeading)
 				{
 					Hound.Heading = desired;
@@ -521,7 +567,7 @@ public sealed class MatchSimulation
 		}
 	}
 
-	private const float StoneHoldOffset = 34f;   // carried slightly ahead of the carrier
+	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
 	private const float FlySpeedValue = 2200f;   // hot-potato zip speed (px/s)
 
 	private void OnStoneArrived()
@@ -540,6 +586,7 @@ public sealed class MatchSimulation
 		AttachStone(Players[receiver]);
 		Hound.TargetIndex = receiver;
 		ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
+		Telemetry?.RecordEvent("catch", receiver, 0);
 		Caught?.Invoke(receiver);
 	}
 
@@ -597,6 +644,7 @@ public sealed class MatchSimulation
 			victim.Eliminated = true;
 			victim.Velocity = Vector2.Zero;
 		}
+		Telemetry?.RecordEvent("bite", victim.Index, 0);
 		Bitten?.Invoke(victim.Index, reason);
 	}
 
