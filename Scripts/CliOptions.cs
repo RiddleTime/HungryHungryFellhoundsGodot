@@ -40,11 +40,12 @@ public sealed class CliOptions
                                checks stay quiet); bare --telemetry writes
                                telemetry.csv.
 
-        OG-fidelity profiles (Phase 8 A/B; default OFF = current feel):
-          --og-fidelity        hound = committed chase (no kite offset,
-                               near-instant redirect) instead of the drift carve
+        OG-fidelity profiles (OG committed chase is now the DEFAULT):
+          --drift-feel         restore the legacy drifting hound carve
+                               (kite offset + scaled reaction delay)
+          --og-fidelity        no-op alias (committed chase is the default)
           --instant-pass       stone transfers instantly (OG item swap)
-                               instead of the flight zip
+                               instead of the flight zip (default OFF)
         """;
 
     public bool CheckPhysics { get; private set; }
@@ -75,9 +76,11 @@ public sealed class CliOptions
     /// so headless checks stay quiet). Bare --telemetry -> telemetry.csv.
     public string? TelemetryPath { get; private set; }
 
-    /// OG-fidelity movement profile (--og-fidelity): committed hound chase
-    /// (no kite offset / reaction delay). Default OFF (drifting feel fallback).
-    public bool OgFidelity { get; private set; }
+    /// OG-fidelity movement profile: committed hound chase (no kite offset /
+    /// reaction delay) — DEFAULT ON (measured from the showcase video + the
+    /// recovered map JASS). --drift-feel restores the legacy drifting carve;
+    /// --og-fidelity remains a harmless no-op alias.
+    public bool OgFidelity { get; private set; } = true;
     /// OG-fidelity stone pass (--instant-pass): instant item swap, no flight.
     /// Default OFF (flight-lerp fallback).
     public bool InstantPass { get; private set; }
@@ -99,7 +102,9 @@ public sealed class CliOptions
             // --cli-help, NOT --help/-h: the engine consumes those before the
             // game starts, so they would never reach OS.GetCmdlineArgs().
             Help = HasFlag(args, "--cli-help"),
-            OgFidelity = HasFlag(args, "--og-fidelity"),
+            // OG committed chase is the DEFAULT; --drift-feel opts back into
+            // the legacy drifting carve (--og-fidelity stays a harmless alias).
+            OgFidelity = HasFlag(args, "--og-fidelity") || !HasFlag(args, "--drift-feel"),
             InstantPass = HasFlag(args, "--instant-pass"),
         };
 
