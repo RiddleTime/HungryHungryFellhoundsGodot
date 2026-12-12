@@ -568,7 +568,7 @@ public sealed class MatchSimulation
 	}
 
 	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
-	private const float FlySpeedValue = 2200f;   // hot-potato zip speed (px/s)
+	private const float FlySpeedValue = 375f;    // OG-fidelity thrown-stone speed (px/s): a visible ~0.4–0.6 s throw, not a zip
 
 	private void OnStoneArrived()
 	{

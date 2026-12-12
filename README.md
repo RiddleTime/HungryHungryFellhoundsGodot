@@ -272,7 +272,7 @@ Scripts/
   CheckRunner.cs        Self-checks (physics 6 s / gameplay 30 s / catch 20 s / demo 40 s budgets), demo watchdog, speed-cap sampler
   Arena.cs              True-circle play area + hound-only outer band; palette variants per round
   Player.cs             Movable contestant: keyboard/mouse/stick + AI steering, lives, carrier state, name tag
-  FelStone.cs           The hot-potato felstone: held / flying (2200 u/s), pulse visuals
+  FelStone.cs           The hot-potato felstone: held / flying (~375 u/s thrown throw), pulse visuals
   Felhound.cs           The chaser: ball-lock drifting arcs, KAMEHAME-HAAA charge, swept bites, elastic body
   AiProfile.cs          Difficulty model (Easy/Normal/Hard profiles + seeded Procedural rolls)
   Hud.cs                Life chips, carrier marker, round/difficulty, 3-2-1 countdown, status card
