@@ -34,7 +34,6 @@ public partial class Hud : CanvasLayer
 	private Label _countdownLabel = null!;
 	private Label _biteMessageLabel = null!;
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
-	private bool _touch;
 
 	/// Rebuild the scoreboard for a new player set (menu count cycling):
 	/// release the old plate + rows, then build fresh ones via Setup.
@@ -131,10 +130,10 @@ public partial class Hud : CanvasLayer
 		AddChild(_demoLabel);
 
 		// Bottom-right status card (the essentials of the WC3 unit panel, no
-		// chrome): who you are + stone state + one control-hint line. The
-		// scoreboard already carries lives, so the card drops them. Hidden
-		// when there is no human contestant (demo / headless checks).
-		_touch = DisplayServer.IsTouchscreenAvailable();
+		// chrome): who you are + stone state + one control-hint line (the
+		// selected input mode's controls — Phase 4). The scoreboard already
+		// carries lives, so the card drops them. Hidden when there is no human
+		// contestant (demo / headless checks).
 		_cardLabel = new Label { Visible = false, Size = new Vector2(440f, 0f) };
 		_cardLabel.HorizontalAlignment = HorizontalAlignment.Right;
 		_cardLabel.AddThemeFontSizeOverride("font_size", 20);
@@ -258,9 +257,7 @@ public partial class Hud : CanvasLayer
 		string state = human.Eliminated
 			? "OUT - spectating"
 			: (human.IsHolder ? "CARRYING THE FELSTONE" : "waiting for the stone");
-		string hint = _touch
-			? "stick = move · PASS pad = pass"
-			: "mouse = move · click = pass";
+		string hint = InputOptions.ControlsText(InputOptions.Mode);
 		_cardLabel.Text = $"{human.PlayerName} · {state}\n{hint}";
 		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_cardLabel.Position = new Vector2(size.X - 464f, size.Y - 84f);

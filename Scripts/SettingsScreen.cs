@@ -31,6 +31,7 @@ public partial class SettingsScreen : CanvasLayer
 	private Control _panel = null!;
 	private Button _inputButton = null!;
 	private Button _smoothButton = null!;
+	private Label _descriptionLabel = null!;
 
 	// Current preference values (Main sets them via Set* at any time; the
 	// sub-screen buttons are built with these labels on navigation).
@@ -76,6 +77,10 @@ public partial class SettingsScreen : CanvasLayer
 		if (_view == View.Controls && _inputButton != null && GodotObject.IsInstanceValid(_inputButton))
 		{
 			_inputButton.Text = $"Input: {ModeName(mode)}  (cycle)";
+			if (_descriptionLabel != null && GodotObject.IsInstanceValid(_descriptionLabel))
+			{
+				_descriptionLabel.Text = InputOptions.ControlsText(mode);
+			}
 		}
 	}
 
@@ -107,6 +112,7 @@ public partial class SettingsScreen : CanvasLayer
 		}
 		_inputButton = null!;
 		_smoothButton = null!;
+		_descriptionLabel = null!;
 
 		var center = new CenterContainer();
 		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -129,6 +135,8 @@ public partial class SettingsScreen : CanvasLayer
 				box.AddChild(Header("CONTROLS"));
 				_inputButton = MakeButton($"Input: {ModeName(_inputMode)}  (cycle)", () => InputModeRequested?.Invoke());
 				box.AddChild(_inputButton);
+				_descriptionLabel = MakeDescription(InputOptions.ControlsText(_inputMode));
+				box.AddChild(_descriptionLabel);
 				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
 				break;
 
@@ -156,6 +164,19 @@ public partial class SettingsScreen : CanvasLayer
 		};
 		label.AddThemeFontSizeOverride("font_size", 36);
 		label.AddThemeColorOverride("font_color", new Color(1f, 0.62f, 0.22f));
+		return label;
+	}
+
+	/// Dim centered description line (what the current input mode does).
+	private static Label MakeDescription(string text)
+	{
+		var label = new Label
+		{
+			Text = text,
+			HorizontalAlignment = HorizontalAlignment.Center,
+		};
+		label.AddThemeFontSizeOverride("font_size", 16);
+		label.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.6f));
 		return label;
 	}
 

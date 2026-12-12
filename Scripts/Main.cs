@@ -154,7 +154,7 @@ public partial class Main : Node2D
 		_menu.PlayersRequested += CyclePlayers;
 		_menu.SettingsRequested += OpenSettings;
 		_menu.QuitRequested += () => GetTree().Quit();
-		_menu.SetAutoDemoHint(MenuAutoDemoSeconds);
+		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode), MenuAutoDemoSeconds);
 		SyncMenuLabels();
 
 		// Settings sub-menu (persistent preferences: input mode, smooth edges).
@@ -168,7 +168,8 @@ public partial class Main : Node2D
 		AddChild(_gameOverOverlay);
 		_gameOverOverlay.HideOverlay();
 
-		// Touch controls (touch devices only): PASS pad + move joystick.
+		// Touch controls (built always; shown only in Touch mode — Phase 4):
+	// PASS/BLINK pads + move joystick.
 		_touchPads = new TouchPads();
 		AddChild(_touchPads);
 		_touchStick = new TouchStick();
@@ -323,7 +324,8 @@ public partial class Main : Node2D
 	/// Show/activate the touch UI (pads + stick) per the input mode and the game
 	/// state: only in Touch mode AND while the match is live (never in headless
 	/// checks). Called on every state transition and on a mode change (Phase 4:
-	/// Touch mode is forceable on any device).
+	/// Touch mode is forceable on any device). The stick's Active flag only gates
+	/// touch input — Visible hides its drawn ring/knob in the other modes.
 	private void ApplyTouchUi()
 	{
 		bool on = InputOptions.Mode == InputMode.Touch &&
@@ -335,6 +337,7 @@ public partial class Main : Node2D
 		}
 		if (GodotObject.IsInstanceValid(_touchStick))
 		{
+			_touchStick.Visible = on;
 			_touchStick.Active = on;
 		}
 	}
@@ -387,6 +390,7 @@ public partial class Main : Node2D
 		_menuIdle = 0f;
 		InputOptions.Mode = NextInputMode(InputOptions.Mode);
 		_settings.SetInputMode(InputOptions.Mode);
+		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode), MenuAutoDemoSeconds);
 		ApplyTouchUi();
 	}
 
@@ -924,27 +928,19 @@ public partial class Main : Node2D
 	}
 
 	/// Human movement steer (player 0), routed by the input mode (Phase 4):
-	/// Touch -> stick; KeyboardOnly -> keyboard; KeyboardMouse -> keyboard then
-	/// mouse-follow; MouseOnly -> mouse-follow. Feeds the simulation's InputState.
+	/// Touch -> stick; KeyboardOnly / KeyboardMouse -> keyboard (in Keyboard+mouse
+	/// the mouse does NOT steer — it only clicks/aims); MouseOnly -> mouse-follow.
+	/// Feeds the simulation's InputState.
 	private Vector2 HumanMoveVector()
 	{
 		switch (InputOptions.Mode)
-		{
+	{
 			case InputMode.Touch:
 				return _touchStick?.Direction ?? Vector2.Zero;
 
 			case InputMode.KeyboardOnly:
-				return Input.GetVector("move_left", "move_right", "move_up", "move_down");
-
 			case InputMode.KeyboardMouse:
-			{
-				Vector2 keyboard = Input.GetVector("move_left", "move_right", "move_up", "move_down");
-				if (keyboard.LengthSquared() > 0.001f)
-				{
-					return keyboard;
-				}
-				return MouseFollowSteer();
-			}
+				return Input.GetVector("move_left", "move_right", "move_up", "move_down");
 
 			case InputMode.MouseOnly:
 				return MouseFollowSteer();

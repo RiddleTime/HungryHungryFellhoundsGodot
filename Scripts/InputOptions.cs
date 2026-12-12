@@ -37,6 +37,18 @@ public static class InputOptions
 	public static InputMode DefaultForDevice() =>
 		DisplayServer.IsTouchscreenAvailable() ? InputMode.Touch : InputMode.KeyboardMouse;
 
+	/// The on-screen "what to do" instruction for a control scheme (Phase 4):
+	/// shown in the menu hint, the HUD status card, and the Settings > Controls
+	/// description, so the player always sees the controls for THEIR mode.
+	public static string ControlsText(InputMode mode) => mode switch
+	{
+		InputMode.Touch => "stick = move · PASS pad = pass · BLINK pad = blink",
+		InputMode.KeyboardOnly => "WASD/arrows = move · Space = pass · E = blink",
+		InputMode.KeyboardMouse => "WASD/arrows = move · mouse = aim · left-click = pass · right-click = blink",
+		InputMode.MouseOnly => "mouse = move + aim · left-click = pass · right-click = blink",
+		_ => "",
+	};
+
 	/// Load the persisted choice (once at startup, before the first input use).
 	/// Falls back to the device default when there is no save or it is corrupt.
 	public static void Load()

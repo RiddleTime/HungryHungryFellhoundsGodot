@@ -84,10 +84,11 @@ public partial class MenuScreen : CanvasLayer
 
 		box.AddChild(MakeButton("QUIT", () => QuitRequested?.Invoke()));
 
-		// ASCII-only + no digits yet: Main fills the auto-demo seconds in.
+		// Main fills this in (SetHint) with the selected input mode's controls +
+		// the auto-demo idle note.
 		_hintLabel = new Label
 		{
-			Text = "Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc",
+			Text = "",
 			HorizontalAlignment = HorizontalAlignment.Center,
 		};
 		_hintLabel.AddThemeFontSizeOverride("font_size", 16);
@@ -108,9 +109,11 @@ public partial class MenuScreen : CanvasLayer
 	public void SetCampaignLevel(int level) =>
 		_campaignButton.Text = $"Campaign - Level {level}  (C)";
 
-	public void SetAutoDemoHint(float seconds) =>
-		_hintLabel.Text = $"Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc\n" +
-			$"The all-AI demo also starts by itself after {seconds:F0} s idle on this screen.";
+	/// The bottom hint: the selected input mode's controls (Phase 4) + the
+	/// auto-demo idle note. Main refreshes it on every mode change / menu show.
+	public void SetHint(string controls, float demoSeconds) =>
+		_hintLabel.Text = $"{controls} · Menu: Esc\n" +
+			$"The all-AI demo also starts by itself after {demoSeconds:F0} s idle on this screen.";
 
 	// ---------- Building blocks ----------
 
