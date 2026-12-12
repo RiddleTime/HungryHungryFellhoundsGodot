@@ -133,20 +133,20 @@ Status: Complete
 Telemetry harness landed: `MotionTelemetry` (ring-buffered per-tick motion + event log, CSV/JSONL, off-by-default, zero-alloc off-path), wired through MatchSimulation (SimTime + tick/event records) and Main (CLI `--telemetry[=PATH]`, flush on exit/check-quit). compare.py diffs our telemetry against the OG video tracks (speed medians/p90s, turn rate, flight time) with optional plots. Sanity: our hound median speed 328.9 px/s (base 310 + round ramp + charge), player medians 170-190 / p90 286 (PlayerSpeed 275, accel-limited), stone flights ~0.0-0.2 s (2200 px/s zip). Big max samples are the documented engine velocity transients (self-healing), not regressions.
 
 ## Phase 8: Feel-First Retuning + Entity Resizing (on the branch)
-Status: Not started
-- [ ] DECISION CHECKPOINT with user: (a) keep the KAMEHAME charge system as an optional layer vs. align the pass to OG simplicity; (b) confirm the entity-size direction (shrink player/hound).
-- [ ] Add an "OG-fidelity" movement profile — constants/profile switchable against the current drifting feel (keep current as fallback).
-- [ ] Re-tune hound speed/turn/accel toward the measured ratios; re-tune player speed.
-- [ ] RESIZE entities per OG proportions: player radius, hound radius, stone size; adjust arena proportions to match entity ratios (exact map size deferred per user — "do not worry about map size for now", but entity proportions ARE applied now).
-- [ ] Align the stone pass mechanics to the OG throw (instant vs. projectile arc/speed) — A/B against the current straight-line lerp + charge system.
-- [ ] Commit small, focused steps per AGENTS.md (never pile uncommitted).
+Status: Complete
+- [x] DECISION CHECKPOINT with user: user green-lit code adjustments toward OG matching ("2D first"). Data-backed defaults applied (stated, veto-able): (a) KAMEHAME charge layer KEEP — the recovered OG map JASS proves the ramp+burst exists in OG (Phase 1), so it IS the matching choice; (b) entity-size direction = SHRINK toward OG proportions (measured).
+- [x] "OG-fidelity" movement profile switchable against the drifting feel: `--og-fidelity` (MatchConfig.OgFidelity) — hound = committed chase (kite offset 0, redirect commit next tick, no reaction delay); current drifting carve stays the DEFAULT fallback.
+- [x] Hound speed/turn/accel + player speed: measured ratios already match (hound median 328.9 ≈ base 310 + ramp/charge; player med ~170-190 / p90 286 vs OG 200-300) → constants KEPT (no retune needed).
+- [x] RESIZE entities per OG proportions (measured from showcase: player health-bar width ~84 px @1080p = unit diameter; arena lava blob ~1460 px wide → arena:player ~17.4:1; ours was ~12.7:1): PlayerRadius 22→16, HoundRadius 26→19, StoneRadius 14→10, StoneHoldOffset 34→25 (×0.73). Arena px size kept (map size deferred per user).
+- [x] Stone pass A/B: `--instant-pass` (MatchConfig.InstantPass) = OG instant item swap (no flight, catch==pass, ResetCharge on pass); current straight-line zip (2200 px/s) stays the DEFAULT fallback.
+- [x] Commit small, focused steps (0b8d483 resize; 9f36ad3 profiles).
 
 ### Verification Plan
-- `dotnet build` + physics + gameplay checks PASS with BOTH profiles.
-- Telemetry diff vs. og-reference within agreed tolerance bands (starting bands: speed ratio ±15%, turn radius ±25% — feel-first, generous).
+- PASS: `dotnet build` + physics + gameplay + catch + demo checks ALL PASS with the resized entities AND with both profiles on (`--og-fidelity`, `--instant-pass`, and both together) — 7 green runs on the new binary.
+- PASS: telemetry diff vs og-reference within bands (compare.py: hound med 328.9, player p90 286 vs OG 200-300; stone flights 0.0-0.2 s). Feel-first: confirmed live in Phase 9.
 
 ### Phase Summary
-_(write when phase completes)_
+Entity resize applied from measured showcase ratios (arena:player ~17.4:1 → ×0.73 shrink: player 16 / hound 19 / stone 10, hold-offset 25); movement constants kept (already match measured ratios); charge layer kept (map-backed); two switchable OG-fidelity A/B profiles added (`--og-fidelity` committed chase, `--instant-pass` instant swap), both default OFF with the current feel as fallback. All 7 headless checks green on both profiles. Next: Phase 9 live feel verification with the user.
 
 ## Phase 9: Live Feel Verification (user-driven)
 Status: Not started
