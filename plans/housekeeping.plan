@@ -23,18 +23,20 @@ Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer
   checks green. These commits SHIPPED inside v0.6.0.0 (PR #32) — the pending
   "manual play" item may already be covered by playing that release; confirm
   with the user.
-- Phase 4 (Input-type options): Not started — planned this session (see below).
+- Phase 4 (Input-type options): COMPLETE — commits 4f37934 (InputMode enum +
+  InputOptions persistence), 5859231 (Settings sub-menu), aea9bb8 (mode-driven
+  input router + forceable touch), dd58740 (KBM-no-steer + stick-hidden +
+  per-mode hints; README updated). User live-tested the fix ("that works").
 - Phase 5 (Local multiplayer): Not started (local shared-screen, split
   keyboard + gamepads; network deferred).
 - Phase 6 (3D view flip): Not started (the old Phase 4). See its pre-flight notes.
-- RELEASE: v0.6.0.0 is CUT (PR #32 → merge b5df432 → tag v0.6.0.0 on main)
-  and it INCLUDES the Phase 3 commits + the Godot 4.8 migration batch.
-  Version is 0.6.0.0 in csproj + project.godot; the next small bump would be
-  0.6.1.0 — ALWAYS ask before cutting. (The earlier "0.5.14.0 / HELD" note
-  was stale — superseded.)
-- Repo state (2026-12-12): local dev == origin/dev (HEAD 3149c69), 3 commits
-  ahead of main (AGENTS.md snapshot + InputState-comment + plan-reconcile docs
-  commits — ride the next batch PR). Working tree clean.
+- RELEASE: user gave the go-ahead for 0.6.1.0 (small bump) — version fields
+  bumped in csproj + project.godot, pending the batch PR → merge → tag.
+  ALWAYS ask before cutting (done: "sure release").
+- Repo state (2026-12-12): local dev ahead of origin/dev by the Phase 4 batch
+  (5cf851c plan renumber, 4f37934, 5859231, aea9bb8, 0a852da plan record,
+  dd58740 follow-ups) + the version bump + README docs commits — all ride the
+  batch PR. Working tree clean after committing those.
 - Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
   cycles the count, no flashing on the score screen.
 
@@ -421,9 +423,9 @@ Audit (2026-12-12, thorough re-check against the code — all claims hold):
   multiplayer scaffolding (Main routes pass/blink directly for the single-
   human setup today); documented in SimState.cs.
 
-Next: Phase 4 (Input-type options) — planned this session (see below). The
-view adapters remain the seam the later 3D flip (Phase 6) goes through.
-Release: ask the user before cutting.
+Next: Phase 4 (Input-type options) — COMPLETED 2026-12-12 (see the Phase 4
+summary below). The view adapters remain the seam the later 3D flip (Phase 6)
+goes through. Release: ask the user before cutting.
 
 ---
 
@@ -502,6 +504,12 @@ build + all four headless checks:
   (AimPointFor) / HumanTeleport / _UnhandledInput / _Process action gates all
   read InputOptions.Mode; touch UI always built, shown only in Touch mode +
   live play (ApplyTouchUi); device-only gating removed (Touch forceable).
+- `dd58740` — follow-ups from live testing: Keyboard+mouse = keyboard move
+  only (mouse aims/clicks, never steers); touch stick's drawn ring/knob hidden
+  outside Touch mode (Visible set alongside Active); per-mode control hints
+  (one shared InputOptions.ControlsText helper) shown in the menu hint, the
+  HUD status card, and the Settings > Controls description. README updated to
+  match (input-mode controls table, Settings sub-menu, forceable touch).
 
 Key decisions (do not re-derive):
 - One InputOptions store (user://input.json), one file per concern; Main reads
