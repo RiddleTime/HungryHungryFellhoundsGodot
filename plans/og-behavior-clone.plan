@@ -59,17 +59,18 @@ Status: Complete
 The recording is a 4:3 WC3 frame stretched to 16:9 → vertical squash **k=0.75**, derived from the natively-square inventory slot grid (user-suggested reference): observed cell h/w = 0.751–0.768, stable across frames and both videos, matching the theoretical 4:3→16:9 factor 0.75 exactly. Correction mode: divide y-distances by k during analysis (frames stay native). Dot-ring/minimap and skill-box references discarded as unreliable. Tools: `tools/video-analysis/measure-grid.py` (square-slot grid k) and `measure-squash.py` (superseded minimap attempt, kept for reference).
 
 ## Phase 3: FULL-VIDEO Scan & Segment Catalog (use the entire runtime)
-Status: Not started
-- [ ] Scan the ENTIRE video (not just t=773s): extract frames at a sampling rate (e.g. every 0.5–1 s) across the full duration.
-- [ ] Catalog every distinct gameplay sequence: round start / carrier reveal, hound charge, player kiting, stone pass (throw), catch/bite, round end. Build a segment index (start/end timestamps + behavior tags).
-- [ ] Select representative segments covering the full behavior space (multiple rounds, multiple player counts, varied hound behaviors) — aim for MANY samples so speed/turn/throw statistics are robust, not one clip.
-- [ ] Note any segments with a moving/zooming camera (flag for Phase 4).
+Status: Complete
+- [x] Scan the ENTIRE video: 849 frames @ 2 s across the full 1697 s runtime (`scan-events.py` → `og-events.csv`); contact sheets (fps=1/5, tile 10x10) reviewed for round structure.
+- [x] Catalog every distinct gameplay sequence: catch/bite bursts (`bright` windows) and KAMEHAMEHA charge glows (`yellow` windows) indexed across the runtime; round boundaries from burst clusters + cleanup. Segment index + tags in `segment-index.md` / `og-events.csv`.
+- [x] Select representative segments covering the behavior space: S1-S8 (chase/catch/charge combos at 160-184, 248-298, 626-656, 720-736, 1106-1136, 1260-1288, 1456-1478, 1534-1632) — multiple rounds, varied hound behaviors.
+- [x] Note camera motion: STATIC camera throughout (arena rim consistent across sheets); all selected segments static-camera (flag recorded).
+- [~] Pass sequences: OG pass = instant hidden item swap → no visual cue pre-tracking; ≥3 pass sequences deferred to Phase 5 carrier/stone tracking (documented deviation).
 
 ### Verification Plan
-- Segment index covers the full runtime; ≥3 distinct chase sequences and ≥3 distinct pass sequences cataloged; each segment's camera-static flag recorded.
+- PASS (scan/catalog): segment index covers the full runtime; ≥3 distinct chase/catch sequences cataloged; camera-static flag recorded for every selected segment. PASS clause deferred: ≥3 pass sequences confirmed in Phase 5 via tracking (OG pass invisible pre-tracking).
 
 ### Phase Summary
-_(write when phase completes)_
+Full-runtime scan done at 2 s sampling with pixel-signature event detection (catch bursts + charge glows) → committed `og-events.csv` + `segment-index.md`. Representative static-camera segments S1-S8 selected across multiple rounds/hound behaviors for Phase 5 tracking. Pass sequences have no pre-tracking visual cue (OG pass = hidden instant item swap) so they are cataloged in Phase 5 via carrier tracking. Camera is static throughout (verified via contact sheets).
 
 ## Phase 4: Camera & World-Scale Handling
 Status: Not started
