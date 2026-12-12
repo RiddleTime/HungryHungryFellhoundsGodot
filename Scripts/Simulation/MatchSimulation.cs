@@ -22,9 +22,14 @@ namespace HungryHungryFellhounds;
 public sealed class MatchSimulation
 {
 	// Body radii (single source for sim math; the views render at these too).
-	public const float PlayerRadius = 22f;
-	public const float HoundRadius = 26f;
-	public const float StoneRadius = 14f;
+	// Phase 8 OG-proportion resize: measured from the showcase (player health-bar
+	// width ~84 px @1080p = unit diameter; arena lava blob ~1460 px wide ->
+	// arena:player ~17.4:1). Our 560 px arena with 44 px players was ~12.7:1
+	// (units too big); shrink by ~0.73 toward the OG ratio. Arena px size kept
+	// (map size deferred per user). Hound/stone keep their relative sizes.
+	public const float PlayerRadius = 16f;
+	public const float HoundRadius = 19f;
+	public const float StoneRadius = 10f;
 
 	private readonly MatchConfig _config;
 	private readonly MatchStats _stats;
@@ -535,7 +540,7 @@ public sealed class MatchSimulation
 		}
 	}
 
-	private const float StoneHoldOffset = 34f;   // carried slightly ahead of the carrier
+	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
 	private const float FlySpeedValue = 2200f;   // hot-potato zip speed (px/s)
 
 	private void OnStoneArrived()
