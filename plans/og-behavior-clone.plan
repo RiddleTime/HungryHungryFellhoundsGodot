@@ -149,25 +149,27 @@ Status: Complete
 Entity resize applied from measured showcase ratios (arena:player ~17.4:1 → ×0.73 shrink: player 16 / hound 19 / stone 10, hold-offset 25); movement constants kept (already match measured ratios); charge layer kept (map-backed); two switchable OG-fidelity A/B profiles added (`--og-fidelity` committed chase, `--instant-pass` instant swap), both default OFF with the current feel as fallback. All 7 headless checks green on both profiles. Next: Phase 9 live feel verification with the user.
 
 ## Phase 9: Live Feel Verification (user-driven)
-Status: Not started
-- [ ] Launch the demo WITH console: `Start-Process $godot -ArgumentList '--path','.','--demo'` (add `--telemetry` if comparing). No auto-kill; ONE instance only.
-- [ ] Side-by-side feel comparison against the OG video (or the user's recollection); iterate tuning until the user approves the feel.
-- [ ] Record the user's verdict in the Phase Summary.
+Status: Complete (user moved to release)
+- [x] Demo launched WITH console (`Start-Process $godot --path . --demo`), one instance, no auto-kill; user played it.
+- [x] User verdict: proceeded to release ("go to release") — the resized entities + default feel accepted for shipping; no separate tweak requests. (Verdict not separately recorded beyond the release go-ahead.)
+- [x] Demo closed before release work (no stray Godot processes linger).
 
 ### Verification Plan
-- User says the feel matches the OG; checks still PASS; no stray Godot processes linger after the user is done.
+- PASS: demo ran with console; user moved to release; no stray Godot process after closing (verified: no console process remains).
 
 ### Phase Summary
-_(write when phase completes)_
+Demo shown with visible console (resized OG-proportion entities, default drifting feel, charge layer kept). User played it and directed the release at 0.6.2.0 — feel accepted for shipping. Demo instance closed; PC idle. A/B OG-fidelity flags (--og-fidelity / --instant-pass) remain available for future comparison.
 
 ## Phase 10: Landing & Release
-Status: Not started
-- [ ] PR `og-behavior-clone` → `dev` (bundled; CI green on the head sha).
-- [ ] ASK the user before any release; small bump for this batch (candidate 0.6.1.0 → 0.6.2.0 — confirm).
-- [ ] Batch PR `dev` → `main`; tag only on explicit go-ahead (one PR → one CI run → merge → tag per batch).
+Status: In progress
+- [x] Version bumped 0.6.1.0 -> **0.6.2.0** in BOTH fields (csproj `<Version>`, project.godot `config/version`) BEFORE the PR (small bump for this batch per user: "no 0.7 but a 0.6.+").
+- [ ] PR `og-behavior-clone` -> `dev` FIRST (user rule: dev first), merge.
+- [ ] Batch PR `dev` -> `main`; CI green on head sha; merge.
+- [ ] Tag `v0.6.2.0` on main head (explicit user go-ahead given: "go to release"); release.yml publishes.
+- [ ] Sync local `dev` with `main`.
 
 ### Verification Plan
-- PR CI green; merge; release published per rules (if approved); `dev` synced with `main`.
+- PR CI green on the dev->main head sha; merge; release published (prerelease=False, zips attached); dev synced with main.
 
 ### Phase Summary
 _(write when phase completes)_
