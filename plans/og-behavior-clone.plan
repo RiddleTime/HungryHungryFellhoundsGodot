@@ -163,16 +163,16 @@ Demo shown with visible console (resized OG-proportion entities, default driftin
 ## Phase 10: Landing & Release
 Status: In progress
 - [x] Version bumped 0.6.1.0 -> **0.6.2.0** in BOTH fields (csproj `<Version>`, project.godot `config/version`) BEFORE the PR (small bump for this batch per user: "no 0.7 but a 0.6.+").
-- [ ] PR `og-behavior-clone` -> `dev` FIRST (user rule: dev first), merge.
-- [ ] Batch PR `dev` -> `main`; CI green on head sha; merge.
-- [ ] Tag `v0.6.2.0` on main head (explicit user go-ahead given: "go to release"); release.yml publishes.
-- [ ] Sync local `dev` with `main`.
+- [x] PR #34 `og-behavior-clone` -> `dev` FIRST (user rule: dev first), merged (dev head `82268aa`).
+- [x] Batch PR #35 `dev` -> `main`; CI run 48913566157 green on head sha `82268aa`; merged (main head `c4100c6`).
+- [x] Tag `v0.6.2.0` created on main head `c4100c6` via API (lightweight path; explicit user go-ahead: "go to release"). Release build in flight — publish confirmation pending.
+- [x] Local `dev` synced with `main` (`git merge --ff-only origin/main` -> `c4100c6`).
 
 ### Verification Plan
 - PR CI green on the dev->main head sha; merge; release published (prerelease=False, zips attached); dev synced with main.
 
 ### Phase Summary
-_(write when phase completes)_
+_(write when release publish confirmed)_
 
 ## Final Recap
 _(write when all phases complete)_
