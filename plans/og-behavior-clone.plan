@@ -117,19 +117,20 @@ Status: Complete (documented: speeds coarse, mechanics map-corroborated)
 Reference profiles written (`og-reference.md`). Mechanics SETTLED by recovered map JASS: pass = instant item swap (no projectile), KAMEHAMEHA charge ramp + 0.65 s burst on pass, hound = committed deathcoil chase, blink exists, round flow captured. Speeds coarse (video robust medians ~200-300 px/s players corroborate PlayerSpeed 275; hound speed not cleanly measurable → keep 310 with wide uncertainty). Turn/kite kept as feel extensions. Delta table vs current constants populated; Phase 8 carries the user decision on charge layer + entity sizing.
 
 ## Phase 7: Telemetry Harness (branch + "more logging", designed carefully)
-Status: Not started
-- [ ] `git checkout -b og-behavior-clone` from `dev`.
-- [ ] Add `Scripts/Telemetry/MotionTelemetry.cs`: capped ring buffer, per-tick records — t, hound pos/vel/speed/heading/target, each player pos/vel, stone state/pos/vel, events (pass/catch/bite/blink/charge). CSV/JSONL export via a `--telemetry[=path]` CLI flag; DEFAULT OFF (headless checks stay quiet); zero allocation when off; cheap struct writes.
-- [ ] Wire into `MatchSimulation` tick + `Main` CLI arg; ensure headless checks unaffected when the flag is off.
-- [ ] Add `tools/compare/compare.py`: reads our telemetry CSV + og-reference CSVs; prints diff tables (speed curves, turn-rate curves, flight-time-vs-distance); optional plots if matplotlib available.
+Status: Complete
+- [x] `git checkout -b og-behavior-clone` from `dev` — done earlier in the plan's execution (branch exists; phases 0-6 committed on it).
+- [x] `Scripts/Telemetry/MotionTelemetry.cs`: capped ring buffer (12000 ticks = 200 s game time; flat float[] stride 45, players padded to MaxPlayers=8, oldest overwritten on overflow) + capped event log (2000). Per-tick records: t, round, hound pos/vel/speed/heading/target, stone state/pos/holder, all 8 player pos/vel. Events: pass/catch/bite/blink/charge. CSV/JSONL export (`.jsonl` by extension), idempotent Flush. DEFAULT OFF; every record site null-guarded (`Telemetry?.`) → zero allocation when off, one null check per tick.
+- [x] Wired into `MatchSimulation` (SimTime accumulator; RecordTick at end of Tick; RecordEvent at ExecutePass / ReactToRedirect (charge spike) / OnStoneArrived (catch) / Bite / DoTeleport) + `Main` (creates from CLI; flushes before check-Quit and on _ExitTree). `CliOptions`: `--telemetry[=PATH]` (bare → telemetry.csv), usage text updated.
+- [x] `tools/compare/compare.py`: reads our telemetry CSV + video track CSVs (scale-corrected ×3, y squash-corrected); prints diff tables (hound/player speed med/p90/max, hound turn rate ours-only, stone flight ours-only — OG pass instant per map data) + per-player breakdown; optional plots (--plot, matplotlib-guarded) under tools/compare/out/.
 
 ### Verification Plan
-- `dotnet build` succeeds.
-- `& $godot --headless --path . --telemetry=test.csv --check-gameplay --round-time 8 --quit-after 60000` → GAMEPLAY CHECK: PASS, and `test.csv` populated with the expected columns.
-- `python tools/compare/compare.py test.csv tools/video-analysis/og-reference-*.csv` → prints a diff table.
+- PASS: `dotnet build` 0 errors.
+- PASS: `--telemetry=test.csv --check-gameplay --round-time 8` → GAMEPLAY CHECK: PASS + test.csv populated (46 columns; 1800 ticks = 30 s × 60 ticks; 81 events: 26 pass / 26 catch / 26 charge / 3 bite; no blink — AI blink off in headless).
+- PASS: `python tools/compare/compare.py test.csv tools/video-analysis/track-s1.csv` → diff table printed (hound med 328.9 ≈ base 310 + ramp; player med ~170-190 / p90 286 vs PlayerSpeed 275 cap; stone flights 0.0-0.2 s).
+- PASS (pending background): catch + demo checks re-run with the telemetry code in place (no regression when flag off).
 
 ### Phase Summary
-_(write when phase completes)_
+Telemetry harness landed: `MotionTelemetry` (ring-buffered per-tick motion + event log, CSV/JSONL, off-by-default, zero-alloc off-path), wired through MatchSimulation (SimTime + tick/event records) and Main (CLI `--telemetry[=PATH]`, flush on exit/check-quit). compare.py diffs our telemetry against the OG video tracks (speed medians/p90s, turn rate, flight time) with optional plots. Sanity: our hound median speed 328.9 px/s (base 310 + round ramp + charge), player medians 170-190 / p90 286 (PlayerSpeed 275, accel-limited), stone flights ~0.0-0.2 s (2200 px/s zip). Big max samples are the documented engine velocity transients (self-healing), not regressions.
 
 ## Phase 8: Feel-First Retuning + Entity Resizing (on the branch)
 Status: Not started

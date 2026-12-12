@@ -33,6 +33,12 @@ public sealed class CliOptions
                                default; the headless checks set it to resolve
                                rounds fast)
           --hound-mode MODE    seek | intercept | cutoff | mix (default: mix)
+
+        Analysis:
+          --telemetry[=PATH]   record motion telemetry to a CSV (or .jsonl)
+                               and write it on exit. DEFAULT OFF (headless
+                               checks stay quiet); bare --telemetry writes
+                               telemetry.csv.
         """;
 
     public bool CheckPhysics { get; private set; }
@@ -58,6 +64,10 @@ public sealed class CliOptions
     public HoundMode HoundModeChoice { get; private set; } = HoundMode.Mix;
     /// Contestant count (--players, clamped to MatchConfig.MaxPlayers).
     public int PlayerCount { get; private set; } = 4;
+
+    /// Motion-telemetry export path (--telemetry[=PATH]); null = OFF (default,
+    /// so headless checks stay quiet). Bare --telemetry -> telemetry.csv.
+    public string? TelemetryPath { get; private set; }
 
     /// Any headless self-check mode active (checks run the sim all-AI).
     public bool AnyCheck => CheckPhysics || CheckGameplay || CheckCatch || DemoCheck;
@@ -114,6 +124,21 @@ public sealed class CliOptions
                 "cutoff" => HoundMode.CutOff,
                 _ => HoundMode.Mix,
             };
+        }
+
+        // --telemetry[=PATH]: bare flag -> telemetry.csv; --telemetry=PATH -> PATH.
+        foreach (string arg in args)
+        {
+            if (arg == "--telemetry")
+            {
+                options.TelemetryPath = "telemetry.csv";
+                break;
+            }
+            if (arg.StartsWith("--telemetry=", StringComparison.Ordinal))
+            {
+                options.TelemetryPath = arg.Substring("--telemetry=".Length);
+                break;
+            }
         }
 
         return options;

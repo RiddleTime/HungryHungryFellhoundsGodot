@@ -59,6 +59,15 @@ public sealed class MatchSimulation
 	/// Teleport skill enabled (disabled in headless checks for determinism).
 	public bool TeleportEnabled = true;
 
+	/// Motion telemetry (Phase 7): capped ring buffer, CSV/JSONL export. OFF by
+	/// default — set from Main's --telemetry[=path] flag; every record site is
+	/// null-guarded so an off run pays one null check per tick, zero allocation.
+	public MotionTelemetry? Telemetry;
+
+	/// Accumulated game time (seconds) since the match started — the telemetry
+	/// time base (physics ticks are fixed-step, so this is deterministic).
+	public float SimTime;
+
 	// ---------- Feedback events (Main subscribes for SFX / HUD / logs) ----------
 	/// A pass executed: (thrower index, receiver index).
 	public event Action<int, int>? Passed;
@@ -276,6 +285,7 @@ public sealed class MatchSimulation
 
 		_stats.Passes++;
 		from.PassCooldown = PassCooldownSeconds;
+		Telemetry?.RecordEvent("pass", fromIndex, targetIndex);
 		Passed?.Invoke(fromIndex, targetIndex);
 	}
 
@@ -286,6 +296,7 @@ public sealed class MatchSimulation
 	{
 		Hound.ChargeBonus = 0f;
 		Hound.UnleashTimer = UnleashDuration;
+		Telemetry?.RecordEvent("charge", Hound.TargetIndex, 0); // the spike arms here
 		Hound.ReactPending = true;
 		Hound.ReactDelay = Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 	}
@@ -332,6 +343,7 @@ public sealed class MatchSimulation
 		p.EchoTimer = EchoTime;
 		p.Position = target;
 		p.TeleportCooldown = TeleportCooldownSeconds;
+		Telemetry?.RecordEvent("blink", p.Index, 0);
 		Blinked?.Invoke(p.EchoPos);
 	}
 
@@ -347,9 +359,11 @@ public sealed class MatchSimulation
 	/// hound inactive, so nobody is re-bitten and the timer does not burn.
 	public void Tick(float dt, InputState input)
 	{
+		SimTime += dt;
 		TickPlayers(dt, input);
 		TickHound(dt);
 		TickStone(dt);
+		Telemetry?.RecordTick(SimTime, Round, Hound, Stone, Players);
 
 		if (!Hound.SimEnabled)
 		{
@@ -540,6 +554,7 @@ public sealed class MatchSimulation
 		AttachStone(Players[receiver]);
 		Hound.TargetIndex = receiver;
 		ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
+		Telemetry?.RecordEvent("catch", receiver, 0);
 		Caught?.Invoke(receiver);
 	}
 
@@ -597,6 +612,7 @@ public sealed class MatchSimulation
 			victim.Eliminated = true;
 			victim.Velocity = Vector2.Zero;
 		}
+		Telemetry?.RecordEvent("bite", victim.Index, 0);
 		Bitten?.Invoke(victim.Index, reason);
 	}
 
