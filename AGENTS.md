@@ -142,12 +142,16 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.0.0`
-(Godot 4.8 migration batch: Godot.NET.Sdk/4.8.0 + net10.0 — 4.8 requires
-.NET 10; workflows on 4.8-stable mono, templates `4.8.stable.mono`; check
-budgets now counted in PHYSICS TICKS after 4.8's slower headless ticking
-flaked the catch check ~50%; cut via PR #32 → tag `v0.6.0.0`, main
-`b5df432`). `dev` is in sync with `main` past that release. Notes: the
+**Current state snapshot (update when it changes):** version `0.6.1.0`
+(Phase 4 input-type-options batch: InputMode enum + InputOptions persistence
+(user://input.json, device-default fallback); Settings sub-menu — SETTINGS
+(S) -> Controls / Graphics, smooth edges migrated into Settings > Graphics;
+mode-driven input router — Keyboard+mouse = keyboard move + mouse aims/clicks
+(NO mouse-follow steering), Mouse-only = mouse-follow + clicks, Keyboard-only /
+Touch aim along the facing; touch UI forceable on any device (built always,
+shown only in Touch mode + live play); per-mode control hints in menu hint /
+HUD status card / Settings description. Cut via PR #33 -> tag `v0.6.1.0`,
+main `3c73daf`. `dev` is in sync with `main` past that release. Notes: the
 v0.5.10.0 release-run first attempt
 hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
 + full rerun published cleanly; patching a release body containing the ×
@@ -164,8 +168,9 @@ pass-skill cooldown (fixed 1.1 s skill cooldown — halved by user request, deco
 the carrier cannot re-pass while the countdown ring runs, reset at round
 start); AI release threshold resynced to ×1.10; teleport blink (E key /
 right-click / BLINK touch pad, `teleport_p1` action; 10 s cooldown reset at
-round start; mouse = jump straight to the cursor, touch = blink ~300 px along
-the steering direction; AI carriers blink ~320 px away from the hound's
+round start; mouse modes = jump straight to the cursor, touch / keyboard-only
+= blink along the steering direction (touch ~300 px); AI carriers blink ~320 px
+away from the hound's
 projected spot when time-to-bite ≤ 0.5 s — disabled in headless checks via
 `TeleportEnabled` for determinism; violet countdown ring on every contestant +
 fading departure echo, redraw-gated like the pass ring); hound = the drifting/lazy carve
