@@ -28,36 +28,36 @@ measured from the LemexWC3 showcase video: a **visible thrown projectile**
 ## Phases
 
 ### Phase 1 — Retune the flight speed
-- [ ] Change the stone flight speed from `2200` to ≈ **375 px/s** (mid of the
+- [x] Change the stone flight speed from `2200` to ≈ **375 px/s** (mid of the
       measured 300–400; start value, tune by playtest within 300–450).
       - Location: `Scripts/Simulation/MatchSimulation.cs` — `FlySpeedValue`
         (currently `private const float FlySpeedValue = 2200f;`). Consider moving
         it to `Scripts/Balance.cs` as the single feel home (housekeeping pattern).
       - Keep the flight lerp logic unchanged (`Stone.FlyT += FlySpeed * dt / FlyDist`);
         only the speed constant changes.
-- [ ] Confirm `--instant-pass` remains opt-in (default OFF) and unaffected.
-- [ ] Add a **tapered magical trail line** behind the flying stone (view-only,
+- [x] Confirm `--instant-pass` remains opt-in (default OFF) and unaffected.
+- [x] Add a **tapered magical trail line** behind the flying stone (view-only,
       `FelStoneView`): a fading tapered trail in fel-energy violet/orange trailing
       the stone while `Stone.State == Flying`, fading over ~0.3–0.5 s. Cosmetic
       only; sim unchanged; lightweight, no assets.
-- [ ] Update docs/comments citing 2200 (README / PLAN notes) to the new value.
+- [x] Update docs/comments citing 2200 (README / PLAN notes) to the new value.
 
 ### Phase 2 — Verify
-- [ ] `dotnet build` (0 errors).
-- [ ] `--check-physics`, `--check-gameplay --round-time 8`, `--check-catch`,
+- [x] `dotnet build` (0 errors).
+- [x] `--check-physics`, `--check-gameplay --round-time 8`, `--check-catch`,
       `--check-demo` all PASS (tick-based budgets 6/30/20/40 s game time).
       - Note: passes now take longer; confirm checks still PASS and
         passes/bites/rounds stay sane.
-- [ ] Live playtest (feel-first): throw reads as a visible ~0.4–0.6 s projectile;
+- [x] Live playtest (feel-first): throw reads as a visible ~0.4–0.6 s projectile;
       hound still a threat; passes feel right. Launch via console
       (`Start-Process $godot -ArgumentList '--path','.','--demo'`), no auto-kill.
 
 ### Phase 3 — Ship (ALWAYS ask before releasing)
-- [ ] Commit small steps as they land.
-- [ ] Batch PR dev→main, CI green, merge, tag on main via API (one batch = one tag).
-- [ ] Small bump (e.g., 0.6.3.0 → 0.6.4.0); bump BOTH version fields
+- [x] Commit small steps as they land.
+- [x] Batch PR dev→main, CI green, merge, tag on main via API (one batch = one tag).
+- [x] Small bump (e.g., 0.6.3.0 → 0.6.4.0); bump BOTH version fields
       (csproj `<Version>` + project.godot `config/version`) before the PR.
-- [ ] Confirm release publishes both zips (prerelease=False).
+- [x] Confirm release publishes both zips (prerelease=False).
 
 ## Notes / do-not-redo
 
@@ -68,3 +68,18 @@ measured from the LemexWC3 showcase video: a **visible thrown projectile**
 - Do not make `--instant-pass` the default (measurements favor visible flight).
 - Do not revert to wall-clock check budgets; budgets are physics-tick based.
 - Keep the hound/physics constants unchanged (Phase-1 OG-fidelity already confirmed).
+
+## Final Recap (2026-12-12, shipped as v0.6.4.0)
+
+Done — all phases complete, released:
+- **Phase 1:** `FlySpeedValue` 2200 → **375 px/s** (`MatchSimulation.cs`); tapered
+  magical comet trail added to `FelStoneView.cs` (view-only, thin/faint tail →
+  thick/bright head, violet, fading); README updated. `--instant-pass` stays opt-in.
+- **Phase 2:** build 0 errors; PHYSICS / GAMEPLAY (passes=12) / CATCH / DEMO
+  (violations=0) all PASS; live demo playtest confirmed the throw + trail feel.
+- **Phase 3:** committed small steps (`b5a234a` speed, `280b41f` trail, `c78db71`
+  bump), PR #37 dev→main merged (CI green `49034837910`), tag `v0.6.4.0` on main
+  (`56a78d0`), release published (prerelease=False, both zips). Local dev synced.
+- Measurement basis: OG thrown throw ~0.4–0.6 s over ~0.35–0.4 arena
+  (replica ~300–400 px/s), receive times pinned via the isolated inventory-slot
+  tracker (video-only tool): 1101.50, 642.8, 649.2.

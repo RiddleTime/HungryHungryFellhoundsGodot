@@ -679,8 +679,10 @@ public partial class Main : Node2D
 		_state = GameState.Menu;
 		_sim.SetSimulationEnabled(false);
 		_menuIdle = 0f;
+		_roundIntro = 0f; // cancel any in-flight round-intro countdown
 		ShowMenu();
 		_hud.SetDemo(false);
+		_hud.ClearTransient(); // hide a stuck countdown / bite message over the menu
 		_gameOverOverlay.HideOverlay();
 	}
 
@@ -688,6 +690,7 @@ public partial class Main : Node2D
 	{
 		_state = GameState.GameOver;
 		_sim.SetSimulationEnabled(false);
+		_hud.ClearTransient(); // no stuck countdown behind the game-over overlay
 		if (_demo)
 		{
 			_demoRestart = 3f;
