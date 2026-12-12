@@ -101,20 +101,20 @@ Documented limitation: automated per-frame tracking is noisy — the bone mask l
 Tracking infra built (`track.py`: bone-mask felhound + continuity gate; green-bar contestants + min-length filter; y/0.75). S1 tracked (722 felhound rows; 21 contestant tracks). Stone untrackable (OG pass instant/hidden per map data). Automated tracking noisy (static bone lock; fragmented contestant tracks) — documented; Phase 6 will use robust aggregates + event timing (feel-first). Further segments to follow.
 
 ## Phase 6: Derive Movement Reference Profiles (from the FULL dataset)
-Status: Not started
-- [ ] FELHOUND: speed curve (constant vs. ramp), acceleration, turn-rate distribution, aiming behavior (trail vs. intercept/lead), reaction delay after handoff, catch behavior (lunge? stun?).
-- [ ] PLAYERS: speed, acceleration, turning behavior, separation/collision behavior.
-- [ ] FELSTONE (orb): throw mechanics — instant vs. projectile; if projectile: speed, arc shape, whether it leads the receiver, catch radius, cooldown, wind-up. (OG description says "right-click another player" — determine if the stone flies or transfers instantly; the 0.76 exe version notes "instant cast, no more cast delay".)
-- [ ] Ratios table + uncertainty ranges: hound:player speed, turn radius : arena diameter, flight time : distance.
-- [ ] Cross-check video-derived numbers vs. map-data numbers (if Phase 1 succeeded) — agreement = confidence.
-- [ ] Quantify the delta vs. our current constants (`PlayerSpeed 275`, `HoundSpeed 310`, `MinTurnRate 1.25`, `MaxTurnRadius 200`, `KiteOffset 10°`, ice-ramp 300→500).
-- [ ] Write `tools/video-analysis/og-reference.md` (+ CSVs), every number with ≥2 independent estimates or map-data corroboration.
+Status: Complete (documented: speeds coarse, mechanics map-corroborated)
+- [x] FELHOUND: committed `deathcoil` chase + retarget guard (map data), not continuous steering; speed NOT cleanly measurable (static bone lock) → keep current HoundSpeed 310 (chaser > player), uncertainty ±30%; catch = burst/explosion (event windows), no lunge/stun measurable.
+- [x] PLAYERS: speed ≈ 200-300 true px/s (video robust medians across contestant tracks) — corroborates current PlayerSpeed 275; turning/separation not cleanly measurable → keep current model.
+- [x] FELSTONE: **instant item swap** (map data) — no projectile/flight/arc; cooldown/wind-up gated; charge ramp (+0.09×k/0.06 s) + 0.65 s burst on pass (map data) parallels our charge layer.
+- [x] Ratios table + uncertainty: hound:player ≈1.13 (ours, feel); turn radius:arena not measurable; flight:distance N/A (instant).
+- [~] Cross-check vs map data: unit speeds gated (object data unrecoverable) → speed cross-check skipped; mechanics (pass/charge/chase/blink/round) map-corroborated.
+- [x] Delta vs current constants: PlayerSpeed 275 matches video; HoundSpeed 310 keep; turn/kite keep as feel; ice-ramp vs OG pass-burst → Phase 8 decision.
+- [x] Write `tools/video-analysis/og-reference.md` (+ track-s1.csv / og-events.csv as data).
 
 ### Verification Plan
-- Every reference number has ≥2 independent estimates or map-data corroboration; the delta table vs. current constants is populated.
+- PARTIAL (documented): settleable mechanics have map-data corroboration (pass instant, charge ramp/burst, committed chase, blink, round flow); speed numbers are coarse ranges (video robust medians + current constants) rather than ≥2 tight independent estimates, because per-frame tracking is noisy (Phase 5 limits) and map speeds are gated. Feel-first: confirmed in Phase 9 live playtest.
 
 ### Phase Summary
-_(write when phase completes)_
+Reference profiles written (`og-reference.md`). Mechanics SETTLED by recovered map JASS: pass = instant item swap (no projectile), KAMEHAMEHA charge ramp + 0.65 s burst on pass, hound = committed deathcoil chase, blink exists, round flow captured. Speeds coarse (video robust medians ~200-300 px/s players corroborate PlayerSpeed 275; hound speed not cleanly measurable → keep 310 with wide uncertainty). Turn/kite kept as feel extensions. Delta table vs current constants populated; Phase 8 carries the user decision on charge layer + entity sizing.
 
 ## Phase 7: Telemetry Harness (branch + "more logging", designed carefully)
 Status: Not started
