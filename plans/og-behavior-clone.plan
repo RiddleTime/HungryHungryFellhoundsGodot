@@ -33,17 +33,17 @@ Status: Complete
 Sources settled: MAIN = full LemexWC3 showcase (`hhf-showcase.mp4.mkv`, 1697.24 s @ 29.97 fps, 1080p) — the entire runtime, verified genuine OG HHF gameplay by frame inspection. SECONDARY = `video-src/hhf3.mp4` (60 fps, 1085.7 s) — verified a DIFFERENT recording/session (charge-flavored variant), kept for extra high-fps tracking samples in Phase 3. BONUS map: epicwar HHF 0.99 w3x acquired; JASS script recovered via a dependency-free brute-force zlib block scan (tool committed at `tools/video-analysis/mpq-zlib-recover.py`); recovered script tail-truncated (final block needs MPQ tables) and object/unit speeds gated → speeds come from video measurement, not map data. Key decision: no StormLib/smpq toolchain on this machine, so MPQ extraction = zlib block brute force (works for zlib-compressed members; raw/other-compression members unavailable). Provenance + all ffprobe values in `tools/video-analysis/source-notes.md`.
 
 ## Phase 1: OG Map-Data Extraction (bonus source — only if map file accessible)
-Status: Not started
-- [ ] Unpack the .w3x/.w3m MPQ (python `mpq` lib or mpqextract tool); list contents.
-- [ ] Extract object/unit data: Felhound MoveSpeed + turn settings; contestant MoveSpeed; stone/pass ability type (instant vs. projectile, projectile speed, cooldown); arena bounds in world units (32×32 tileset).
-- [ ] Extract JASS triggers if unencrypted (right-click pass handler, hound charge/retarget logic, round flow) — record exact mechanics.
-- [ ] Write `tools/video-analysis/og-map-data.md`: values + provenance.
+Status: Complete
+- [x] Unpack the .w3x/.w3m MPQ: no StormLib/smpq on this machine → brute-force zlib block scan (`tools/video-analysis/mpq-zlib-recover.py`); contents recovered: `war3map.j` (77,812 B JASS, tail truncated mid-statement) + binary `w3e`/`blp`/`doo`/`wtg`. Object/unit data (`war3map.w3u`, `Units\*.sl2`) stored raw/other compression → not recoverable by this method.
+- [x] Extract object/unit data: **pass ability type determined from JASS = instant item swap via spell cast (`UnitRemoveItemSwapped`/`UnitAddItemSwapped`), NO projectile**; stone = item `'kpin'`; felhound = `'nfel'` (spawn ramp to `O13769`, `SetUnitTimeScalePercent(400)`); MoveSpeed/turn/cooldown remain gated (object data unrecoverable) → video-derived (Phase 5/6). Arena = 32x32 tileset, playable 32x32 (epicwar metadata); world-unit mapping deferred to Phase 4.
+- [x] Extract JASS triggers if unencrypted: DONE (script is plain JASS) — recorded: right-click/spell pass handler (`O17770`), KAMEHAMEHA charge ramp (`O23901`: `+0.09×O13922` per 0.06 s, "KAMEHAMEHA X" tag, 0.65 s burst on pass), hound chase/retarget (`deathcoil` target orders + `"smart"` guard), blink/teleport (Blink effect + re-target), round flow (pickup-item carrier checks per second, win/point/cleanup).
+- [x] Write `tools/video-analysis/og-map-data.md`: values + provenance (+ gated notes + delta vs current Godot constants).
 
 ### Verification Plan
-- Unpack succeeds; unit-speed table populated OR documented why encrypted/gated.
+- PASS: unpack succeeds (brute-force zlib scan recovers war3map.j + 4 binary members); unit-speed table NOT populated — documented why gated (object data stored raw/other compression; no StormLib/smpq toolchain) per the plan's fallback clause; speeds come from video measurement instead.
 
 ### Phase Summary
-_(write when phase completes)_
+Map file accessible (epicwar HHF 0.99) and unpacked without StormLib via a dependency-free brute-force zlib block scan. Recovered the full JASS script (99.8%; tail truncated) which settles the mechanics questions: **OG pass is an instant item swap (spell cast onto target), not a projectile**; the KAMEHAMEHA charge system exists in the OG map with a linear ramp (`+0.09×k` per 0.06 s) and a 0.65 s burst applied on the pass — directly paralleling (and explaining the `[x1.560]`-style tags in) our charge layer and the hhf3 video. Hound chase = committed `deathcoil` target orders with a retarget guard; blink/teleport exists; round flow = pickup-item carrier checks + win/point/cleanup. Unit MoveSpeed/turn/cooldown are gated (object data unrecoverable) → Phase 5/6 video measurement is the source of truth for speeds. All values + provenance + delta-vs-current-constants in `tools/video-analysis/og-map-data.md`.
 
 ## Phase 2: Video Geometry Calibration (the vertical squash)
 Status: Not started
