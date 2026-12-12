@@ -2,16 +2,16 @@ using Godot;
 
 namespace HungryHungryFellhounds;
 
-/// On-screen virtual joystick for P1 movement on touch devices (Chromebook /
-/// Android) — the bottom-left mirror of TouchPads (PASS, bottom-right).
-/// Analog: the stick direction has magnitude 0..1, so a half-deflected stick
-/// runs at half speed. Feeds Player.HumanInput() through its Direction
-/// property (Main wires the stick to every contestant — no static singleton);
-/// keyboard input wins whenever it is non-zero. Only created on touch devices.
+/// On-screen virtual joystick for P1 movement — the bottom-left mirror of
+/// TouchPads (PASS, bottom-right). Analog: the stick direction has magnitude
+/// 0..1, so a half-deflected stick runs at half speed. Main reads it through
+/// its Direction property in Touch input mode. Main builds it ALWAYS (Phase 4:
+/// Touch mode is forceable on any device); Main activates it only when
+/// InputMode == Touch and the match is live (ApplyTouchUi).
 ///
-/// Main gates it with Active: while the menu / game-over overlay is up the
-/// stick ignores touches (MouseFilter Ignore) so "tap to start" works anywhere,
-/// including over the stick's corner.
+/// Main gates it with Active: while the menu / game-over overlay is up (or the
+/// mode is not Touch) the stick ignores touches (MouseFilter Ignore) so
+/// "tap to start" works anywhere, including over the stick's corner.
 public partial class TouchStick : CanvasLayer
 {
 	private const float BaseRadius = 90f;
@@ -51,12 +51,6 @@ public partial class TouchStick : CanvasLayer
 
 	public override void _Ready()
 	{
-		if (!DisplayServer.IsTouchscreenAvailable())
-		{
-			QueueFree();
-			return;
-		}
-
 		// Base: a square Control hugging the bottom-left corner. MouseFilter is
 		// gated by Active (see above) so it only eats touches during play.
 		_base = new Control
@@ -155,8 +149,8 @@ public partial class TouchStick : CanvasLayer
 
 	private void RecenterKnob()
 	{
-		// Non-touch devices free this node in _Ready (no stick is built), so
-		// knob/base stay null and the Active setter must not dereference them.
+		// Defensive guard: knob/base are built in _Ready (the stick is always
+		// created now), but never dereference a null just in case.
 		if (_knob == null || _base == null)
 		{
 			return;

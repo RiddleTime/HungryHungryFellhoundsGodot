@@ -2,29 +2,43 @@
 
 Restructure the C# codebase so the eventual 3D conversion (WC3-style
 Hungry Hungry Felhounds) is cheap: namespaces, mode/RNG cleanup, balance
-extraction, simulation extraction, then the 3D view flip. All phases are
-behavior-neutral except the final one, and every phase is gated by the
-existing headless checks.
+extraction, simulation extraction. Then player-facing additions: input-type
+options, local multiplayer, and finally the 3D view flip. Phases 1-3 are
+behavior-neutral; phases 4-6 change behavior-visible controls/presentation.
+Every phase is gated by the existing headless checks.
 
 Repo: C:\Users\Reinier\Documents\GitHub\HungryHungryFellhoundsGodot
 Stack: Godot 4.8 mono, net10.0 (C# 14), Nullable enabled, Compatibility renderer.
 
-## Session status (as of 2026-12-11)
+## Session status (as of 2026-12-12)
 
 - Phase 1 (Housekeeping): COMPLETE — commits 6e54830, 75cb964, d7da17b,
   f063050, 5131788 (all pushed to origin/dev).
 - Phase 2 (Balance + menu-state + instance wiring): COMPLETE — commits
   310d8e4, 92995c7, 20b5fbf (all pushed to origin/dev).
-- Phase 3 (Simulation extraction): COMPLETE — commits a1f85c4 (sim
-  data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters + CheckRunner
-  repoint + Main orchestration swap), all pushed to origin/dev. User
-  verification (manual play + release question) still PENDING — HOLD.
-- Phase 4 (3D view flip): Not started.
-- RELEASE: HELD per user (no release yet). Version stays 0.5.14.0; the next
-  small bump would be 0.5.15.0 — ALWAYS ask before cutting.
+- Phase 3 (Simulation extraction): COMPLETE + AUDITED (2026-12-12) — commits
+  a1f85c4 (sim data/rules), 1d6291a (PlayerBrain), 9905c80 (view adapters +
+  CheckRunner repoint + Main orchestration swap). Audit: every claim verified
+  against the code (see the Phase 3 audit note); build 0 warnings; all four
+  checks green. These commits SHIPPED inside v0.6.0.0 (PR #32) — the pending
+  "manual play" item may already be covered by playing that release; confirm
+  with the user.
+- Phase 4 (Input-type options): COMPLETE — commits 4f37934 (InputMode enum +
+  InputOptions persistence), 5859231 (Settings sub-menu), aea9bb8 (mode-driven
+  input router + forceable touch), dd58740 (KBM-no-steer + stick-hidden +
+  per-mode hints; README updated). User live-tested the fix ("that works").
+- Phase 5 (Local multiplayer): Not started (local shared-screen, split
+  keyboard + gamepads; network deferred).
+- Phase 6 (3D view flip): Not started (the old Phase 4). See its pre-flight notes.
+- RELEASE: user gave the go-ahead for 0.6.1.0 (small bump) — version fields
+  bumped in csproj + project.godot, pending the batch PR → merge → tag.
+  ALWAYS ask before cutting (done: "sure release").
+- Repo state (2026-12-12): local dev ahead of origin/dev by the Phase 4 batch
+  (5cf851c plan renumber, 4f37934, 5859231, aea9bb8, 0a852da plan record,
+  dd58740 follow-ups) + the version bump + README docs commits — all ride the
+  batch PR. Working tree clean after committing those.
 - Phase 2 menu-cycle smoke test CONFIRMED by user (2026-12-11): pressing P
-  cycles the count, no flashing on the score screen. Game window closed,
-  PC idle (no stray processes).
+  cycles the count, no flashing on the score screen.
 
 ## For Future Agents
 
@@ -386,15 +400,169 @@ Verification results (after `9905c80`):
 - Grep of `Scripts/Simulation` for Godot node APIs: comments only — zero
   node-API game logic.
 - PENDING (user): manual play session — kite loop, pass cooldown ring, blink
-  echo, KAMEHAME label; then the release question. RELEASE stays HELD
-  (version 0.5.14.0; next small bump would be 0.5.15.0 — ask first).
+  echo, KAMEHAME label. NOTE (2026-12-12): Phase 3's rendering shipped inside
+  v0.6.0.0 (PR #32), so playing that release may already cover this — confirm
+  with the user rather than re-deriving.
 
-Next: Phase 4 (3D view flip) — not started; the view adapters are now the
-seam it flips through. Release: ask the user before cutting.
+Audit (2026-12-12, thorough re-check against the code — all claims hold):
+- Scripts/Simulation is free of Godot node APIs (grep: comments only; only
+  value structs Vector2/Mathf/Color/Rect2). Old Player/Felhound/FelStone/
+  Arena node classes are deleted.
+- The four views are render-only SimState readers; Main.SyncViews syncs
+  positions; Main is orchestration-only (state machine, input routing,
+  feedback events -> SFX/HUD). The OnSimBitten -> Main.StartRound routing
+  fix is present.
+- CheckRunner reads the sim + MatchStats directly; budgets are tick-based
+  (6/30/20/40 s x steps_per_second). RuntimeMode + seeded RNG wired;
+  GD.RandRange remains only in AiProfile's menu roll + SFX pitch (both
+  non-simulation flavor); no static singletons left.
+- Build 0 warnings; PHYSICS (moved=4/4, speedViolations=0), GAMEPLAY
+  (passes=27, rounds=3), CATCH (houndBites=3, passes=0), DEMO (0 violations,
+  passes=54) all PASS on the tree at fd9c6ab.
+- InputState.AimPoint/PassPressed/BlinkPressed are KEPT as the plan's planned
+  multiplayer scaffolding (Main routes pass/blink directly for the single-
+  human setup today); documented in SimState.cs.
+
+Next: Phase 4 (Input-type options) — COMPLETED 2026-12-12 (see the Phase 4
+summary below). The view adapters remain the seam the later 3D flip (Phase 6)
+goes through. Release: ask the user before cutting.
 
 ---
 
-## Phase 4: 3D view flip (WC3-style presentation, math stays planar)
+## Phase 4: Input-type options (control-scheme selection)
+
+Status: Complete (2026-12-12)
+
+Player-facing: let the player pick the control scheme, persisted, reachable
+through a Settings sub-menu. This is the input seam the multiplayer phase
+(Phase 5) generalizes to per-player schemes.
+
+Decisions locked with the user (2026-12-12):
+- Settings sub-menu with categories (Controls, Graphics, ...), each opening a
+  focused sub-screen; Difficulty/Players STAY in the main menu (per-session
+  match setup, not persisted preferences).
+- Touch mode is forceable on desktop (pads/stick build when mode==Touch,
+  regardless of hardware) — one code path, testable on desktop.
+- Input mode selector = a cycle button inside the Controls sub-screen.
+
+- [x] `InputMode` enum in Domain.cs (next to RuntimeMode/GameState):
+  `Touch`, `KeyboardOnly`, `KeyboardMouse` (default desktop), `MouseOnly`.
+  Auto-default: touch device -> Touch, else KeyboardMouse. — done, commit
+  `4f37934`.
+- [x] Persistence: extend user://settings.json (the VisualOptions tiny-JSON
+  pattern) with an InputMode field; load before first draw, save on change.
+  — done `4f37934`: a dedicated `InputOptions` store (user://input.json, one
+  file per concern like VisualOptions/Campaign), device-default fallback,
+  corrupt-save safe; Main loads it at startup.
+- [x] Input router in Main: mode-driven move / pass / blink / aim instead of
+  the hardcoded "keyboard wins, else mouse-follow, else stick" + always-on
+  touch gates. Move: stick (Touch) / WASD+arrows (Keyboard*) / mouse-follow
+  (Mouse modes). Pass: PASS pad (Touch) / Space (Keyboard*) / left-click
+  (Mouse modes). Blink: BLINK pad (Touch) / E (Keyboard*) / right-click
+  (Mouse modes). — done, commit `aea9bb8` (HumanMoveVector / RequestPass /
+  HumanTeleport / _UnhandledInput / _Process action gates all read the mode).
+- [x] Aim point: cursor (Mouse modes) vs steer/move direction (Touch,
+  Keyboard-only) — pass targets the contestant nearest along the facing.
+  Uses InputState.AimPoint; ChooseTargetAtCursor becomes "aim at cursor" or
+  "aim along direction". — done `aea9bb8`: Main.AimPointFor routes cursor vs
+  direction (a point AimDistance=600 along the facing); both reuse
+  ChooseTargetAtCursor. (InputState.AimPoint stays the per-player multiplayer
+  seam; the single-human aim is computed in Main's request path.)
+- [x] Touch forceable: TouchPads/TouchStick stop self-QueueFree-ing on
+  non-touch devices; Main builds/shows them when InputMode==Touch. — done
+  `aea9bb8`: device gating removed (always built); Main.ApplyTouchUi shows the
+  pads + activates the stick only in Touch mode AND live play (never headless).
+- [x] Settings sub-menu (MenuScreen growth rule: button + event): a SETTINGS
+  button -> Settings screen (category list: Controls, Graphics) -> Controls
+  sub-screen (Input cycle) + Graphics sub-screen (Smooth edges toggle,
+  migrated from the main menu). Remove the main-menu "Smooth edges" button.
+  — done, commit `5859231`: SettingsScreen (Categories/Controls/Graphics
+  views); Main wires it (S opens, Esc closes, cycle persists + ApplyTouchUi).
+- [x] Checks unaffected (headless/demo stay all-AI; the router only gates
+  human input). Gate every step with build + the four checks. — verified:
+  every step gated; all four checks PASS on the final tree.
+
+### Verification Plan
+
+- Build + all four headless checks PASS.
+- Manual smoke per mode: move/pass/blink work in each; touch pads build under
+  Touch mode on desktop; the choice survives a restart; Settings sub-menu
+  navigates (Controls/Graphics -> back).
+
+### Phase Summary
+
+Done — three small commits on `dev` (local, not yet pushed), each gated by
+build + all four headless checks:
+
+- `4f37934` — InputMode enum (Domain.cs) + InputOptions persistence
+  (user://input.json; device-default fallback; corrupt-save safe).
+  Behavior-neutral scaffolding.
+- `5859231` — Settings sub-menu: SettingsScreen (Categories -> Controls /
+  Graphics sub-screens); MENU gains a SETTINGS button (S); Smooth edges
+  migrated into Settings > Graphics; Main wires it (Esc closes).
+- `aea9bb8` — the mode-driven input router: HumanMoveVector / RequestPass
+  (AimPointFor) / HumanTeleport / _UnhandledInput / _Process action gates all
+  read InputOptions.Mode; touch UI always built, shown only in Touch mode +
+  live play (ApplyTouchUi); device-only gating removed (Touch forceable).
+- `dd58740` — follow-ups from live testing: Keyboard+mouse = keyboard move
+  only (mouse aims/clicks, never steers); touch stick's drawn ring/knob hidden
+  outside Touch mode (Visible set alongside Active); per-mode control hints
+  (one shared InputOptions.ControlsText helper) shown in the menu hint, the
+  HUD status card, and the Settings > Controls description. README updated to
+  match (input-mode controls table, Settings sub-menu, forceable touch).
+
+Key decisions (do not re-derive):
+- One InputOptions store (user://input.json), one file per concern; Main reads
+  Mode for routing, cycles via Settings > Controls, persists on change.
+- Aim: mouse modes aim at the cursor; Touch / KeyboardOnly aim along the steer
+  direction (an AimDistance=600 point along the facing, nearest contestant
+  wins) — both reuse ChooseTargetAtCursor. InputState.AimPoint stays the
+  per-player multiplayer seam; the single-human aim is computed in Main.
+- Mouse clicks gated by mode (KeyboardMouse / MouseOnly); keyboard/pad actions
+  gated to exclude MouseOnly. Touch UI gated by mode + live state (never
+  headless).
+
+Verification results (after `aea9bb8`):
+- `dotnet build`: 0 warnings, 0 errors.
+- PHYSICS CHECK: PASS (moved=4/4, speedViolations=0).
+- GAMEPLAY CHECK: PASS (passes=29, lifeLosses=3, houndBites=3, rounds=3).
+- CATCH CHECK: PASS (houndBites=3, passes=0).
+- DEMO CHECK: PASS (watchdogTicks=40, violations=0, passes=40).
+- PENDING (user): manual smoke per mode — move/pass/blink in each; touch pads
+  under Touch mode on desktop; the choice survives a restart; Settings
+  sub-menu navigates. (Headless checks can't exercise human input.)
+
+Release: ask the user before cutting (small batch -> small bump, e.g.
+0.6.0.0 -> 0.6.1.0). Next: Phase 5 (local multiplayer) or the user's word.
+
+---
+
+## Phase 5: Local multiplayer (shared-screen; split keyboard + gamepads)
+
+Status: Not started (planned 2026-12-12; network deferred)
+
+Several humans on ONE screen/device (same arena view). Builds on the Phase 4
+input router: generalize it to per-player InputState + per-player schemes.
+Network multiplayer is a future phase (transport/sync/latency) — deferred.
+
+- [ ] Human-count config (humans first, AI fills the rest); menu pick.
+- [ ] Per-player InputState list fed into sim.Tick; route pass/blink/aim per
+  player (not index 0). Update win/feedback text for multiple humans.
+- [ ] Split keyboard schemes per player + gamepad mapping per player index.
+- [ ] Controls sub-screen absorbs the scheme config (gamepad / split-keyboard).
+- [ ] Headless checks stay all-AI; maybe add a small multiplayer smoke check.
+
+### Verification Plan
+
+_(write when the phase is shaped)_
+
+### Phase Summary
+
+_(write when phase completes)_
+
+---
+
+## Phase 6: 3D view flip (WC3-style presentation, math stays planar)
 
 Status: Not started
 
@@ -402,9 +570,25 @@ Only phase that changes behavior-visible presentation. Stay on the
 Compatibility renderer (Chromebook ARM / Android requirement) — 3D works
 there; no Forward+ needed.
 
-- [ ] Flip node types: `Node2D`/`CharacterBody2D` -> `Node3D`/`CharacterBody3D`
-  (or plain Node3D followers, since movement is manual integration). All
-  positions live on a single plane (XZ or XY — pick one and document it).
+Pre-flight notes (from the Phase 3 audit, 2026-12-12 — settle before starting):
+- RINGS are missing from the checklist below but they are real work:
+  PlayerView draws pass-cooldown rings, teleport rings, departure echoes +
+  bite flash via _Draw; FelhoundView draws the demo arc preview. Decide the
+  3D strategy (billboard ring meshes / TorusMeshInstance3D / camera-projected
+  2D overlay). Likely the biggest hidden item.
+- Stretch mode: project.godot uses canvas_items (fine for pure 2D); a 3D
+  world usually wants content (or scale_3d) so the camera behaves correctly
+  at stretched window sizes — the verification item below hinges on this.
+- Lighting: Compatibility 3D needs a light setup; keep it cheap for Chromebook
+  ARM (simple shading, probably no shadows at first).
+- Plane mapping: pick XZ (sim (x,y) -> 3D (x,0,y)) or XY and document it;
+  the scene root (scenes/Main.tscn) and Main flip too.
+
+- [ ] Flip node types: the view adapters (ArenaView / PlayerView / FelhoundView
+  / FelStoneView) and CircleBlob are plain `Node2D` (Phase 3 removed all
+  CharacterBody2D — movement is manual integration in the sim) -> `Node3D`
+  followers. All positions live on a single plane (pick one — see pre-flight
+  notes — and document it).
 - [ ] Add a `Camera3D` with a WC3-style angled top-down view framing the arena
   circle; fit `Arena.Bounds` logic to the camera frustum instead of the window
   rect.

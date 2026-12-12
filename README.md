@@ -33,9 +33,9 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
   around the carrier you **cannot pass again** — run and hope it ends (the
   ring vanishing = ready to pass).
 - Every contestant also has a **teleport blink** (10 s cooldown): jump straight
-  to the cursor (mouse) or blink along your steering direction (touch) — a quick
-  way out of a tight spot. The violet ring counts the cooldown down; AI carriers
-  blink away from the hound as an emergency reflex.
+  to the cursor (mouse modes) or blink along your steering direction (touch /
+  keyboard-only) — a quick way out of a tight spot. The violet ring counts the
+  cooldown down; AI carriers blink away from the hound as an emergency reflex.
 - The hound gets **faster during the round**, and every new round starts faster.
 - **Bitten**: lose a life. Three lives each. At zero lives you're eliminated.
   There is **no round timer** — the match is last-man-standing.
@@ -44,10 +44,14 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 ### Main menu
 
 The game opens on a proper **main menu** with big buttons for mouse *and*
-touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, plus live **Difficulty**,
-**Players** and **Smooth edges** cycle buttons and **QUIT**. Each button also
+touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, live **Difficulty**
+and **Players** cycle buttons, **SETTINGS** and **QUIT**. Each button also
 has a keyboard alias (shown on its label); `Esc` bails back to the menu from
 anywhere. The demo additionally auto-starts after 25 s idle.
+
+**SETTINGS** opens a sub-menu with two categories: **Controls** (cycle the
+input scheme — see below) and **Graphics** (the smooth-edges toggle). Both
+choices persist across restarts.
 
 **CAMPAIGN** is the seeded procedural ladder: one seed per level defines its
 challenge (a rolled difficulty profile, fewer lives and shorter rounds on
@@ -58,22 +62,22 @@ phase.
 
 ### Controls
 
-| Input | Action |
-|---|---|
-| `WASD` / arrow keys | Move (P1) |
-| Move toward the **mouse cursor** (mouse devices) | Move (P1) — idles inside a 40 px dead zone; the keyboard wins whenever it is used |
-| `Space` | Pass the felstone (when you carry it) / start / restart |
-| **Left click** (mouse devices) | Pass — the stone goes to the contestant closest to the cursor |
-| `E` | Teleport blink — jump to the cursor (mouse devices) / blink along your move direction (touch) |
-| **Right click** (mouse devices) | Teleport blink — jump to the cursor |
-| `Tab` (menu) | Cycle AI difficulty: Easy → Normal → Hard → Procedural |
-| `P` (menu) | Cycle contestant count: 4 → 8 (wraps back to 4) |
-| `C` (menu) | Start the campaign at the next unlocked level |
-| `Enter` (menu) | Watch the all-AI **demo** (also auto-starts after 25 s idle); during the demo it leaves it |
-| `Esc` | Bail back to the menu — any time, including mid-match and from the game-over screen |
-| Drag the **stick** (bottom-left, touch devices) | Move (P1) — analog: deflection = speed |
-| Tap the **PASS** pad (bottom-right, touch devices) | Pass / start / restart (hidden while the menu is up) |
-| Tap the **BLINK** pad (beside PASS, touch devices) | Teleport blink |
+You pick the control scheme in **Settings > Controls** (it persists, and the
+menu hint + HUD status card always show what the selected scheme does). Touch
+mode is forceable on any device — the stick and pads appear even on a desktop.
+
+| Mode | Move | Pass | Blink | Aim |
+|---|---|---|---|---|
+| **Keyboard + mouse** (desktop default) | `WASD` / arrow keys | `Space` or left-click — the stone goes to the contestant closest to the cursor | `E` or right-click — jumps to the cursor | mouse cursor (aim only — the mouse never steers) |
+| **Keyboard only** | `WASD` / arrow keys | `Space` | `E` — blinks along your move direction | along your facing |
+| **Mouse only** | move toward the mouse cursor (idles inside a 40 px dead zone) | left-click — closest to the cursor | right-click — jumps to the cursor | mouse cursor |
+| **Touch** | drag the **stick** (bottom-left) — analog: deflection = speed | tap the **PASS** pad (bottom-right) | tap the **BLINK** pad (beside PASS) — along your facing | along your facing |
+
+Menu keys: `Tab` cycles AI difficulty (Easy → Normal → Hard → Procedural),
+`P` cycles contestant count (4 → 8), `C` starts the campaign, `Enter` watches
+the all-AI demo (also auto-starts after 25 s idle), `S` opens Settings,
+`Esc` bails back to the menu — any time, including mid-match and from the
+game-over screen.
 
 ### Command line
 
@@ -118,9 +122,10 @@ The intended rhythm is catch → kite → charge ready → cooldown done →
 full-strength pass; the ring vanishing means the next pass is allowed.
 
 Every contestant also carries a **teleport blink** (10 s cooldown): the human
-jumps straight to the cursor (mouse) or blinks along the steering direction
-(touch), and the AI carriers blink away from the hound's projected spot as an
-emergency reflex when the estimated time-to-bite hits 0.5 s. Blinking is
+jumps straight to the cursor (mouse modes) or blinks along the steering
+direction (touch / keyboard-only), and the AI carriers blink away from the
+hound's projected spot as an emergency reflex when the estimated time-to-bite
+hits 0.5 s. Blinking is
 disabled in the headless checks so the AI runs stay deterministic.
 
 Pick difficulty in the menu (`Tab`), or headless: `--difficulty easy|normal|hard`.
@@ -271,14 +276,16 @@ Scripts/
   Felhound.cs           The chaser: ball-lock drifting arcs, KAMEHAME-HAAA charge, swept bites, elastic body
   AiProfile.cs          Difficulty model (Easy/Normal/Hard profiles + seeded Procedural rolls)
   Hud.cs                Life chips, carrier marker, round/difficulty, 3-2-1 countdown, status card
-  MenuScreen.cs         Main menu: Play/Demo/Campaign/Difficulty/Players/Smooth-edges/Quit buttons
+  MenuScreen.cs         Main menu: Play/Demo/Campaign/Difficulty/Players/Settings/Quit buttons
+  SettingsScreen.cs     Settings sub-menu: Controls (input mode cycle) + Graphics (smooth edges)
   Campaign.cs           Seeded procedural campaign levels + saved progress (groundwork)
   CircleBlob.cs         Runtime-drawn circles (optional edge anti-aliasing)
   Sfx.cs                Procedural sound effects — all synthesized at runtime, no audio assets
   VisualOptions.cs      Rendering options (smooth edges), persisted to user://settings.json
+  InputOptions.cs       Input mode (Touch / Keyboard only / Keyboard+mouse / Mouse only), persisted to user://input.json
   Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
-  TouchPads.cs          On-screen PASS + BLINK pads (touch devices only)
-  TouchStick.cs         On-screen move joystick (touch devices only)
+  TouchPads.cs          On-screen PASS + BLINK pads (built always; shown in Touch mode)
+  TouchStick.cs         On-screen move joystick (built always; shown in Touch mode)
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
   release.yml           Tag-triggered proper release with commit-based notes
@@ -337,13 +344,20 @@ Scripts/
   (rolled difficulty profile, lives, round budget, pinned arena variant per
   rung) and persists progress in `user://campaign.json`; the menu entry and
   `C` key are wired, per-level match parameters land in the campaign phase.
+- **Input modes**: the control scheme is a persisted preference
+  (`InputOptions.cs`, `user://input.json`) cycled in Settings > Controls —
+  Touch, Keyboard only, Keyboard + mouse (desktop default), Mouse only.
+  Move / pass / blink / aim route by the selected mode in `Main`; the menu
+  hint and the HUD status card show the selected mode's controls. Touch mode
+  is forceable on any device (no hardware check).
 - **Touch**: the PASS pad is a `TouchScreenButton` bound to the same `pass_p1`
   input action as the Space key, and the BLINK pad is bound to `teleport_p1`
   (same as the E key) — one code path for both. The move joystick
   (`TouchStick.cs`) is analog (deflection magnitude = speed) and feeds the same
   human-input path as the keyboard; it only listens for touches during play, so
-  menu taps always reach the overlay. Both controls are created only on touch
-  devices and hug the viewport corners at any aspect ratio.
+  menu taps always reach the overlay. Both are built on every device and hug
+  the viewport corners; they are shown only while the input mode is Touch and
+  the match is live.
 - **No escapes / no disappearances**: every contestant runs a per-frame
   containment watchdog (`Player.ContainmentWatchdog`) — a NaN position resets
   to the arena centre, anything outside the arena is clamped back in, and a

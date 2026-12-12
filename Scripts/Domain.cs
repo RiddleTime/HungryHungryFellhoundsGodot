@@ -56,3 +56,21 @@ public enum RuntimeMode
 /// live on Main's instance, and a player-count change rebuilds the
 /// contestants + HUD in place instead of reloading the whole scene.
 public readonly record struct MenuSelection(int PlayerCount, int DifficultyIndex);
+
+/// The player's chosen control scheme (Phase 4 input-type options), persisted
+/// via InputOptions. Main's input router reads this to decide which device
+/// drives move / pass / blink / aim. The multiplayer phase (Phase 5)
+/// generalizes it to per-player schemes.
+public enum InputMode
+{
+	/// On-screen virtual stick + PASS/BLINK pads (mobile / touch). Forceable on
+	/// desktop for testing — one code path regardless of hardware.
+	Touch,
+	/// WASD/arrows move + Space pass + E blink. No mouse-follow, no clicks.
+	KeyboardOnly,
+	/// WASD/arrows + mouse-follow move + Space/left-click pass + E/right-click
+	/// blink. The default desktop scheme.
+	KeyboardMouse,
+	/// Mouse-follow move + left-click pass + right-click blink. No keyboard move.
+	MouseOnly,
+}

@@ -19,13 +19,12 @@ public partial class MenuScreen : CanvasLayer
 	public event Action? CampaignRequested;
 	public event Action? DifficultyRequested;
 	public event Action? PlayersRequested;
-	public event Action? SmoothEdgesRequested;
+	public event Action? SettingsRequested;
 	public event Action? QuitRequested;
 
 	private Button _difficultyButton = null!;
 	private Button _playersButton = null!;
 	private Button _campaignButton = null!;
-	private Button _smoothEdgesButton = null!;
 	private Label _hintLabel = null!;
 
 	public override void _Ready()
@@ -71,22 +70,25 @@ public partial class MenuScreen : CanvasLayer
 
 		box.AddChild(MakeSpacer());
 
-		// Settings (cycle buttons; the keyboard shortcuts are aliases).
+		// Match setup (cycle buttons; the keyboard shortcuts are aliases).
+		// Persistent preferences (input mode, smooth edges) live in the
+		// SETTINGS sub-menu now (Phase 4).
 		_difficultyButton = MakeButton("Difficulty", () => DifficultyRequested?.Invoke());
 		_playersButton = MakeButton("Players", () => PlayersRequested?.Invoke());
-		_smoothEdgesButton = MakeButton("Smooth edges", () => SmoothEdgesRequested?.Invoke());
 		box.AddChild(_difficultyButton);
 		box.AddChild(_playersButton);
-		box.AddChild(_smoothEdgesButton);
+
+		box.AddChild(MakeButton("SETTINGS  (S)", () => SettingsRequested?.Invoke()));
 
 		box.AddChild(MakeSpacer());
 
 		box.AddChild(MakeButton("QUIT", () => QuitRequested?.Invoke()));
 
-		// ASCII-only + no digits yet: Main fills the auto-demo seconds in.
+		// Main fills this in (SetHint) with the selected input mode's controls +
+		// the auto-demo idle note.
 		_hintLabel = new Label
 		{
-			Text = "Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc",
+			Text = "",
 			HorizontalAlignment = HorizontalAlignment.Center,
 		};
 		_hintLabel.AddThemeFontSizeOverride("font_size", 16);
@@ -104,15 +106,14 @@ public partial class MenuScreen : CanvasLayer
 	public void SetPlayers(int count) =>
 		_playersButton.Text = $"Players: {count}  (P)";
 
-	public void SetSmoothEdges(bool on) =>
-		_smoothEdgesButton.Text = $"Smooth edges: {(on ? "ON" : "OFF")}";
-
 	public void SetCampaignLevel(int level) =>
 		_campaignButton.Text = $"Campaign - Level {level}  (C)";
 
-	public void SetAutoDemoHint(float seconds) =>
-		_hintLabel.Text = $"Move: WASD/arrows (touch: stick) · Pass: Space or the PASS pad · Menu: Esc\n" +
-			$"The all-AI demo also starts by itself after {seconds:F0} s idle on this screen.";
+	/// The bottom hint: the selected input mode's controls (Phase 4) + the
+	/// auto-demo idle note. Main refreshes it on every mode change / menu show.
+	public void SetHint(string controls, float demoSeconds) =>
+		_hintLabel.Text = $"{controls} · Menu: Esc\n" +
+			$"The all-AI demo also starts by itself after {demoSeconds:F0} s idle on this screen.";
 
 	// ---------- Building blocks ----------
 
