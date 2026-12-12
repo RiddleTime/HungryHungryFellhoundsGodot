@@ -1,0 +1,70 @@
+# Plan — Stone Flight Fidelity (replica FlySpeed retune)
+
+Make the felstone pass match the original WC3 "Hungry Hungry Felhounds" as
+measured from the LemexWC3 showcase video: a **visible thrown projectile**
+(orb + trailing beam) with flight ~0.4–0.6 s, replica-equivalent speed
+~300–400 px/s. Replace the current near-instant 2200 px/s zip.
+
+## Evidence (measured from the showcase, light frame analysis)
+
+- The pass is a **visible violet thrown projectile** (orb + trailing beam),
+  NOT an invisible instant swap, in this showcase build.
+- Flight (launch → stone-in-hand) ≈ **0.4–0.6 s** across measured passes:
+  t=1101 launch 1100.97 → receive 1101.50; D 642.4 → 642.8; 648.8 → 649.2.
+- Travel ≈ **0.35–0.4 of the arena** → replica-equivalent speed ≈ **300–400 px/s**.
+- Receive times pinned by the **isolated inventory-slot tracker** (video-only
+  measurement tool): 1101.50, 642.8, 649.2.
+- Current `FlySpeedValue = 2200 px/s` is ~5–7× too fast.
+
+## Decisions (locked)
+
+- **Default = visible flight** at the retuned speed (matches the original's look).
+- **Keep `--instant-pass` opt-in** (OG-logic instant item swap), unchanged, default OFF.
+- Flight stays a straight lerp (orb moves passer→receiver); ADD a **tapered
+  magical trail line** behind the flying stone (view-only cosmetic), matching
+  the original's comet/meteor tail.
+- Constant-speed projectile (flight time scales with distance) — matches the OG throw.
+
+## Phases
+
+### Phase 1 — Retune the flight speed
+- [ ] Change the stone flight speed from `2200` to ≈ **375 px/s** (mid of the
+      measured 300–400; start value, tune by playtest within 300–450).
+      - Location: `Scripts/Simulation/MatchSimulation.cs` — `FlySpeedValue`
+        (currently `private const float FlySpeedValue = 2200f;`). Consider moving
+        it to `Scripts/Balance.cs` as the single feel home (housekeeping pattern).
+      - Keep the flight lerp logic unchanged (`Stone.FlyT += FlySpeed * dt / FlyDist`);
+        only the speed constant changes.
+- [ ] Confirm `--instant-pass` remains opt-in (default OFF) and unaffected.
+- [ ] Add a **tapered magical trail line** behind the flying stone (view-only,
+      `FelStoneView`): a fading tapered trail in fel-energy violet/orange trailing
+      the stone while `Stone.State == Flying`, fading over ~0.3–0.5 s. Cosmetic
+      only; sim unchanged; lightweight, no assets.
+- [ ] Update docs/comments citing 2200 (README / PLAN notes) to the new value.
+
+### Phase 2 — Verify
+- [ ] `dotnet build` (0 errors).
+- [ ] `--check-physics`, `--check-gameplay --round-time 8`, `--check-catch`,
+      `--check-demo` all PASS (tick-based budgets 6/30/20/40 s game time).
+      - Note: passes now take longer; confirm checks still PASS and
+        passes/bites/rounds stay sane.
+- [ ] Live playtest (feel-first): throw reads as a visible ~0.4–0.6 s projectile;
+      hound still a threat; passes feel right. Launch via console
+      (`Start-Process $godot -ArgumentList '--path','.','--demo'`), no auto-kill.
+
+### Phase 3 — Ship (ALWAYS ask before releasing)
+- [ ] Commit small steps as they land.
+- [ ] Batch PR dev→main, CI green, merge, tag on main via API (one batch = one tag).
+- [ ] Small bump (e.g., 0.6.3.0 → 0.6.4.0); bump BOTH version fields
+      (csproj `<Version>` + project.godot `config/version`) before the PR.
+- [ ] Confirm release publishes both zips (prerelease=False).
+
+## Notes / do-not-redo
+
+- The **isolated inventory-slot receive tracker is a video-analysis measurement
+  tool, NOT a game feature** — our game has no WC3 inventory UI. Do not add it
+  to the game. The game-side "someone received the stone" signal already exists
+  in the sim (`ExecutePass` → `Stone.State = Held`).
+- Do not make `--instant-pass` the default (measurements favor visible flight).
+- Do not revert to wall-clock check budgets; budgets are physics-tick based.
+- Keep the hound/physics constants unchanged (Phase-1 OG-fidelity already confirmed).
