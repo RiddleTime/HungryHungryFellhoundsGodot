@@ -5,11 +5,18 @@ robust aggregates (`track-s1.csv`, true px at 1920x1080) + event timing
 (`og-events.csv`). Per-frame tracking is noisy (documented Phase 5 limits), so
 speeds are coarse ranges with uncertainty, not tight numbers — feel-first.
 
-## FELSTONE (orb) — SETTLED by map data
-- OG pass = **instant item swap** (spell cast onto target; stone kept invisible).
-  NO projectile, NO flight time, NO throw arc. Cooldown/wind-up live in object
-  data (gated) — not measurable; treat pass as instantaneous with a skill
-  cooldown (our 1.1 s is a feel choice).
+## FELSTONE (orb) — corrected by footage (t≈1101)
+- OG pass = **visible thrown projectile** (NOT an instant swap). The t≈1101
+  showcase frames show a violet comet flying through the open arena and landing
+  on the receiver — a real projectile with flight time, not an invisible swap.
+- Measured flight (clean mid-flight head track, ~500 px of travel): **straight**
+  (perpendicular residuals to a fitted line: max 13 px, RMS 6.4 px) at **constant
+  speed** (~300–460 px/s in video px, avg ~430). Constant x/y velocity, no
+  steering, no speed change. → our throw is a straight constant-velocity vector
+  that LEADS the receiver so it lands on a running player.
+- The earlier "instant item swap / no projectile" reading (from map JASS) was
+  WRONG — superseded by the footage. Cooldown/wind-up live in object data
+  (gated); our 1.1 s pass cooldown is a feel choice.
 - Charge layer: OG has a KAMEHAMEHA ramp (`+0.09×k` per 0.06 s) + 0.65 s burst
   applied on the pass (map data) — parallels our two-stage charge; keep as an
   optional layer (Phase 8 decision).
@@ -35,7 +42,8 @@ speeds are coarse ranges with uncertainty, not tight numbers — feel-first.
 ## Ratios table (with uncertainty)
 - hound : player speed — OG not cleanly measurable; ours 310:275 ≈ 1.13 (feel).
 - turn radius : arena diameter — not measurable; keep current (200 px carve).
-- flight time : distance — N/A (pass instant per map data).
+- flight time : distance — OG throw is straight constant-speed (~430 video px/s);
+  flight time ≈ distance / speed (measured t≈1101). Our FlySpeedValue 375 px/s.
 
 ## Delta vs current Godot constants
 - PlayerSpeed 275 — MATCHES video robust median range (200-300). Keep.
@@ -47,9 +55,11 @@ speeds are coarse ranges with uncertainty, not tight numbers — feel-first.
 
 ## Provenance / caveats
 Map speeds gated (object data unrecoverable) → no map-data speed corroboration;
-video speeds coarse (noisy tracking). Every settleable mechanic (pass instant,
-charge ramp/burst, committed chase, blink, round flow) is map-data corroborated.
-Feel-first: ship only when live playtest (Phase 9) confirms.
+video speeds coarse (noisy tracking). Settleable mechanics: charge ramp/burst,
+committed chase, blink, round flow are map-data corroborated; the pass is a
+visible straight constant-speed projectile per the t≈1101 footage (the earlier
+"instant swap" map-data reading was wrong). Feel-first: ship only when live
+playtest confirms.
 
 ## Physics profile — og-physics-charge-fidelity Phase 0 (2026-12-12)
 

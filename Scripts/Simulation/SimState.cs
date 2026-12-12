@@ -126,8 +126,9 @@ public sealed class SimStone
 	public bool Visible;             // hidden until GO (revealed at BeginPlay)
 
 	public Vector2 FlyFrom;
-	public float FlyT;
-	public float FlyDist;
+	public Vector2 FlyVel;      // constant velocity vector (set once at launch): straight, constant-speed throw
+	public float FlyT;          // elapsed flight seconds
+	public float FlyDist;       // launch distance (timeout reference)
 }
 
 /// The arena geometry + exact circle containment. A TRUE CIRCLE play area plus

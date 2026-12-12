@@ -300,8 +300,20 @@ public sealed class MatchSimulation
 			Stone.HolderIndex = -1;
 			Stone.FlyTargetIndex = targetIndex;
 			Stone.FlyFrom = Stone.Position;
-			Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
+			Vector2 toTarget = target.Position - Stone.Position;
+			float dist = Mathf.Max(1f, toTarget.Length());
+			Stone.FlyDist = dist;
 			Stone.FlyT = 0f;
+			// OG-faithful straight constant-speed throw: lead the receiver so it
+			// lands on a running player. Constant velocity vector, set once here.
+			float flightTime = dist / FlySpeedValue;
+			Vector2 predicted = target.Position + target.Velocity * flightTime;
+			Vector2 dir = predicted - Stone.Position;
+			if (dir.LengthSquared() < 1f)
+			{
+				dir = toTarget.LengthSquared() > 1f ? toTarget : new Vector2(1f, 0f);
+			}
+			Stone.FlyVel = dir.Normalized() * FlySpeedValue;
 			ReactToRedirect();
 		}
 
@@ -556,10 +568,15 @@ public sealed class MatchSimulation
 				break;
 
 			case FelStoneState.Flying:
-				Stone.FlyT += FlySpeedValue * dt / Stone.FlyDist;
-				Stone.Position = Stone.FlyFrom.Lerp(
-					Players[Stone.FlyTargetIndex].Position, Mathf.Clamp(Stone.FlyT, 0f, 1f));
-				if (Stone.FlyT >= 1f)
+				// Straight line at constant speed (no steering, no speed change):
+				// integrate the fixed velocity vector. Lands on the receiver by
+				// proximity, with a grace-timeout safety net so it always arrives.
+				Stone.Position += Stone.FlyVel * dt;
+				Stone.FlyT += dt;
+				SimPlayer rec = Players[Stone.FlyTargetIndex];
+				float expected = Stone.FlyDist / FlySpeedValue;
+				if (Stone.Position.DistanceTo(rec.Position) <= StoneCatchRadius
+					|| Stone.FlyT >= expected + FlyArrivalGrace)
 				{
 					OnStoneArrived();
 				}
@@ -569,6 +586,8 @@ public sealed class MatchSimulation
 
 	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
 	private const float FlySpeedValue = 375f;    // OG-fidelity thrown-stone speed (px/s): a visible ~0.4–0.6 s throw, not a zip
+	private const float StoneCatchRadius = 30f;  // landing proximity (stone 10 + player 16 ≈ 26, a little slack)
+	private const float FlyArrivalGrace = 0.15f; // safety-net seconds past expected flight time so the throw always lands
 
 	private void OnStoneArrived()
 	{
