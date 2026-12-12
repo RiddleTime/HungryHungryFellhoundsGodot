@@ -43,11 +43,28 @@ public partial class Hud : CanvasLayer
 		{
 			_board.QueueFree();
 		}
+		// Free the aux labels too: Setup recreates them, and without this the
+		// old round plate / countdown / demo badge / card linger parented and
+		// stack on screen (duplicate round plates, stuck countdown digits).
+		FreeAuxLabels();
 		_players.Clear();
 		_rowNames.Clear();
 		_rowStone.Clear();
 		_rowLives.Clear();
 		Setup(players);
+	}
+
+	/// Queue-free the auxiliary labels (the round plate owns the round label as
+	/// its child). Rebuild calls this before Setup recreates them.
+	private void FreeAuxLabels()
+	{
+		foreach (Control node in new Control[] { _roundPlate, _demoLabel, _cardLabel, _countdownLabel, _biteMessageLabel })
+		{
+			if (GodotObject.IsInstanceValid(node))
+			{
+				node.QueueFree();
+			}
+		}
 	}
 
 	public void Setup(List<PlayerView> players)
@@ -198,6 +215,16 @@ public partial class Hud : CanvasLayer
 		_biteMessageLabel.Position = new Vector2(0f, size.Y * 0.5f - 60f);
 		_biteMessageLabel.Text = text;
 		_biteMessageLabel.Visible = true;
+	}
+
+	/// Hide the transient centred text (countdown + bite message) and cancel any
+	/// "GO!" flash. Used when leaving play/demo so a mid-countdown exit can't
+	/// leave the digit stuck over the menu / the next match.
+	public void ClearTransient()
+	{
+		_countdownLabel.Visible = false;
+		_biteMessageLabel.Visible = false;
+		_goUntilMsec = 0;
 	}
 
 	public void Update(int round, string difficultyName)
