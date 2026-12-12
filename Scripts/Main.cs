@@ -122,6 +122,11 @@ public partial class Main : Node2D
 		// physics/gameplay/catch/demo runs stay deterministic.
 		_sim.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
 		_sim.CatchCheckMode = _cli.CheckCatch;
+		// Motion telemetry (--telemetry[=PATH]; OFF by default — checks stay quiet).
+		if (_cli.TelemetryPath is not null)
+		{
+			_sim.Telemetry = new MotionTelemetry(_cli.TelemetryPath);
+		}
 
 		_arenaView = new ArenaView(_sim.Arena);
 		AddChild(_arenaView);
@@ -718,6 +723,7 @@ public partial class Main : Node2D
 		int? exitCode = _checks.TryFinish(_checkElapsed);
 		if (exitCode.HasValue)
 		{
+			_flushTelemetry();
 			GetTree().Quit(exitCode.Value);
 			return;
 		}
@@ -896,6 +902,12 @@ public partial class Main : Node2D
 	/// True when the input scheme uses the mouse (clicks to pass / blink).
 	private static bool MouseMode =>
 		InputOptions.Mode == InputMode.KeyboardMouse || InputOptions.Mode == InputMode.MouseOnly;
+
+	/// Write the telemetry CSV/JSONL on the way out (idempotent: called both
+	/// before a check's Quit and on tree exit — whichever runs first wins).
+	private void _flushTelemetry() => _sim?.Telemetry?.Flush();
+
+	public override void _ExitTree() => _flushTelemetry();
 
 	public override void _PhysicsProcess(double delta)
 	{

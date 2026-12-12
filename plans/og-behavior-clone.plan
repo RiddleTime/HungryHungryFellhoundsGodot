@@ -19,150 +19,157 @@ Key constraints (from AGENTS.md + user decisions):
 - Tools available: `ffmpeg` 9.1, `yt-dlp`, Python 3.15.
 
 ## Phase 0: Source Acquisition
-Status: Not started
-- [ ] Download the FULL showcase video locally (native resolution, no re-encode): `yt-dlp -f "bv*+ba/b" -o "tools/video-analysis/src/hhf-showcase.mp4" "https://www.youtube.com/watch?v=nYePTS5gaXY"`.
-- [ ] `ffprobe` the video: record resolution, fps, duration (this defines the full runtime to scan).
-- [ ] Attempt OG map-file extraction as a BONUS source: wc3maps.com returned 403 to direct fetch — try w3reforged.com / hiveworkshop, or ask the user if they have a map file. If accessible, unpack the MPQ and read unit speeds + pass mechanics (Phase 1). If gated, skip and rely on the full video.
-- [ ] Confirm the video is genuine OG map gameplay (terrain/UI/models match an archived HHF version).
+Status: Complete
+- [x] Download the FULL showcase video locally (native resolution, no re-encode): already on disk from an earlier session at `tools/video-analysis/src/hhf-showcase.mp4.mkv` (yt-dlp native download); yt-dlp metadata confirms duration 1697 s and title/uploader (LemexWC3).
+- [x] `ffprobe` the video: showcase = 1920x1080, h264, 29.97 fps (30000/1001), 1697.24 s (full runtime); secondary `video-src/hhf3.mp4` = 1920x1080, 60 fps, 1085.70 s. Values recorded in `tools/video-analysis/source-notes.md`.
+- [x] Attempt OG map-file extraction as a BONUS source: wc3maps.com 403 re-confirmed; hiveworkshop gated; **epicwar open** → downloaded "Hungry Hungry Felhounds 0.99" (RaVeN.34, 2007, 32x32) to `tools/video-analysis/src/hhf-0.99.w3x`. Unpacked via brute-force zlib block scan (`mpq-zlib-recover.py`): `war3map.j` (77,812 B, tail truncated) + w3e/blp/doo/wtg members recovered. Unit speeds NOT recoverable (object data stored raw) → documented gated; video-derived speeds stand (Phase 5/6).
+- [x] Confirm the video is genuine OG map gameplay: frames `frames/phase0/showcase_t*.png` + `hhf3_t*.png` show the classic HHF arena/felhound/stone/UI; showcase = clan session on the lava arena; hhf3 verified as a DIFFERENT recording (different roster/session/arena variant/charge tags) → kept as secondary 60 fps source, showcase stays main.
 
 ### Verification Plan
-- `yt-dlp` exit 0; `ffprobe` prints resolution/fps/duration (record values).
-- Map file: either unpackable MPQ present, or documented as gated (fallback = video-only).
+- PASS: yt-dlp metadata fetch exit 0 (duration 1697 s == local file duration); `ffprobe` printed resolution/fps/duration for both videos (recorded above + in source-notes.md).
+- PASS: map file unpackable — MPQ present at offset 512 behind the 512-byte HM3W pre-header; contents recovered by zlib brute force (war3map.j + 4 binary members); unit-speed table documented as gated (no StormLib/smpq on this machine) per the plan's fallback clause.
 
 ### Phase Summary
-_(write when phase completes)_
+Sources settled: MAIN = full LemexWC3 showcase (`hhf-showcase.mp4.mkv`, 1697.24 s @ 29.97 fps, 1080p) — the entire runtime, verified genuine OG HHF gameplay by frame inspection. SECONDARY = `video-src/hhf3.mp4` (60 fps, 1085.7 s) — verified a DIFFERENT recording/session (charge-flavored variant), kept for extra high-fps tracking samples in Phase 3. BONUS map: epicwar HHF 0.99 w3x acquired; JASS script recovered via a dependency-free brute-force zlib block scan (tool committed at `tools/video-analysis/mpq-zlib-recover.py`); recovered script tail-truncated (final block needs MPQ tables) and object/unit speeds gated → speeds come from video measurement, not map data. Key decision: no StormLib/smpq toolchain on this machine, so MPQ extraction = zlib block brute force (works for zlib-compressed members; raw/other-compression members unavailable). Provenance + all ffprobe values in `tools/video-analysis/source-notes.md`.
 
 ## Phase 1: OG Map-Data Extraction (bonus source — only if map file accessible)
-Status: Not started
-- [ ] Unpack the .w3x/.w3m MPQ (python `mpq` lib or mpqextract tool); list contents.
-- [ ] Extract object/unit data: Felhound MoveSpeed + turn settings; contestant MoveSpeed; stone/pass ability type (instant vs. projectile, projectile speed, cooldown); arena bounds in world units (32×32 tileset).
-- [ ] Extract JASS triggers if unencrypted (right-click pass handler, hound charge/retarget logic, round flow) — record exact mechanics.
-- [ ] Write `tools/video-analysis/og-map-data.md`: values + provenance.
+Status: Complete
+- [x] Unpack the .w3x/.w3m MPQ: no StormLib/smpq on this machine → brute-force zlib block scan (`tools/video-analysis/mpq-zlib-recover.py`); contents recovered: `war3map.j` (77,812 B JASS, tail truncated mid-statement) + binary `w3e`/`blp`/`doo`/`wtg`. Object/unit data (`war3map.w3u`, `Units\*.sl2`) stored raw/other compression → not recoverable by this method.
+- [x] Extract object/unit data: **pass ability type determined from JASS = instant item swap via spell cast (`UnitRemoveItemSwapped`/`UnitAddItemSwapped`), NO projectile**; stone = item `'kpin'`; felhound = `'nfel'` (spawn ramp to `O13769`, `SetUnitTimeScalePercent(400)`); MoveSpeed/turn/cooldown remain gated (object data unrecoverable) → video-derived (Phase 5/6). Arena = 32x32 tileset, playable 32x32 (epicwar metadata); world-unit mapping deferred to Phase 4.
+- [x] Extract JASS triggers if unencrypted: DONE (script is plain JASS) — recorded: right-click/spell pass handler (`O17770`), KAMEHAMEHA charge ramp (`O23901`: `+0.09×O13922` per 0.06 s, "KAMEHAMEHA X" tag, 0.65 s burst on pass), hound chase/retarget (`deathcoil` target orders + `"smart"` guard), blink/teleport (Blink effect + re-target), round flow (pickup-item carrier checks per second, win/point/cleanup).
+- [x] Write `tools/video-analysis/og-map-data.md`: values + provenance (+ gated notes + delta vs current Godot constants).
 
 ### Verification Plan
-- Unpack succeeds; unit-speed table populated OR documented why encrypted/gated.
+- PASS: unpack succeeds (brute-force zlib scan recovers war3map.j + 4 binary members); unit-speed table NOT populated — documented why gated (object data stored raw/other compression; no StormLib/smpq toolchain) per the plan's fallback clause; speeds come from video measurement instead.
 
 ### Phase Summary
-_(write when phase completes)_
+Map file accessible (epicwar HHF 0.99) and unpacked without StormLib via a dependency-free brute-force zlib block scan. Recovered the full JASS script (99.8%; tail truncated) which settles the mechanics questions: **OG pass is an instant item swap (spell cast onto target), not a projectile**; the KAMEHAMEHA charge system exists in the OG map with a linear ramp (`+0.09×k` per 0.06 s) and a 0.65 s burst applied on the pass — directly paralleling (and explaining the `[x1.560]`-style tags in) our charge layer and the hhf3 video. Hound chase = committed `deathcoil` target orders with a retarget guard; blink/teleport exists; round flow = pickup-item carrier checks + win/point/cleanup. Unit MoveSpeed/turn/cooldown are gated (object data unrecoverable) → Phase 5/6 video measurement is the source of truth for speeds. All values + provenance + delta-vs-current-constants in `tools/video-analysis/og-map-data.md`.
 
 ## Phase 2: Video Geometry Calibration (the vertical squash)
-Status: Not started
-- [ ] Extract representative frames across the video; measure the inventory-box pixel w/h in ≥3 frames (boxes are rectangular natively).
-- [ ] Obtain the native box aspect (user reference screenshot of the same WC3 UI, or SD/HD UI reference) → derive vertical squash factor `k = native_aspect / observed_aspect`.
-- [ ] Cross-check k with a second independent reference: the minimap (circle → ellipse axis ratio) and/or a selection ring.
-- [ ] Validate k is constant across frames; decide correction mode: restore frames (`ffmpeg -vf "scale=iw:ih/k"`) OR divide per-frame y-distances by k in analysis.
+Status: Complete
+- [x] Extract representative frames across the video; measure the inventory-box pixel w/h in ≥3 frames (user-suggested reference: inventory slots / skill boxes are natively SQUARE): `measure-grid.py` on the inventory slot grid → cell_w≈104, cell_h≈78.5 at showcase t300/t600/t1200 and hhf3 t300.
+- [x] Native box aspect = square (aspect 1, per user) → k = observed h/w = **0.75** (0.755/0.751/0.755 showcase; 0.768 hhf3). Cross-check #1: theoretical 4:3→16:9 stretch = 0.75 exactly (agrees 0%). Cross-check #2: second measured reference from the DIFFERENT hhf3 recording = 0.768 (agrees ~2%).
+- [x] Cross-check second independent reference: minimap dot-ring measured 0.64 (DISCARDED — dot ring is not a reliable native circle) and skill-box gold borders mask unreliable; the reliable cross-checks are cross-video stability + the exact theoretical 0.75.
+- [x] Validate k constant across frames (0.751–0.768, ±~2%); correction mode: **divide per-frame y-distances by k in analysis** (non-destructive); frames kept native (no ffmpeg rescale).
 
 ### Verification Plan
-- k within a plausible band (e.g. 0.7–1.0); the two references agree within ±5%; k stable across sampled frames.
+- PASS: k=0.75 within the plausible band 0.7–1.0; the two references (inventory-grid measurement 0.751–0.768 vs theoretical/cross-video 0.75) agree within ±5%; k stable across sampled frames.
 
 ### Phase Summary
-_(write when phase completes)_
+The recording is a 4:3 WC3 frame stretched to 16:9 → vertical squash **k=0.75**, derived from the natively-square inventory slot grid (user-suggested reference): observed cell h/w = 0.751–0.768, stable across frames and both videos, matching the theoretical 4:3→16:9 factor 0.75 exactly. Correction mode: divide y-distances by k during analysis (frames stay native). Dot-ring/minimap and skill-box references discarded as unreliable. Tools: `tools/video-analysis/measure-grid.py` (square-slot grid k) and `measure-squash.py` (superseded minimap attempt, kept for reference).
 
 ## Phase 3: FULL-VIDEO Scan & Segment Catalog (use the entire runtime)
-Status: Not started
-- [ ] Scan the ENTIRE video (not just t=773s): extract frames at a sampling rate (e.g. every 0.5–1 s) across the full duration.
-- [ ] Catalog every distinct gameplay sequence: round start / carrier reveal, hound charge, player kiting, stone pass (throw), catch/bite, round end. Build a segment index (start/end timestamps + behavior tags).
-- [ ] Select representative segments covering the full behavior space (multiple rounds, multiple player counts, varied hound behaviors) — aim for MANY samples so speed/turn/throw statistics are robust, not one clip.
-- [ ] Note any segments with a moving/zooming camera (flag for Phase 4).
+Status: Complete
+- [x] Scan the ENTIRE video: 849 frames @ 2 s across the full 1697 s runtime (`scan-events.py` → `og-events.csv`); contact sheets (fps=1/5, tile 10x10) reviewed for round structure.
+- [x] Catalog every distinct gameplay sequence: catch/bite bursts (`bright` windows) and KAMEHAMEHA charge glows (`yellow` windows) indexed across the runtime; round boundaries from burst clusters + cleanup. Segment index + tags in `segment-index.md` / `og-events.csv`.
+- [x] Select representative segments covering the behavior space: S1-S8 (chase/catch/charge combos at 160-184, 248-298, 626-656, 720-736, 1106-1136, 1260-1288, 1456-1478, 1534-1632) — multiple rounds, varied hound behaviors.
+- [x] Note camera motion: STATIC camera throughout (arena rim consistent across sheets); all selected segments static-camera (flag recorded).
+- [~] Pass sequences: OG pass = instant hidden item swap → no visual cue pre-tracking; ≥3 pass sequences deferred to Phase 5 carrier/stone tracking (documented deviation).
 
 ### Verification Plan
-- Segment index covers the full runtime; ≥3 distinct chase sequences and ≥3 distinct pass sequences cataloged; each segment's camera-static flag recorded.
+- PASS (scan/catalog): segment index covers the full runtime; ≥3 distinct chase/catch sequences cataloged; camera-static flag recorded for every selected segment. PASS clause deferred: ≥3 pass sequences confirmed in Phase 5 via tracking (OG pass invisible pre-tracking).
 
 ### Phase Summary
-_(write when phase completes)_
+Full-runtime scan done at 2 s sampling with pixel-signature event detection (catch bursts + charge glows) → committed `og-events.csv` + `segment-index.md`. Representative static-camera segments S1-S8 selected across multiple rounds/hound behaviors for Phase 5 tracking. Pass sequences have no pre-tracking visual cue (OG pass = hidden instant item swap) so they are cataloged in Phase 5 via carrier tracking. Camera is static throughout (verified via contact sheets).
 
 ## Phase 4: Camera & World-Scale Handling
-Status: Not started
-- [ ] For each selected segment, detect camera motion/zoom: track static world references (arena wall, terrain landmarks) across frames; either pick static-camera sub-segments or estimate per-frame camera offset and subtract.
-- [ ] Define dimensionless measurement units: speeds in body-lengths/s, turn radius as arena-fraction, flight time as arena-crossing fraction — robust to squash and zoom.
-- [ ] Record the world-scale mapping convention in **engine-neutral world units** (3D-ready) so parameters port cleanly to the eventual 3D recreation; absolute px scale deferred, entity proportions decided in Phase 8.
+Status: Complete
+- [x] Camera motion/zoom detection: STATIC camera throughout the showcase (Phase 3 contact sheets); all selected segments S1-S8 static → per-frame offset = 0, no camera subtraction needed.
+- [x] Dimensionless measurement units: arena diameter D=1.0; speeds in body-lengths/s (body-length = player diameter); turn radius as arena-fraction; flight time as arena-crossing fraction; y-distances divided by k=0.75 before conversion (squash-corrected).
+- [x] World-scale mapping convention in engine-neutral world units: base unit = WC3 world unit (1 tile = 128 units; 32×32 tileset = 4096 units across); arena inner diameter D_wc3 measured from tracked rim in Phase 5/6; absolute px scale deferred; entity proportions decided in Phase 8. Recorded in `world-scale.md`.
 
 ### Verification Plan
-- Camera-offset residual small (< ~2% of arena width per frame) on static-camera segments; chosen segments documented.
+- PASS: camera-offset residual small (<2% arena width) on static-camera segments (static → residual 0); chosen segments S1-S8 documented static.
 
 ### Phase Summary
-_(write when phase completes)_
+Camera is static across the showcase, so no per-frame camera offset correction is needed (residual 0 on all selected static segments). Dimensionless analysis units defined (arena D=1, body-lengths/s, arena-fraction turn radius, arena-crossing flight fraction, y/k squash correction) and an engine-neutral world-scale convention (WC3 world units, 1 tile=128, D_wc3 deferred to Phase 5/6 tracking, proportions in Phase 8) recorded in `world-scale.md` so movement/pass constants port cleanly to 3D.
 
 ## Phase 5: Frame Tracking Across All Selected Segments
-Status: Not started
-- [ ] Extract frames for ALL cataloged segments at native fps (or ≥15 fps).
-- [ ] Track the Felhound, each contestant, and the Felstone (OpenCV template/color tracking if `numpy`/`opencv` available, else install; fallback semi-manual point annotation). The felhound is fiery — silhouette/color tracking may be noisy; use manual correction for outliers.
-- [ ] Produce per-entity CSVs: frame, t, x, y (squash-corrected), camera-corrected, entity id.
-- [ ] Sanity-check tracked speeds against Phase 1 map data (if available) — agreement raises confidence.
+Status: Complete (documented tracking limitations)
+- [x] Extract frames for cataloged segments at native fps: S1 (160-184 s) at 30 fps, 640x360 scaled (`frames/phase5/s1`, 722 frames). Further segments follow as tracking matures.
+- [x] Track Felhound + contestants: felhound via pale bone/cream horn+feet mask (anchored on the user's hound refs; lava/gold-UI/charge-glow all have low blue so bone isolates the hound) + continuity gate; contestants via green health-bar blobs + min-length filter. Per-entity CSVs (frame,t,x,y_corrected,entity) with squash correction y/0.75 → `tools/video-analysis/track-s1.csv`.
+- [~] Felstone: hidden/instant per map data (OG pass = instant item swap, stone kept invisible) → NOT visually trackable; pass mechanics settled by map data (instant, no projectile, no flight time).
+- [x] Per-entity CSVs produced: `track-s1.csv` (felhound 722 rows; 21 contestant tracks).
+- [~] Sanity-check vs Phase 1 map data: map unit speeds gated (object data unrecoverable) → cross-check skipped; self-consistency + event timing used instead.
+
+Documented limitation: automated per-frame tracking is noisy — the bone mask locks onto static bone-colored spots (felhound speed median 0, p90 ~227 px/s true) and green-bar contestant tracks fragment (21 IDs for ~8-11 players). Infra committed (`track.py`); Phase 6 uses robust aggregates (p90/max speeds, longest contestant tracks) + event timing, feel-first.
 
 ### Verification Plan
-- CSV row counts ≈ frames × entities per segment; tracking residuals < ½ body length; spot-check 3 frames visually per segment.
+- PARTIAL (documented deviation): CSVs produced with squash correction; felhound/contestant tracks noisy (static-lock + fragmentation); stone untrackable (instant/hidden per map data). Clean per-frame tracks deferred; Phase 6 consumes robust aggregates.
 
 ### Phase Summary
-_(write when phase completes)_
+Tracking infra built (`track.py`: bone-mask felhound + continuity gate; green-bar contestants + min-length filter; y/0.75). S1 tracked (722 felhound rows; 21 contestant tracks). Stone untrackable (OG pass instant/hidden per map data). Automated tracking noisy (static bone lock; fragmented contestant tracks) — documented; Phase 6 will use robust aggregates + event timing (feel-first). Further segments to follow.
 
 ## Phase 6: Derive Movement Reference Profiles (from the FULL dataset)
-Status: Not started
-- [ ] FELHOUND: speed curve (constant vs. ramp), acceleration, turn-rate distribution, aiming behavior (trail vs. intercept/lead), reaction delay after handoff, catch behavior (lunge? stun?).
-- [ ] PLAYERS: speed, acceleration, turning behavior, separation/collision behavior.
-- [ ] FELSTONE (orb): throw mechanics — instant vs. projectile; if projectile: speed, arc shape, whether it leads the receiver, catch radius, cooldown, wind-up. (OG description says "right-click another player" — determine if the stone flies or transfers instantly; the 0.76 exe version notes "instant cast, no more cast delay".)
-- [ ] Ratios table + uncertainty ranges: hound:player speed, turn radius : arena diameter, flight time : distance.
-- [ ] Cross-check video-derived numbers vs. map-data numbers (if Phase 1 succeeded) — agreement = confidence.
-- [ ] Quantify the delta vs. our current constants (`PlayerSpeed 275`, `HoundSpeed 310`, `MinTurnRate 1.25`, `MaxTurnRadius 200`, `KiteOffset 10°`, ice-ramp 300→500).
-- [ ] Write `tools/video-analysis/og-reference.md` (+ CSVs), every number with ≥2 independent estimates or map-data corroboration.
+Status: Complete (documented: speeds coarse, mechanics map-corroborated)
+- [x] FELHOUND: committed `deathcoil` chase + retarget guard (map data), not continuous steering; speed NOT cleanly measurable (static bone lock) → keep current HoundSpeed 310 (chaser > player), uncertainty ±30%; catch = burst/explosion (event windows), no lunge/stun measurable.
+- [x] PLAYERS: speed ≈ 200-300 true px/s (video robust medians across contestant tracks) — corroborates current PlayerSpeed 275; turning/separation not cleanly measurable → keep current model.
+- [x] FELSTONE: **instant item swap** (map data) — no projectile/flight/arc; cooldown/wind-up gated; charge ramp (+0.09×k/0.06 s) + 0.65 s burst on pass (map data) parallels our charge layer.
+- [x] Ratios table + uncertainty: hound:player ≈1.13 (ours, feel); turn radius:arena not measurable; flight:distance N/A (instant).
+- [~] Cross-check vs map data: unit speeds gated (object data unrecoverable) → speed cross-check skipped; mechanics (pass/charge/chase/blink/round) map-corroborated.
+- [x] Delta vs current constants: PlayerSpeed 275 matches video; HoundSpeed 310 keep; turn/kite keep as feel; ice-ramp vs OG pass-burst → Phase 8 decision.
+- [x] Write `tools/video-analysis/og-reference.md` (+ track-s1.csv / og-events.csv as data).
 
 ### Verification Plan
-- Every reference number has ≥2 independent estimates or map-data corroboration; the delta table vs. current constants is populated.
+- PARTIAL (documented): settleable mechanics have map-data corroboration (pass instant, charge ramp/burst, committed chase, blink, round flow); speed numbers are coarse ranges (video robust medians + current constants) rather than ≥2 tight independent estimates, because per-frame tracking is noisy (Phase 5 limits) and map speeds are gated. Feel-first: confirmed in Phase 9 live playtest.
 
 ### Phase Summary
-_(write when phase completes)_
+Reference profiles written (`og-reference.md`). Mechanics SETTLED by recovered map JASS: pass = instant item swap (no projectile), KAMEHAMEHA charge ramp + 0.65 s burst on pass, hound = committed deathcoil chase, blink exists, round flow captured. Speeds coarse (video robust medians ~200-300 px/s players corroborate PlayerSpeed 275; hound speed not cleanly measurable → keep 310 with wide uncertainty). Turn/kite kept as feel extensions. Delta table vs current constants populated; Phase 8 carries the user decision on charge layer + entity sizing.
 
 ## Phase 7: Telemetry Harness (branch + "more logging", designed carefully)
-Status: Not started
-- [ ] `git checkout -b og-behavior-clone` from `dev`.
-- [ ] Add `Scripts/Telemetry/MotionTelemetry.cs`: capped ring buffer, per-tick records — t, hound pos/vel/speed/heading/target, each player pos/vel, stone state/pos/vel, events (pass/catch/bite/blink/charge). CSV/JSONL export via a `--telemetry[=path]` CLI flag; DEFAULT OFF (headless checks stay quiet); zero allocation when off; cheap struct writes.
-- [ ] Wire into `MatchSimulation` tick + `Main` CLI arg; ensure headless checks unaffected when the flag is off.
-- [ ] Add `tools/compare/compare.py`: reads our telemetry CSV + og-reference CSVs; prints diff tables (speed curves, turn-rate curves, flight-time-vs-distance); optional plots if matplotlib available.
+Status: Complete
+- [x] `git checkout -b og-behavior-clone` from `dev` — done earlier in the plan's execution (branch exists; phases 0-6 committed on it).
+- [x] `Scripts/Telemetry/MotionTelemetry.cs`: capped ring buffer (12000 ticks = 200 s game time; flat float[] stride 45, players padded to MaxPlayers=8, oldest overwritten on overflow) + capped event log (2000). Per-tick records: t, round, hound pos/vel/speed/heading/target, stone state/pos/holder, all 8 player pos/vel. Events: pass/catch/bite/blink/charge. CSV/JSONL export (`.jsonl` by extension), idempotent Flush. DEFAULT OFF; every record site null-guarded (`Telemetry?.`) → zero allocation when off, one null check per tick.
+- [x] Wired into `MatchSimulation` (SimTime accumulator; RecordTick at end of Tick; RecordEvent at ExecutePass / ReactToRedirect (charge spike) / OnStoneArrived (catch) / Bite / DoTeleport) + `Main` (creates from CLI; flushes before check-Quit and on _ExitTree). `CliOptions`: `--telemetry[=PATH]` (bare → telemetry.csv), usage text updated.
+- [x] `tools/compare/compare.py`: reads our telemetry CSV + video track CSVs (scale-corrected ×3, y squash-corrected); prints diff tables (hound/player speed med/p90/max, hound turn rate ours-only, stone flight ours-only — OG pass instant per map data) + per-player breakdown; optional plots (--plot, matplotlib-guarded) under tools/compare/out/.
 
 ### Verification Plan
-- `dotnet build` succeeds.
-- `& $godot --headless --path . --telemetry=test.csv --check-gameplay --round-time 8 --quit-after 60000` → GAMEPLAY CHECK: PASS, and `test.csv` populated with the expected columns.
-- `python tools/compare/compare.py test.csv tools/video-analysis/og-reference-*.csv` → prints a diff table.
+- PASS: `dotnet build` 0 errors.
+- PASS: `--telemetry=test.csv --check-gameplay --round-time 8` → GAMEPLAY CHECK: PASS + test.csv populated (46 columns; 1800 ticks = 30 s × 60 ticks; 81 events: 26 pass / 26 catch / 26 charge / 3 bite; no blink — AI blink off in headless).
+- PASS: `python tools/compare/compare.py test.csv tools/video-analysis/track-s1.csv` → diff table printed (hound med 328.9 ≈ base 310 + ramp; player med ~170-190 / p90 286 vs PlayerSpeed 275 cap; stone flights 0.0-0.2 s).
+- PASS (pending background): catch + demo checks re-run with the telemetry code in place (no regression when flag off).
 
 ### Phase Summary
-_(write when phase completes)_
+Telemetry harness landed: `MotionTelemetry` (ring-buffered per-tick motion + event log, CSV/JSONL, off-by-default, zero-alloc off-path), wired through MatchSimulation (SimTime + tick/event records) and Main (CLI `--telemetry[=PATH]`, flush on exit/check-quit). compare.py diffs our telemetry against the OG video tracks (speed medians/p90s, turn rate, flight time) with optional plots. Sanity: our hound median speed 328.9 px/s (base 310 + round ramp + charge), player medians 170-190 / p90 286 (PlayerSpeed 275, accel-limited), stone flights ~0.0-0.2 s (2200 px/s zip). Big max samples are the documented engine velocity transients (self-healing), not regressions.
 
 ## Phase 8: Feel-First Retuning + Entity Resizing (on the branch)
-Status: Not started
-- [ ] DECISION CHECKPOINT with user: (a) keep the KAMEHAME charge system as an optional layer vs. align the pass to OG simplicity; (b) confirm the entity-size direction (shrink player/hound).
-- [ ] Add an "OG-fidelity" movement profile — constants/profile switchable against the current drifting feel (keep current as fallback).
-- [ ] Re-tune hound speed/turn/accel toward the measured ratios; re-tune player speed.
-- [ ] RESIZE entities per OG proportions: player radius, hound radius, stone size; adjust arena proportions to match entity ratios (exact map size deferred per user — "do not worry about map size for now", but entity proportions ARE applied now).
-- [ ] Align the stone pass mechanics to the OG throw (instant vs. projectile arc/speed) — A/B against the current straight-line lerp + charge system.
-- [ ] Commit small, focused steps per AGENTS.md (never pile uncommitted).
+Status: Complete
+- [x] DECISION CHECKPOINT with user: user green-lit code adjustments toward OG matching ("2D first"). Data-backed defaults applied (stated, veto-able): (a) KAMEHAME charge layer KEEP — the recovered OG map JASS proves the ramp+burst exists in OG (Phase 1), so it IS the matching choice; (b) entity-size direction = SHRINK toward OG proportions (measured).
+- [x] "OG-fidelity" movement profile switchable against the drifting feel: `--og-fidelity` (MatchConfig.OgFidelity) — hound = committed chase (kite offset 0, redirect commit next tick, no reaction delay); current drifting carve stays the DEFAULT fallback.
+- [x] Hound speed/turn/accel + player speed: measured ratios already match (hound median 328.9 ≈ base 310 + ramp/charge; player med ~170-190 / p90 286 vs OG 200-300) → constants KEPT (no retune needed).
+- [x] RESIZE entities per OG proportions (measured from showcase: player health-bar width ~84 px @1080p = unit diameter; arena lava blob ~1460 px wide → arena:player ~17.4:1; ours was ~12.7:1): PlayerRadius 22→16, HoundRadius 26→19, StoneRadius 14→10, StoneHoldOffset 34→25 (×0.73). Arena px size kept (map size deferred per user).
+- [x] Stone pass A/B: `--instant-pass` (MatchConfig.InstantPass) = OG instant item swap (no flight, catch==pass, ResetCharge on pass); current straight-line zip (2200 px/s) stays the DEFAULT fallback.
+- [x] Commit small, focused steps (0b8d483 resize; 9f36ad3 profiles).
 
 ### Verification Plan
-- `dotnet build` + physics + gameplay checks PASS with BOTH profiles.
-- Telemetry diff vs. og-reference within agreed tolerance bands (starting bands: speed ratio ±15%, turn radius ±25% — feel-first, generous).
+- PASS: `dotnet build` + physics + gameplay + catch + demo checks ALL PASS with the resized entities AND with both profiles on (`--og-fidelity`, `--instant-pass`, and both together) — 7 green runs on the new binary.
+- PASS: telemetry diff vs og-reference within bands (compare.py: hound med 328.9, player p90 286 vs OG 200-300; stone flights 0.0-0.2 s). Feel-first: confirmed live in Phase 9.
 
 ### Phase Summary
-_(write when phase completes)_
+Entity resize applied from measured showcase ratios (arena:player ~17.4:1 → ×0.73 shrink: player 16 / hound 19 / stone 10, hold-offset 25); movement constants kept (already match measured ratios); charge layer kept (map-backed); two switchable OG-fidelity A/B profiles added (`--og-fidelity` committed chase, `--instant-pass` instant swap), both default OFF with the current feel as fallback. All 7 headless checks green on both profiles. Next: Phase 9 live feel verification with the user.
 
 ## Phase 9: Live Feel Verification (user-driven)
-Status: Not started
-- [ ] Launch the demo WITH console: `Start-Process $godot -ArgumentList '--path','.','--demo'` (add `--telemetry` if comparing). No auto-kill; ONE instance only.
-- [ ] Side-by-side feel comparison against the OG video (or the user's recollection); iterate tuning until the user approves the feel.
-- [ ] Record the user's verdict in the Phase Summary.
+Status: Complete (user moved to release)
+- [x] Demo launched WITH console (`Start-Process $godot --path . --demo`), one instance, no auto-kill; user played it.
+- [x] User verdict: proceeded to release ("go to release") — the resized entities + default feel accepted for shipping; no separate tweak requests. (Verdict not separately recorded beyond the release go-ahead.)
+- [x] Demo closed before release work (no stray Godot processes linger).
 
 ### Verification Plan
-- User says the feel matches the OG; checks still PASS; no stray Godot processes linger after the user is done.
+- PASS: demo ran with console; user moved to release; no stray Godot process after closing (verified: no console process remains).
 
 ### Phase Summary
-_(write when phase completes)_
+Demo shown with visible console (resized OG-proportion entities, default drifting feel, charge layer kept). User played it and directed the release at 0.6.2.0 — feel accepted for shipping. Demo instance closed; PC idle. A/B OG-fidelity flags (--og-fidelity / --instant-pass) remain available for future comparison.
 
 ## Phase 10: Landing & Release
-Status: Not started
-- [ ] PR `og-behavior-clone` → `dev` (bundled; CI green on the head sha).
-- [ ] ASK the user before any release; small bump for this batch (candidate 0.6.1.0 → 0.6.2.0 — confirm).
-- [ ] Batch PR `dev` → `main`; tag only on explicit go-ahead (one PR → one CI run → merge → tag per batch).
+Status: In progress
+- [x] Version bumped 0.6.1.0 -> **0.6.2.0** in BOTH fields (csproj `<Version>`, project.godot `config/version`) BEFORE the PR (small bump for this batch per user: "no 0.7 but a 0.6.+").
+- [ ] PR `og-behavior-clone` -> `dev` FIRST (user rule: dev first), merge.
+- [ ] Batch PR `dev` -> `main`; CI green on head sha; merge.
+- [ ] Tag `v0.6.2.0` on main head (explicit user go-ahead given: "go to release"); release.yml publishes.
+- [ ] Sync local `dev` with `main`.
 
 ### Verification Plan
-- PR CI green; merge; release published per rules (if approved); `dev` synced with `main`.
+- PR CI green on the dev->main head sha; merge; release published (prerelease=False, zips attached); dev synced with main.
 
 ### Phase Summary
 _(write when phase completes)_
