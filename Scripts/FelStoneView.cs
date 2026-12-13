@@ -15,7 +15,6 @@ namespace HungryHungryFellhounds;
 public partial class FelStoneView : Node2D
 {
 	public const float Radius = MatchSimulation.StoneRadius;
-	private const float HoldOffset = 34f; // (positioning is the sim's job; kept for reference)
 
 	private float _pulse;
 	private CircleBlob _glow = null!;
