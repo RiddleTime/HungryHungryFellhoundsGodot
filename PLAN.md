@@ -180,8 +180,8 @@ arena variants are already data (`Arena.Variants`).
       NaN reset to arena centre, clamp-to-bounds, visibility restore for living
       contestants; every correction logged — **nobody escapes or disappears**;
       demo watchdog + headless checks assert the same invariants (violations=0)
-- [x] Demo mode (all-AI attract/training): `Enter` from menu, auto-start after
-      25 s idle, loops after game over; 1 Hz watchdog + 10 s telemetry lines;
+- [x] Demo mode (all-AI attract/training): `Enter` from menu, loops after game
+      over; 1 Hz watchdog + 10 s telemetry lines;
       headless `--demo` runs a 30 s `DEMO CHECK` (violations must be 0, passes +
       rounds must happen) — the 2D scene is the validation stand-in for the
       (future) 2D-coordinate game

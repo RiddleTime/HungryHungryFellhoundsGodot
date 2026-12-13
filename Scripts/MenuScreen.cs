@@ -91,8 +91,7 @@ public partial class MenuScreen : CanvasLayer
 
 		box.AddChild(MakeButton("QUIT", () => QuitRequested?.Invoke()));
 
-		// Main fills this in (SetHint) with the selected input mode's controls +
-		// the auto-demo idle note.
+		// Main fills this in (SetHint) with the selected input mode's controls.
 		_hintLabel = new Label
 		{
 			Text = "",
@@ -116,11 +115,10 @@ public partial class MenuScreen : CanvasLayer
 	public void SetCampaignLevel(int level) =>
 		_campaignButton.Text = $"Campaign - Level {level}  (C)";
 
-	/// The bottom hint: the selected input mode's controls (Phase 4) + the
-	/// auto-demo idle note. Main refreshes it on every mode change / menu show.
-	public void SetHint(string controls, float demoSeconds) =>
-		_hintLabel.Text = $"{controls} · Menu: Esc\n" +
-			$"The all-AI demo also starts by itself after {demoSeconds:F0} s idle on this screen.";
+	/// The bottom hint: the selected input mode's controls (Phase 4). Main
+	/// refreshes it on every mode change / menu show.
+	public void SetHint(string controls) =>
+		_hintLabel.Text = $"{controls} · Menu: Esc";
 
 	// ---------- Building blocks ----------
 

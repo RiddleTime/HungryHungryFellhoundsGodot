@@ -20,8 +20,6 @@ namespace HungryHungryFellhounds;
 /// that read the simulation state and render. No gameplay math lives here.
 public partial class Main : Node2D
 {
-	private const float MenuAutoDemoSeconds = 25f;
-
 	/// How far along the facing the direction-based pass aim point sits
 	/// (Phase 4: Touch / KeyboardOnly aim along the steer direction).
 	private const float AimDistance = 600f;
@@ -75,7 +73,6 @@ public partial class Main : Node2D
 
 	// Demo mode (all-AI training/spectator).
 	private bool _demo;
-	private float _menuIdle;
 	private float _demoWatch;
 	private float _demoRestart;
 	// Rate-limit the "denied" blip so spamming the pass / blink button does not
@@ -159,7 +156,7 @@ public partial class Main : Node2D
 		_menu.PlayersRequested += CyclePlayers;
 		_menu.SettingsRequested += OpenSettings;
 		_menu.QuitRequested += () => GetTree().Quit();
-		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode), MenuAutoDemoSeconds);
+		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode));
 		SyncMenuLabels();
 
 		// Settings sub-menu (persistent preferences: input mode, smooth edges).
@@ -356,7 +353,7 @@ public partial class Main : Node2D
 
 	private void CycleDifficulty()
 	{
-		_menuIdle = 0f;
+
 		_selection = _selection with
 		{
 			DifficultyIndex = (_selection.DifficultyIndex + 1) % AiProfile.All.Count,
@@ -368,7 +365,7 @@ public partial class Main : Node2D
 
 	private void CyclePlayers()
 	{
-		_menuIdle = 0f;
+
 		_selection = _selection with
 		{
 			PlayerCount = _selection.PlayerCount >= MatchConfig.MaxPlayers
@@ -382,7 +379,7 @@ public partial class Main : Node2D
 
 	private void CycleSmoothEdges()
 	{
-		_menuIdle = 0f;
+
 		VisualOptions.Antialiased = !VisualOptions.Antialiased;
 		_settings.SetSmoothEdges(VisualOptions.Antialiased);
 		SyncMenuLabels();
@@ -392,10 +389,10 @@ public partial class Main : Node2D
 	/// InputOptions.Mode. Reachable from the Settings > Controls sub-screen.
 	private void CycleInputMode()
 	{
-		_menuIdle = 0f;
+
 		InputOptions.Mode = NextInputMode(InputOptions.Mode);
 		_settings.SetInputMode(InputOptions.Mode);
-		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode), MenuAutoDemoSeconds);
+		_menu.SetHint(InputOptions.ControlsText(InputOptions.Mode));
 		ApplyTouchUi();
 	}
 
@@ -411,7 +408,7 @@ public partial class Main : Node2D
 	/// Open the Settings sub-menu (hide the main menu + touch pads).
 	private void OpenSettings()
 	{
-		_menuIdle = 0f;
+
 		_menu.Visible = false;
 		_settings.SetInputMode(InputOptions.Mode);
 		_settings.SetSmoothEdges(VisualOptions.Antialiased);
@@ -424,7 +421,7 @@ public partial class Main : Node2D
 
 	private void StartCampaign()
 	{
-		_menuIdle = 0f;
+
 		_campaignLevel = Campaign.UnlockedLevel;
 		StartGame();
 	}
@@ -440,7 +437,7 @@ public partial class Main : Node2D
 
 		_sim.ResetMatch();
 
-		_menuIdle = 0f;
+
 		_demoRestart = 0f;
 		_state = demo ? GameState.Demo : GameState.Playing;
 		HideMenu();
@@ -678,7 +675,7 @@ public partial class Main : Node2D
 		_demo = false;
 		_state = GameState.Menu;
 		_sim.SetSimulationEnabled(false);
-		_menuIdle = 0f;
+
 		_roundIntro = 0f; // cancel any in-flight round-intro countdown
 		ShowMenu();
 		_hud.SetDemo(false);
@@ -741,12 +738,6 @@ public partial class Main : Node2D
 					{
 						CloseSettings();
 					}
-					break;
-				}
-				_menuIdle += dt;
-				if (_menuIdle >= MenuAutoDemoSeconds)
-				{
-					StartGame(demo: true);
 					break;
 				}
 				if (Input.IsActionJustPressed("settings"))
