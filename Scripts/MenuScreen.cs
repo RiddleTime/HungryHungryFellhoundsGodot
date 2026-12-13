@@ -35,6 +35,13 @@ public partial class MenuScreen : CanvasLayer
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(backdrop);
 
+		// Attract animation (like the real map's menu): the felstone flies around
+		// the screen with its comet tail and the felhound chases it. It REUSES
+		// the game's own FelStoneView + HoundBody + committed-chase carve (no
+		// duplicated visuals or movement) and sits between the backdrop and the
+		// buttons, so it sweeps over the backdrop, behind the panel.
+		AddChild(new MenuAttract());
+
 		var center = new CenterContainer();
 		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(center);
