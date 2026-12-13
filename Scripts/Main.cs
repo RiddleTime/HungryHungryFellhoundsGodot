@@ -74,7 +74,6 @@ public partial class Main : Node2D
 	// Demo mode (all-AI training/spectator).
 	private bool _demo;
 	private float _demoWatch;
-	private float _demoRestart;
 	// Rate-limit the "denied" blip so spamming the pass / blink button does not
 	// machine-gun the sound.
 	private float _denyBlip;
@@ -438,7 +437,6 @@ public partial class Main : Node2D
 		_sim.ResetMatch();
 
 
-		_demoRestart = 0f;
 		_state = demo ? GameState.Demo : GameState.Playing;
 		HideMenu();
 		_gameOverOverlay.HideOverlay();
@@ -689,10 +687,6 @@ public partial class Main : Node2D
 		_sim.SetSimulationEnabled(false);
 		_sim.FinalizeStats(); // close the last carrier's hold into longest/total
 		_hud.ClearTransient(); // no stuck countdown behind the game-over overlay
-		if (_demo)
-		{
-			_demoRestart = 3f;
-		}
 		ApplyTouchUi();
 
 		SimPlayer? winner = _sim.Players.FirstOrDefault(p => !p.Eliminated);
@@ -876,18 +870,12 @@ public partial class Main : Node2D
 				break;
 
 			case GameState.GameOver:
-				if (_demo && _demoRestart > 0f)
-				{
-					_demoRestart -= dt;
-					if (_demoRestart <= 0f)
-					{
-						StartGame(demo: true);
-						break;
-					}
-				}
+				// The score screen stays until input (no auto-restart, even in
+				// demo — user): SPACE/tap plays again (in demo that restarts the
+				// demo), Esc returns to the menu.
 				if (Input.IsActionJustPressed("pass_p1"))
 				{
-					StartGame();
+					StartGame(demo: _demo);
 				}
 				if (Input.IsActionJustPressed("to_menu"))
 				{
