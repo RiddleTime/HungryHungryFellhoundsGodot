@@ -699,16 +699,27 @@ public partial class Main : Node2D
 		// Stats table on the game-over screen — shown in demo mode too, so the
 		// attract mode's match ends still display each contestant's stats.
 		var rows = BuildStatRows(winner);
+		foreach (StatRow row in rows)
+		{
+			GD.Print($"[stats] {row.Name}: {row.Passes} pass, {row.Catches} catch, " +
+				$"longest hold {row.LongestHold}, total hold {row.TotalHold}, " +
+				$"survived {row.Alive}, {row.Blinks} blink, {row.Slings} sling");
+		}
 		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again", rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
 	}
 
-	/// Game-over stats table rows: one per contestant, in seat order.
+	/// Game-over stats table rows: one per contestant — the winner (the survivor
+	/// who "tamed the hound") on top, then the eliminated contestants ordered by
+	/// survival time (descending): last to die just under the winner, first to
+	/// die at the bottom.
 	private List<StatRow> BuildStatRows(SimPlayer? winner)
 	{
 		var rows = new List<StatRow>();
-		foreach (SimPlayer p in _sim.Players)
+		foreach (SimPlayer p in _sim.Players
+			.OrderBy(q => q.Eliminated)                    // survivor (winner) first
+			.ThenByDescending(q => q.Stats.AliveSeconds))  // then longest-survivor first
 		{
 			rows.Add(new StatRow
 			{
