@@ -9,6 +9,15 @@ spend eternity in hell.
 Built with the **Compatibility (GL) renderer**, so it runs on old GPUs, ARM
 devices and Chromebooks, and plays with both **keyboard and touch** input.
 
+## Status & roadmap
+
+- The game is **local play only** for now — no networking yet.
+- The current focus is **mechanics fidelity**: replicating the original map's
+  movement, pass and charge behaviour as faithfully as possible, measured
+  against the reference footage and the recovered map data.
+- **Multiplayer and 3D are planned for later phases** — mechanics come first.
+- The goal: a proper replica that's **as fun to play as the original**.
+
 ## How to play
 
 - Up to **8 contestants** (4 by default — cycle in the menu with `P`, or
@@ -20,9 +29,13 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - The **felhound chases the carrier** — it aims at the stone itself (held or
   mid-flight, so passes are interceptable) and is faster than any runner. You
   cannot outrun it forever.
-- **Pass the stone** to another contestant: the moment the stone leaves a hand,
-  the hound snaps onto the new carrier. Pass at the exact right moment (hound
-  at your heels) and it must re-cross the arena — that's the *sling*.
+- **Pass the stone** to another contestant: the stone waits a beat at the
+  thrower (a human-reaction wind-up, scaled by difficulty), then flies as a
+  **straight constant-speed throw** — one fixed speed set above the hound's
+  Kamehameha peak, so the stone always outruns even the ×2 burst — leading a
+  running receiver, trailed by a glowing violet **comet trail**. Pass at the
+  exact right moment (hound at your heels) and it must re-cross the arena —
+  that's the *sling*.
 - While you **hold** the stone the hound winds up its **KAMEHAME-HAAA charge**,
   but it only speeds up **slightly** while charging (up to ×1.15, shown as a
   live counter above the hound). Its **real speed is unleashed when you pass**:
@@ -90,6 +103,10 @@ Run `--cli-help` for the full list. The headline flags:
 | `--players 1..8` | Contestant count (default `4`) |
 | `--round-time SECS` | Round time limit — default `0` = **last-man-standing** (no timer); the headless checks set it to resolve rounds fast |
 | `--hound-mode seek\|intercept\|cutoff\|mix` | Hound pursuit label for the round (default `mix`; see below) |
+| `--drift-feel` | Restore the legacy drifting hound carve (kite offset + scaled reaction delay) — the OG **committed chase is the default** |
+| `--og-fidelity` | No-op alias (committed chase is already the default) |
+| `--instant-pass` | Stone transfers instantly (OG item swap) instead of the thrown flight (default OFF) |
+| `--telemetry[=path]` | Record motion telemetry to a CSV/JSONL (default OFF; bare flag writes `telemetry.csv`) |
 | `--check-physics` / `--check-gameplay` / `--check-catch` / `--check-demo` | Headless self-checks (CI gates; budgets 6 s / 30 s / 20 s / 40 s game time; see below) |
 | `--cli-help` | Print usage and quit |
 
@@ -150,19 +167,25 @@ CLI: `--hound-mode seek|intercept|cutoff|mix` fixes the label; the HUD round
 line shows it.
 
 The hound's run keeps the frame-burst-analyzed WC3 feel — a fast, committed
-run at the **felstone itself** (held or mid-flight) — with the current move
-mechanic (settled after the v0.5.3.0 arc retune was reverted in favour of the
-drifting carve):
+run at the **felstone itself** (held or mid-flight). The **OG committed chase
+is the default** (settled in the v0.6.3.0 batch after the og-behavior-clone
+plan): no kite offset, near-instant redirect commit — the hound runs straight
+at the ball and commits to new targets fast. The legacy drifting carve is now
+an opt-in behind `--drift-feel`:
 
 - **Speed**: base 310 u/s (faster than any runner's 275), +22 per round,
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
   KAMEHAME-HAAA multiplier (slight build up to ×1.15 while held; ×2.00 spike
   on the pass that ramps down toward base over ~1.5 s).
-- **Drifting, lazy arcs**: it runs where its body points — the heading turns
-  toward the ball at a rate limit (floor 1.25 rad/s, turn radius capped at
-  200 px so it still converges at high speed). Wide, lazy turns; circling
-  contestants can kite it. A **10° kite offset** keeps every approach cutting
-  slightly to one side, so the nose never fully locks.
+- **Committed chase (default)**: heading points straight at the ball (kite 0);
+  each pass commits the redirect near-instantly (a difficulty-scaled reaction
+  delay, then a fast snap). Wide circling cannot lazy it out — the hound
+  converges on kiters.
+- **Drifting carve (`--drift-feel`, legacy)**: it runs where its body points —
+  the heading turns toward the ball at a rate limit (floor 1.25 rad/s, turn
+  radius capped at 200 px so it still converges at high speed). Wide, lazy
+  turns; circling contestants can kite it. A 10° kite offset keeps every
+  approach cutting slightly to one side, so the nose never fully locks.
 - **Gaze decoupled from movement**: the drawn hound always rotates toward the
   ball instantly, wherever the body happens to be heading.
 - **Sling snap**: each pass snaps the heading straight onto the new target.
@@ -266,15 +289,18 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 ```
 scenes/Main.tscn        Main scene (game root)
 Scripts/
-  Main.cs               Game root: state machine, rounds + 3-2-1 countdown, passes, lives, campaign entry
-  CliOptions.cs         Typed command-line parsing (--demo/--difficulty/--players/--round-time/--hound-mode/checks/--cli-help)
+  Main.cs               Game root: state machine, rounds + 3-2-1 countdown, lives, campaign entry
+  CliOptions.cs         Typed command-line parsing (--demo/--difficulty/--players/--round-time/--hound-mode/
+                        --drift-feel/--og-fidelity/--instant-pass/--telemetry/checks/--cli-help)
   MatchConfig.cs        Per-match knobs (difficulty, lives, round time, round intro) — campaign builds one per level
   CheckRunner.cs        Self-checks (physics 6 s / gameplay 30 s / catch 20 s / demo 40 s budgets), demo watchdog, speed-cap sampler
-  Arena.cs              True-circle play area + hound-only outer band; palette variants per round
-  Player.cs             Movable contestant: keyboard/mouse/stick + AI steering, lives, carrier state, name tag
-  FelStone.cs           The hot-potato felstone: held / flying (~375 u/s thrown throw), pulse visuals
-  Felhound.cs           The chaser: ball-lock drifting arcs, KAMEHAME-HAAA charge, swept bites, elastic body
+  Domain.cs             Shared vocabulary: lifecycle, hound pursuit modes, stone state (no circular includes)
+  Balance.cs            Gameplay feel constants — one home for balance tuning
   AiProfile.cs          Difficulty model (Easy/Normal/Hard profiles + seeded Procedural rolls)
+  ArenaView.cs          Arena view: true-circle play area + hound-only outer band; palette variants per round
+  PlayerView.cs         Contestant view: body, name tag, holder glow, countdown rings, bite flash; input routing
+  FelStoneView.cs       Felstone view: pulse visuals + the luminous violet comet trail while flying
+  FelhoundView.cs       Felhound view: elastic squash & stretch, ball-facing gaze, charge label, demo arc preview
   Hud.cs                Life chips, carrier marker, round/difficulty, 3-2-1 countdown, status card
   MenuScreen.cs         Main menu: Play/Demo/Campaign/Difficulty/Players/Settings/Quit buttons
   SettingsScreen.cs     Settings sub-menu: Controls (input mode cycle) + Graphics (smooth edges)
@@ -286,6 +312,13 @@ Scripts/
   Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
   TouchPads.cs          On-screen PASS + BLINK pads (built always; shown in Touch mode)
   TouchStick.cs         On-screen move joystick (built always; shown in Touch mode)
+  Simulation/
+    MatchSimulation.cs  Plain-C# rules engine: rounds, hound carve (committed chase / drift opt-in),
+                        stone flight (constant-speed throw + wind-up), bites, containment
+    PlayerBrain.cs      AI steering: flee/kite, hover, the carrier's charge-release loop, blink reflex
+    SimState.cs         Gameplay state types (SimPlayer / SimStone / SimHound / SimArena) — no Godot nodes
+  Telemetry/
+    MotionTelemetry.cs  Motion telemetry ring buffer + event log, CSV/JSONL export (--telemetry, off by default)
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
   release.yml           Tag-triggered proper release with commit-based notes
@@ -304,9 +337,11 @@ Scripts/
   other by design, and the hound's bite is a swept distance test. The teleport
   blink is a position jump (velocity untouched), projected back inside the
   play circle.
-- **Polished physics**: turn-rate-limited hound (wide drifting arcs, radius
-  capped at 200 px; the drawn gaze tracks the ball instantly, decoupled from
-  the movement heading), charge-scaled pass-snap speed recovery; the physics
+- **Polished physics**: the hound defaults to the OG committed chase (straight
+  heading at the ball, near-instant redirect commit); `--drift-feel` restores
+  the legacy rate-limited drifting arcs (radius capped at 200 px). The drawn
+  gaze tracks the ball instantly either way, decoupled from the movement
+  heading; charge-scaled pass-snap speed recovery. the physics
   check samples speed caps every frame, so momentum regressions fail the build.
   The speed-cap guard fails only on *sustained* overshoot (>8 ticks): rare
   engine-level velocity transients self-heal within a few ticks and must not
