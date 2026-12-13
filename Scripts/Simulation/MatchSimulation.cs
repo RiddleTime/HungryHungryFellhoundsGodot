@@ -528,9 +528,7 @@ public sealed class MatchSimulation
 				}
 				else
 				{
-					float turnRate = Mathf.Max(MinTurnRate, HoundCurrentSpeed() / MaxTurnRadius);
-					float diff = Mathf.Wrap(desired - Hound.Heading, -Mathf.Pi, Mathf.Pi);
-					Hound.Heading += Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
+					Hound.Heading = CarveHeading(Hound.Heading, desired, HoundCurrentSpeed(), dt);
 				}
 			}
 
@@ -704,6 +702,18 @@ public sealed class MatchSimulation
 
 	public float HoundCurrentSpeed() =>
 		(Hound.BaseRoundSpeed + Hound.RoundTime * HoundInRoundRamp) * Hound.ChargeMultiplier;
+
+	/// The committed-chase carve: turn `heading` toward `desired` at a rate that
+	/// caps the turn radius (speed / MaxTurnRadius, floored at MinTurnRate). ONE
+	/// shared implementation — the sim's hound tick, the demo arc preview, and
+	/// the menu attract chase all run this, so the chase never forks into
+	/// duplicate turn math.
+	public static float CarveHeading(float heading, float desired, float speed, float dt)
+	{
+		float turnRate = Mathf.Max(MinTurnRate, speed / MaxTurnRadius);
+		float diff = Mathf.Wrap(desired - heading, -Mathf.Pi, Mathf.Pi);
+		return heading + Mathf.Clamp(diff, -turnRate * dt, turnRate * dt);
+	}
 
 	// ---------- Spawn sampling ----------
 
