@@ -20,8 +20,9 @@ public partial class FelStoneView : Node2D
 	private float _pulse;
 	private CircleBlob _glow = null!;
 	private CircleBlob _headGlow = null!;
-	private const int TrailPoints = 30;          // comet-trail sample count (smooth, long tail)
+	private const int TrailPoints = 80;          // comet-trail sample count (smooth, long tail like the OG beam)
 	private readonly List<Vector2> _trail = [];  // recent global positions while flying
+	private bool _trailWanted;                   // redraw gate: is the trail currently shown?
 
 	public SimStone State { get; set; } = null!;
 
@@ -55,6 +56,17 @@ public partial class FelStoneView : Node2D
 		{
 			_trail.Clear();
 		}
+
+		// Trail redraw gate (the _Draw caching lesson): Godot caches _Draw output
+		// and moving the stone never re-invokes it. Queue a redraw EVERY frame while
+		// the trail is shown AND once when it turns off — otherwise the trail never
+		// draws (or a stale trail lingers after a catch).
+		bool wantsTrail = flying && _trail.Count >= 2;
+		if (wantsTrail != _trailWanted || wantsTrail)
+		{
+			_trailWanted = wantsTrail;
+			QueueRedraw();
+		}
 	}
 
 	// The comet tail: a smooth, tapered, glowing violet streak behind the flying
@@ -71,17 +83,17 @@ public partial class FelStoneView : Node2D
 			Vector2 a = _trail[i] - head;
 			Vector2 b = _trail[i + 1] - head;
 
-			// Halo: wide, soft violet outer glow (faint at the tail).
-			DrawLine(a, b, new Color(0.5f, 0.22f, 0.8f, 0.06f + 0.10f * t), 24f + 10f * t);
-			// Body: medium violet-magenta.
-			DrawLine(a, b, new Color(0.72f, 0.35f, 0.95f, 0.14f + 0.40f * t), 9f + 7f * t);
+			// Halo: wide, soft violet outer glow (faint at the tail, strong near head).
+			DrawLine(a, b, new Color(0.55f, 0.25f, 0.85f, 0.12f + 0.20f * t), 26f + 14f * t);
+			// Body: medium violet-magenta, clearly visible along the whole streak.
+			DrawLine(a, b, new Color(0.75f, 0.38f, 0.96f, 0.30f + 0.60f * t), 10f + 9f * t);
 			// Core: thin, brightening toward white at the head.
 			var core = new Color(
-				Mathf.Lerp(0.70f, 1.0f, t),
-				Mathf.Lerp(0.34f, 0.92f, t),
+				Mathf.Lerp(0.72f, 1.0f, t),
+				Mathf.Lerp(0.36f, 0.92f, t),
 				Mathf.Lerp(0.95f, 1.0f, t),
-				0.30f + 0.55f * t);
-			DrawLine(a, b, core, 3f + 3.5f * t);
+				0.55f + 0.70f * t);
+			DrawLine(a, b, core, 4f + 5f * t);
 		}
 	}
 
