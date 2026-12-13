@@ -687,6 +687,7 @@ public partial class Main : Node2D
 	{
 		_state = GameState.GameOver;
 		_sim.SetSimulationEnabled(false);
+		_sim.FinalizeStats(); // close the last carrier's hold into longest/total
 		_hud.ClearTransient(); // no stuck countdown behind the game-over overlay
 		if (_demo)
 		{
@@ -701,9 +702,35 @@ public partial class Main : Node2D
 				? "YOU SURVIVE! Sent back to earth - the fellhounds go hungry."
 				: $"{winner.Name} survives... the rest spend eternity in hell.";
 
-		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again");
+		// Stats table on the game-over screen — shown in demo mode too, so the
+		// attract mode's match ends still display each contestant's stats.
+		var rows = BuildStatRows(winner);
+		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again", rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
+	}
+
+	/// Game-over stats table rows: one per contestant, in seat order.
+	private List<StatRow> BuildStatRows(SimPlayer? winner)
+	{
+		var rows = new List<StatRow>();
+		foreach (SimPlayer p in _sim.Players)
+		{
+			rows.Add(new StatRow
+			{
+				Name = p.Name,
+				Color = p.Color,
+				Passes = p.Stats.Passes.ToString(),
+				Catches = p.Stats.Catches.ToString(),
+				LongestHold = $"{p.Stats.LongestHold:F1}s",
+				TotalHold = $"{p.Stats.TotalHold:F1}s",
+				Alive = $"{p.Stats.AliveSeconds:F1}s",
+				Blinks = p.Stats.Blinks.ToString(),
+				Slings = p.Stats.SlingKills.ToString(),
+				Winner = winner != null && p.Index == winner.Index,
+			});
+		}
+		return rows;
 	}
 
 	// ---------- Frame loop ----------

@@ -27,6 +27,10 @@ public sealed class SimPlayer
 	public bool IsHolder;
 	public bool Eliminated;
 
+	/// Per-match statistics (recorded by MatchSimulation at the event sites;
+	/// shown on the game-over screen). Reset with the match.
+	public PlayerStats Stats = new PlayerStats();
+
 	/// Catch-check only (--check-catch): the carrier FORCES a hold — it never
 	/// passes — so the hound's convergence on a holding/kiting carrier is
 	/// testable deterministically. Never set outside the catch check.
