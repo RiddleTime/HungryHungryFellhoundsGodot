@@ -142,13 +142,16 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.5.2`
-(released 2026-12-13 via PR dev→main -> tag `v0.6.5.2`; release published:
-2 zips, prerelease=False). Batch: centered stone carry — the stone is held at
-the carrier's CENTER (item-on-unit, like the OG) instead of riding 25 px ahead;
-pure center aim broke the anti-loop catch check (the hound orbit-stalled on
-kiters), so the hound aims with a small velocity lead (~0.09 s) as the
-convergence guard. Earlier batches still in effect: OG committed
+**Current state snapshot (update when it changes):** version `0.6.6.1`
+(released 2026-12-13 via PR dev→main -> tag `v0.6.6.1`; release published:
+2 zips, prerelease=False). Batch: menu attract + idle-timeout removal — the
+main menu now shows the felstone flying around the screen trailing its comet
+tail with the felhound chasing it (like the real map), reusing the game's
+FelStoneView + a shared HoundBody (blobs / elastic / gaze) + the shared
+MatchSimulation.CarveHeading (no double code); the hound trails the stone at
+~80% of its speed so it only tries to chase. The menu idle auto-demo (25 s)
+was removed — WATCH DEMO / Enter still launches the demo. Earlier batches still
+in effect: OG committed
 chase (`--og-fidelity`) is the DEFAULT hound movement; `--drift-feel` opts
 back into the legacy drifting carve; `--instant-pass` (OG instant swap) stays
 default OFF; entity resize to measured OG proportions ×0.73 (player 16 /

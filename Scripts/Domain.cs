@@ -44,7 +44,7 @@ public enum RuntimeMode
 {
 	/// Live play: menu, human contestant (P1), full input handling.
 	Normal,
-	/// All-AI attract/training mode (menu DEMO button, idle auto-demo, --demo).
+	/// All-AI attract/training mode (menu DEMO button, --demo).
 	Demo,
 	/// Headless self-check (physics / gameplay / catch / demo — the CI gate):
 	/// all-AI, teleport disabled for determinism, no bite-message beat.

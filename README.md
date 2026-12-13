@@ -60,7 +60,7 @@ The game opens on a proper **main menu** with big buttons for mouse *and*
 touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, live **Difficulty**
 and **Players** cycle buttons, **SETTINGS** and **QUIT**. Each button also
 has a keyboard alias (shown on its label); `Esc` bails back to the menu from
-anywhere. The demo additionally auto-starts after 25 s idle.
+anywhere.
 
 **SETTINGS** opens a sub-menu with two categories: **Controls** (cycle the
 input scheme — see below) and **Graphics** (the smooth-edges toggle). Both
@@ -88,7 +88,7 @@ mode is forceable on any device — the stick and pads appear even on a desktop.
 
 Menu keys: `Tab` cycles AI difficulty (Easy → Normal → Hard → Procedural),
 `P` cycles contestant count (4 → 8), `C` starts the campaign, `Enter` watches
-the all-AI demo (also auto-starts after 25 s idle), `S` opens Settings,
+the all-AI demo, `S` opens Settings,
 `Esc` bails back to the menu — any time, including mid-match and from the
 game-over screen.
 
@@ -401,7 +401,7 @@ Scripts/
   logged. The demo-mode watchdog and the headless checks assert the same
   invariants continuously.
 - **Demo mode (AI training)**: an all-AI spectator mode (the menu's **WATCH
-  DEMO** button / `Enter`, or auto-start after 25 s idle; loops after game
+  DEMO** button / `Enter`; loops after game
   over; `Space` / `Enter` / `Esc` leave it). Demo-only teaching aid: a dotted
   preview of the hound's own upcoming carve. Launch it directly from the
   command line with `--demo`. A once-per-second watchdog verifies every living

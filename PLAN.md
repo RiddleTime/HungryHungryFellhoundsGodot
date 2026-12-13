@@ -180,8 +180,8 @@ arena variants are already data (`Arena.Variants`).
       NaN reset to arena centre, clamp-to-bounds, visibility restore for living
       contestants; every correction logged — **nobody escapes or disappears**;
       demo watchdog + headless checks assert the same invariants (violations=0)
-- [x] Demo mode (all-AI attract/training): `Enter` from menu, auto-start after
-      25 s idle, loops after game over; 1 Hz watchdog + 10 s telemetry lines;
+- [x] Demo mode (all-AI attract/training): `Enter` from menu, loops after game
+      over; 1 Hz watchdog + 10 s telemetry lines;
       headless `--demo` runs a 30 s `DEMO CHECK` (violations must be 0, passes +
       rounds must happen) — the 2D scene is the validation stand-in for the
       (future) 2D-coordinate game
@@ -348,4 +348,6 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-sta
 | 2026-12-12 | **v0.6.4.1** (PR #38): bug-fix release — fixed the 3-2-1 countdown leaking when you exit mid-countdown, and fixed duplicated HUD plates/digits stacking on rebuild. |
 | 2026-12-13 | **v0.6.5.0** (PR #39): the stone throw became a straight, constant-speed flight at one fixed speed set above the hound's charge peak (so the stone always outruns the hound), with a short human-reaction wind-up and a lead on the receiver. The comet trail was boldened into a bright violet glow. |
 | 2026-12-13 | **v0.6.5.1** (PR #40): docs-sync release — the README was brought in line with the shipped behavior, and a new Status & roadmap section was added: the game is local-only for now, mechanics come first, and multiplayer/3D are planned later. |
-| 2026-12-13 | **v0.6.5.2** (this batch): the stone is now carried at the carrier's center (like the original) instead of riding ahead of it. Because pure center aim let the hound orbit circling runners without biting, the hound aims with a small lead as a convergence guard — the catch check is back to a solid pass. |
+| 2026-12-13 | **v0.6.5.2** (PR #41): the stone is now carried at the carrier's center (like the original) instead of riding ahead of it. Because pure center aim let the hound orbit circling runners without biting, the hound aims with a small lead as a convergence guard — the catch check is back to a solid pass. |
+| 2026-12-13 | **v0.6.6.0** (PR #42): the main menu got an attract animation — the felstone flies around the screen trailing its comet tail with the felhound chasing it (like the real map). The hound body (blobs / elastic / gaze) and the committed-chase carve were extracted into shared pieces (HoundBody, MatchSimulation.CarveHeading) so the game, the demo arc, and the menu chase share one implementation (no double code). |
+| 2026-12-13 | **v0.6.6.1** (PR #43): removed the menu idle auto-demo — the menu no longer starts the demo by itself after 25 s idle (WATCH DEMO / Enter still launch it); stale docs synced. |
