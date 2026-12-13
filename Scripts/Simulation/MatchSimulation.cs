@@ -300,20 +300,14 @@ public sealed class MatchSimulation
 			Stone.HolderIndex = -1;
 			Stone.FlyTargetIndex = targetIndex;
 			Stone.FlyFrom = Stone.Position;
-			Vector2 toTarget = target.Position - Stone.Position;
-			float dist = Mathf.Max(1f, toTarget.Length());
-			Stone.FlyDist = dist;
+			Stone.FlyDist = Mathf.Max(1f, Stone.FlyFrom.DistanceTo(target.Position));
 			Stone.FlyT = 0f;
-			// OG-faithful straight constant-speed throw: lead the receiver so it
-			// lands on a running player. Constant velocity vector, set once here.
-			float flightTime = dist / FlySpeedValue;
-			Vector2 predicted = target.Position + target.Velocity * flightTime;
-			Vector2 dir = predicted - Stone.Position;
-			if (dir.LengthSquared() < 1f)
-			{
-				dir = toTarget.LengthSquared() > 1f ? toTarget : new Vector2(1f, 0f);
-			}
-			Stone.FlyVel = dir.Normalized() * FlySpeedValue;
+			// Constant-speed throw: the committed flight time is distance / speed. The
+			// speed is ONE fixed constant above the hound's Kamehameha peak, so the stone
+			// always outruns the hound. The human-reaction wind-up (the difficulty's
+			// ReactionTime) is a beat of give before launch — players get time to react.
+			Stone.FlyDuration = Stone.FlyDist / StoneFlySpeed;
+			Stone.FlyReaction = _config.Difficulty.ReactionTime;
 			ReactToRedirect();
 		}
 
@@ -568,15 +562,27 @@ public sealed class MatchSimulation
 				break;
 
 			case FelStoneState.Flying:
-				// Straight line at constant speed (no steering, no speed change):
-				// integrate the fixed velocity vector. Lands on the receiver by
-				// proximity, with a grace-timeout safety net so it always arrives.
-				Stone.Position += Stone.FlyVel * dt;
-				Stone.FlyT += dt;
+				// Constant-speed throw at StoneFlySpeed — ONE fixed constant above the
+				// hound's Kamehameha peak, so it always outruns the hound. First a
+				// human-reaction wind-up (the stone waits at the thrower for the
+				// difficulty's ReactionTime — players get a beat to react), then it flies
+				// at constant speed toward the receiver's CURRENT position (correct
+				// heading, slight arc). Lands on proximity / gone / committed duration.
 				SimPlayer rec = Players[Stone.FlyTargetIndex];
-				float expected = Stone.FlyDist / FlySpeedValue;
+				if (Stone.FlyReaction > 0f)
+				{
+					Stone.FlyReaction -= dt; // wind-up: no movement yet
+					break;
+				}
+				Vector2 toward = rec.Position - Stone.Position;
+				if (toward.LengthSquared() > 1f)
+				{
+					Stone.Position += toward.Normalized() * StoneFlySpeed * dt;
+				}
+				Stone.FlyT += dt;
 				if (Stone.Position.DistanceTo(rec.Position) <= StoneCatchRadius
-					|| Stone.FlyT >= expected + FlyArrivalGrace)
+					|| rec.Eliminated
+					|| Stone.FlyT >= Stone.FlyDuration)
 				{
 					OnStoneArrived();
 				}
@@ -585,9 +591,12 @@ public sealed class MatchSimulation
 	}
 
 	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
-	private const float FlySpeedValue = 375f;    // OG-fidelity thrown-stone speed (px/s): a visible ~0.4–0.6 s throw, not a zip
+	// ONE fixed throw speed for every round/throw, set ABOVE the hound's Kamehameha
+	// peak (hound base ×2.15 ≈ 666-766 px/s in round 1) so the stone always outruns
+	// the hound — even the ×2 burst. Fixed constant (not hound-derived): very long
+	// late rounds could briefly match it, per the chosen model.
+	private const float StoneFlySpeed = 800f;    // constant throw speed px/s
 	private const float StoneCatchRadius = 30f;  // landing proximity (stone 10 + player 16 ≈ 26, a little slack)
-	private const float FlyArrivalGrace = 0.15f; // safety-net seconds past expected flight time so the throw always lands
 
 	private void OnStoneArrived()
 	{
