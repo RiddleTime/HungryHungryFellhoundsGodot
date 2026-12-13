@@ -177,10 +177,11 @@ an opt-in behind `--drift-feel`:
   +3.5 u/s per second within a round, × the difficulty multiplier, × the
   KAMEHAME-HAAA multiplier (slight build up to ×1.15 while held; ×2.00 spike
   on the pass that ramps down toward base over ~1.5 s).
-- **Committed chase (default)**: heading points straight at the ball (kite 0);
-  each pass commits the redirect near-instantly (a difficulty-scaled reaction
-  delay, then a fast snap). Wide circling cannot lazy it out — the hound
-  converges on kiters.
+- **Committed chase (default)**: heading points straight at the ball (kite 0;
+  on a held stone the aim carries a small velocity lead — the convergence
+  guard that keeps it from orbiting kiters); each pass commits the redirect
+  near-instantly (a difficulty-scaled reaction delay, then a fast snap). Wide
+  circling cannot lazy it out — the hound converges on kiters.
 - **Drifting carve (`--drift-feel`, legacy)**: it runs where its body points —
   the heading turns toward the ball at a rate limit (floor 1.25 rad/s, turn
   radius capped at 200 px so it still converges at high speed). Wide, lazy

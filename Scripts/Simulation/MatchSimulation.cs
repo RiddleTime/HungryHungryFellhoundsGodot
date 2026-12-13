@@ -495,6 +495,13 @@ public sealed class MatchSimulation
 		{
 			// The hound aims at the BALL (the stone), not the holder's body.
 			Vector2 ball = Stone.Position;
+			// The held stone sits at the carrier's center; aim with a small
+			// velocity lead so the committed chase CONVERGES on kiting carriers —
+			// pure pursuit stalls on circling targets (the catch-check gate).
+			if (Stone.State == FelStoneState.Held && Stone.HolderIndex >= 0)
+			{
+				ball += Players[Stone.HolderIndex].Velocity * AimLeadTime;
+			}
 			Vector2 to = ball - Hound.Position;
 
 			if (Hound.ReactPending)
@@ -554,10 +561,9 @@ public sealed class MatchSimulation
 				if (Stone.HolderIndex >= 0)
 				{
 					SimPlayer holder = Players[Stone.HolderIndex];
-					Vector2 ahead = holder.Velocity.LengthSquared() > 1f
-						? holder.Velocity.Normalized()
-						: Vector2.Up;
-					Stone.Position = holder.Position + ahead * StoneHoldOffset;
+					// Carried at the carrier's CENTER (item-on-unit, like the OG) —
+					// no forward offset.
+					Stone.Position = holder.Position;
 				}
 				break;
 
@@ -590,13 +596,14 @@ public sealed class MatchSimulation
 		}
 	}
 
-	private const float StoneHoldOffset = 25f;   // carried slightly ahead of the carrier (scaled with the resized body)
 	// ONE fixed throw speed for every round/throw, set ABOVE the hound's Kamehameha
 	// peak (hound base ×2.15 ≈ 666-766 px/s in round 1) so the stone always outruns
 	// the hound — even the ×2 burst. Fixed constant (not hound-derived): very long
 	// late rounds could briefly match it, per the chosen model.
 	private const float StoneFlySpeed = 800f;    // constant throw speed px/s
 	private const float StoneCatchRadius = 30f;  // landing proximity (stone 10 + player 16 ≈ 26, a little slack)
+	private const float AimLeadTime = 0.09f;     // aim lead on a HELD stone (~25 px at player speed) — keeps the
+	                                            // committed chase converging on kiters (pure pursuit stalls)
 
 	private void OnStoneArrived()
 	{

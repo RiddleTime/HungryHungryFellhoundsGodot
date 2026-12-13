@@ -142,22 +142,20 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.3.0`
-(OG behavior-clone batch: replicating OG "Hungry Hungry Felhounds" movement
-from the FULL showcase video + recovered epicwar map JASS — video-analysis
-tooling under `tools/video-analysis/` (k=0.75 squash calibration, event scan,
-tracking, og-map-data/og-reference/world-scale notes), telemetry harness
-(`MotionTelemetry`, `--telemetry[=path]`, off-by-default) + `tools/compare/
-compare.py`, OG committed chase (`--og-fidelity`) is now the DEFAULT hound
-movement; `--drift-feel` opts back into the legacy drifting carve;
-`--instant-pass` (OG instant swap) stays default OFF,
-entity resize to measured OG proportions ×0.73 (player 16 / hound 19 / stone
-10, hold-offset 25). Plan `plans/og-behavior-clone.plan` COMPLETE (Phases
-0-10, shipped in v0.6.2.0; plan file removed from the repo in the 2026-12-12
-housekeeping pass). Cut via PR #34
-(og-behavior-clone→dev, `82268aa`) + PR #35 (dev→main, CI green) -> tag
-`v0.6.2.0`, main `c4100c6`; release published (2 zips, prerelease=False).
-Local `dev` carries the 0.6.3.0 batch (OG committed-chase default). Notes: the
+**Current state snapshot (update when it changes):** version `0.6.5.2`
+(released 2026-12-13 via PR dev→main -> tag `v0.6.5.2`; release published:
+2 zips, prerelease=False). Batch: centered stone carry — the stone is held at
+the carrier's CENTER (item-on-unit, like the OG) instead of riding 25 px ahead;
+pure center aim broke the anti-loop catch check (the hound orbit-stalled on
+kiters), so the hound aims with a small velocity lead (~0.09 s) as the
+convergence guard. Earlier batches still in effect: OG committed
+chase (`--og-fidelity`) is the DEFAULT hound movement; `--drift-feel` opts
+back into the legacy drifting carve; `--instant-pass` (OG instant swap) stays
+default OFF; entity resize to measured OG proportions ×0.73 (player 16 /
+hound 19 / stone 10; the stone is held at the carrier's CENTER with a
+0.09 s hound aim-lead convergence guard); telemetry harness (`MotionTelemetry`,
+`--telemetry[=path]`, off-by-default) + `tools/compare/compare.py`;
+video-analysis tooling under `tools/video-analysis/`. Notes: the
 v0.5.10.0 release-run first attempt
 hung on the "Create release" step (runner glitch — baseline is 5-9 s), cancelled
 + full rerun published cleanly; patching a release body containing the ×
@@ -170,6 +168,14 @@ calm, +0.25/s), then ×2.00 SPIKE on the pass (fast snap + "HAAA" blast there)
 that RAMPS DOWN toward base over ~1.5 s; a catch does NOT reset it (the stone
 is passed/caught immediately, so a catch-reset would kill it instantly) — the
 burst decays on its own timer, each new pass re-spikes it;
+stone flight (OG-faithful, settled v0.6.4.0->v0.6.5.0): ONE fixed constant
+throw speed 800 px/s (`MatchSimulation.StoneFlySpeed`) deliberately ABOVE the
+hound's Kamehameha peak so the stone always outruns even the ×2 burst;
+human-reaction wind-up (stone waits at the thrower for the difficulty's
+ReactionTime before flying); straight constant-speed flight toward the
+receiver's CURRENT position (leads a running player); luminous violet comet
+trail + bright head while flying; `--instant-pass` (instant item swap) stays
+default OFF;
 pass-skill cooldown (fixed 1.1 s skill cooldown — halved by user request, decoupled from the charge;
 the carrier cannot re-pass while the countdown ring runs, reset at round
 start); AI release threshold resynced to ×1.10; teleport blink (E key /
