@@ -75,5 +75,9 @@ public static class Balance
 	// ---------- Feedback timings ----------
 	public const float EchoTime = 0.25f;           // s the departure echo ring lives
 	public const float BiteMessageSeconds = 2f;    // s the "who got bitten" message shows
+	public const float VictoryBeatSeconds = 1f;    // s the match keeps running after it is decided
+	                                              // (one survivor left) so the winner's survival
+	                                              // time ends up strictly the longest before the
+	                                              // score screen (user)
 	public const float DenyBlipSeconds = 0.45f;    // s rate-limit for denied (blocked) blips
 }

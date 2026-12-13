@@ -64,6 +64,12 @@ public sealed class MatchSimulation
 	/// Teleport skill enabled (disabled in headless checks for determinism).
 	public bool TeleportEnabled = true;
 
+	/// Bite detection enabled. Suppressed during the victory beat (the match is
+	/// decided, one survivor left) so the hound cannot eliminate the winner while
+	/// the game runs its extra second — the winner's survival time then ends up
+	/// strictly the longest. Reset true on every match reset.
+	public bool BitesEnabled = true;
+
 	/// Motion telemetry (Phase 7): capped ring buffer, CSV/JSONL export. OFF by
 	/// default — set from Main's --telemetry[=path] flag; every record site is
 	/// null-guarded so an off run pays one null check per tick, zero allocation.
@@ -119,6 +125,7 @@ public sealed class MatchSimulation
 		_stats.RoundsCompleted = 0;
 		_stats.DemoChecks = 0;
 		_stats.DemoViolations = 0;
+		BitesEnabled = true; // fresh match: bites active again
 		Round = 0;
 	}
 
@@ -443,9 +450,9 @@ public sealed class MatchSimulation
 
 		Telemetry?.RecordTick(SimTime, Round, Hound, Stone, Players);
 
-		if (!Hound.SimEnabled)
+		if (!Hound.SimEnabled || !BitesEnabled)
 		{
-			return; // countdown / frozen beat: no bites, no timer burn
+			return; // countdown / frozen beat / victory beat: no bites, no timer burn
 		}
 
 		DetectBites();

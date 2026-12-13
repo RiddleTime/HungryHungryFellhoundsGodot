@@ -67,6 +67,10 @@ public partial class Main : Node2D
 	// Post-bite "who got bitten" beat (user): ~2 s frozen message before the
 	// next round starts. 0 = no beat running.
 	private float _biteMessageTimer;
+	// Victory beat (user): after the match is decided (one survivor left) the game
+	// keeps running ~1 s so the winner's survival time ends up strictly the longest
+	// ("tamed the hound") before the score screen. 0 = no beat running.
+	private float _victoryTimer;
 
 	// Frame clock for the check budgets (CheckRunner owns the budgets).
 	private float _checkElapsed;
@@ -448,6 +452,7 @@ public partial class Main : Node2D
 	{
 		_sim.StartRound();
 		_roundIntro = _config.RoundIntroDuration;
+		_victoryTimer = 0f; // cancel any victory beat carried over from a previous match
 
 		// Difficulty-scaled reaction: the hound's redirect reaction time mirrors
 		// the difficulty profile's ReactionTime.
@@ -631,7 +636,13 @@ public partial class Main : Node2D
 
 		if (Survivors() <= 1)
 		{
-			EndGame();
+			// The match is decided (one survivor left) — let the game RUN one more
+			// second so the winner's survival time ends up strictly the longest
+			// ("tamed the hound") before the score screen (user). Bites are
+			// suppressed so the hound cannot eliminate the winner during the beat.
+			_sim.BitesEnabled = false;
+			_victoryTimer = VictoryBeatSeconds;
+			GD.Print($"[victory-beat] match decided - running {VictoryBeatSeconds}s so the winner's survival time is the longest");
 		}
 		else if (_config.Mode != RuntimeMode.HeadlessCheck)
 		{
@@ -822,6 +833,24 @@ public partial class Main : Node2D
 						_demoWatch = 1f;
 						_checks.DemoWatchdogTick();
 					}
+				}
+
+				// Victory beat: the match is decided (one survivor left). Keep the sim
+				// ticking (~1 s, via _PhysicsProcess) so the winner's survival time is
+				// strictly the longest, then show the score screen. Bites are suppressed.
+				if (_victoryTimer > 0f)
+				{
+					_victoryTimer -= dt;
+					if (_victoryTimer <= 0f)
+					{
+						_victoryTimer = 0f;
+						EndGame();
+					}
+					else
+					{
+						_hud.Update(_sim.Round, RoundLabel());
+					}
+					break;
 				}
 
 				// Post-bite message beat: the sim is frozen; when it elapses the
