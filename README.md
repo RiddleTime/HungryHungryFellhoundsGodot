@@ -52,7 +52,8 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 - The hound gets **faster during the round**, and every new round starts faster.
 - **Bitten**: lose a life. Three lives each. At zero lives you're eliminated.
   There is **no round timer** — the match is last-man-standing.
-- **Last contestant standing wins the match.**
+- **Last contestant standing wins the match.** The instant the last rival is eliminated the match is decided, but a **victory beat** keeps the game running ~1 s so the winner's survival time ends up strictly the longest — they *tamed the hound* — before the score screen.
+- **Game-over stats table**: the score screen lists every contestant's per-match stats — **passes**, **catches**, **longest / total stone hold**, **survival time** (live play only; the 3-2-1 countdown doesn't count), **blinks** and **sling kills** (throws made while the hound was within range, redirecting its chase). The winner is lit on top; the rest follow sorted by survival time — the order they fell.
 
 ### Main menu
 
@@ -310,7 +311,7 @@ Scripts/
   Sfx.cs                Procedural sound effects — all synthesized at runtime, no audio assets
   VisualOptions.cs      Rendering options (smooth edges), persisted to user://settings.json
   InputOptions.cs       Input mode (Touch / Keyboard only / Keyboard+mouse / Mouse only), persisted to user://input.json
-  Overlay.cs            Game-over screen (the main menu lives in MenuScreen.cs)
+  Overlay.cs            Game-over screen + the per-match stats table (the main menu lives in MenuScreen.cs)
   TouchPads.cs          On-screen PASS + BLINK pads (built always; shown in Touch mode)
   TouchStick.cs         On-screen move joystick (built always; shown in Touch mode)
   Simulation/
@@ -318,6 +319,7 @@ Scripts/
                         stone flight (constant-speed throw + wind-up), bites, containment
     PlayerBrain.cs      AI steering: flee/kite, hover, the carrier's charge-release loop, blink reflex
     SimState.cs         Gameplay state types (SimPlayer / SimStone / SimHound / SimArena) — no Godot nodes
+    PlayerStats.cs      Per-contestant match stats (passes/catches/holds/survival time/blinks/sling kills)
   Telemetry/
     MotionTelemetry.cs  Motion telemetry ring buffer + event log, CSV/JSONL export (--telemetry, off by default)
 .github/workflows/

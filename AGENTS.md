@@ -142,15 +142,19 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.6.1`
-(released 2026-12-13 via PR dev→main -> tag `v0.6.6.1`; release published:
-2 zips, prerelease=False). Batch: menu attract + idle-timeout removal — the
-main menu now shows the felstone flying around the screen trailing its comet
-tail with the felhound chasing it (like the real map), reusing the game's
-FelStoneView + a shared HoundBody (blobs / elastic / gaze) + the shared
-MatchSimulation.CarveHeading (no double code); the hound trails the stone at
-~80% of its speed so it only tries to chase. The menu idle auto-demo (25 s)
-was removed — WATCH DEMO / Enter still launches the demo. Earlier batches still
+**Current state snapshot (update when it changes):** version `0.6.7.0`
+(released 2026-12-14 via PR dev→main -> tag `v0.6.7.0`; release published:
+2 zips, prerelease=False). Batch: per-match player stats + victory beat — every
+contestant has per-match stats (passes / catches / longest+total stone hold /
+survival time / blinks / sling kills) shown as a table on the game-over screen
+(winner lit on top, the rest sorted by survival time = the order they fell);
+sling kill = a throw made while the hound was within Balance.SlingKillRange
+(90 px) of the thrower. The demo score screen stays until input (no
+auto-restart; SPACE restarts the demo, Esc -> menu). Victory beat: once the
+match is decided (one survivor left) the game keeps running ~1 s
+(VictoryBeatSeconds) with bites suppressed (MatchSimulation.BitesEnabled) so the
+winner's AliveSeconds ends up strictly the longest; survival time excludes the
+3-2-1 countdown + frozen bite-message beat (gated on Hound.SimEnabled). Earlier batches still
 in effect: OG committed
 chase (`--og-fidelity`) is the DEFAULT hound movement; `--drift-feel` opts
 back into the legacy drifting carve; `--instant-pass` (OG instant swap) stays
