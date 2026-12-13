@@ -67,6 +67,10 @@ public partial class Main : Node2D
 	// Post-bite "who got bitten" beat (user): ~2 s frozen message before the
 	// next round starts. 0 = no beat running.
 	private float _biteMessageTimer;
+	// Victory beat (user): after the match is decided (one survivor left) the game
+	// keeps running ~1 s so the winner's survival time ends up strictly the longest
+	// ("tamed the hound") before the score screen. 0 = no beat running.
+	private float _victoryTimer;
 
 	// Frame clock for the check budgets (CheckRunner owns the budgets).
 	private float _checkElapsed;
@@ -74,7 +78,6 @@ public partial class Main : Node2D
 	// Demo mode (all-AI training/spectator).
 	private bool _demo;
 	private float _demoWatch;
-	private float _demoRestart;
 	// Rate-limit the "denied" blip so spamming the pass / blink button does not
 	// machine-gun the sound.
 	private float _denyBlip;
@@ -438,7 +441,6 @@ public partial class Main : Node2D
 		_sim.ResetMatch();
 
 
-		_demoRestart = 0f;
 		_state = demo ? GameState.Demo : GameState.Playing;
 		HideMenu();
 		_gameOverOverlay.HideOverlay();
@@ -450,6 +452,7 @@ public partial class Main : Node2D
 	{
 		_sim.StartRound();
 		_roundIntro = _config.RoundIntroDuration;
+		_victoryTimer = 0f; // cancel any victory beat carried over from a previous match
 
 		// Difficulty-scaled reaction: the hound's redirect reaction time mirrors
 		// the difficulty profile's ReactionTime.
@@ -633,7 +636,13 @@ public partial class Main : Node2D
 
 		if (Survivors() <= 1)
 		{
-			EndGame();
+			// The match is decided (one survivor left) — let the game RUN one more
+			// second so the winner's survival time ends up strictly the longest
+			// ("tamed the hound") before the score screen (user). Bites are
+			// suppressed so the hound cannot eliminate the winner during the beat.
+			_sim.BitesEnabled = false;
+			_victoryTimer = VictoryBeatSeconds;
+			GD.Print($"[victory-beat] match decided - running {VictoryBeatSeconds}s so the winner's survival time is the longest");
 		}
 		else if (_config.Mode != RuntimeMode.HeadlessCheck)
 		{
@@ -687,11 +696,8 @@ public partial class Main : Node2D
 	{
 		_state = GameState.GameOver;
 		_sim.SetSimulationEnabled(false);
+		_sim.FinalizeStats(); // close the last carrier's hold into longest/total
 		_hud.ClearTransient(); // no stuck countdown behind the game-over overlay
-		if (_demo)
-		{
-			_demoRestart = 3f;
-		}
 		ApplyTouchUi();
 
 		SimPlayer? winner = _sim.Players.FirstOrDefault(p => !p.Eliminated);
@@ -701,9 +707,46 @@ public partial class Main : Node2D
 				? "YOU SURVIVE! Sent back to earth - the fellhounds go hungry."
 				: $"{winner.Name} survives... the rest spend eternity in hell.";
 
-		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again");
+		// Stats table on the game-over screen — shown in demo mode too, so the
+		// attract mode's match ends still display each contestant's stats.
+		var rows = BuildStatRows(winner);
+		foreach (StatRow row in rows)
+		{
+			GD.Print($"[stats] {row.Name}: {row.Passes} pass, {row.Catches} catch, " +
+				$"longest hold {row.LongestHold}, total hold {row.TotalHold}, " +
+				$"survived {row.Alive}, {row.Blinks} blink, {row.Slings} sling");
+		}
+		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again", rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
+	}
+
+	/// Game-over stats table rows: one per contestant — the winner (the survivor
+	/// who "tamed the hound") on top, then the eliminated contestants ordered by
+	/// survival time (descending): last to die just under the winner, first to
+	/// die at the bottom.
+	private List<StatRow> BuildStatRows(SimPlayer? winner)
+	{
+		var rows = new List<StatRow>();
+		foreach (SimPlayer p in _sim.Players
+			.OrderBy(q => q.Eliminated)                    // survivor (winner) first
+			.ThenByDescending(q => q.Stats.AliveSeconds))  // then longest-survivor first
+		{
+			rows.Add(new StatRow
+			{
+				Name = p.Name,
+				Color = p.Color,
+				Passes = p.Stats.Passes.ToString(),
+				Catches = p.Stats.Catches.ToString(),
+				LongestHold = $"{p.Stats.LongestHold:F1}s",
+				TotalHold = $"{p.Stats.TotalHold:F1}s",
+				Alive = $"{p.Stats.AliveSeconds:F1}s",
+				Blinks = p.Stats.Blinks.ToString(),
+				Slings = p.Stats.SlingKills.ToString(),
+				Winner = winner != null && p.Index == winner.Index,
+			});
+		}
+		return rows;
 	}
 
 	// ---------- Frame loop ----------
@@ -792,6 +835,24 @@ public partial class Main : Node2D
 					}
 				}
 
+				// Victory beat: the match is decided (one survivor left). Keep the sim
+				// ticking (~1 s, via _PhysicsProcess) so the winner's survival time is
+				// strictly the longest, then show the score screen. Bites are suppressed.
+				if (_victoryTimer > 0f)
+				{
+					_victoryTimer -= dt;
+					if (_victoryTimer <= 0f)
+					{
+						_victoryTimer = 0f;
+						EndGame();
+					}
+					else
+					{
+						_hud.Update(_sim.Round, RoundLabel());
+					}
+					break;
+				}
+
 				// Post-bite message beat: the sim is frozen; when it elapses the
 				// next round starts.
 				if (_biteMessageTimer > 0f)
@@ -849,18 +910,12 @@ public partial class Main : Node2D
 				break;
 
 			case GameState.GameOver:
-				if (_demo && _demoRestart > 0f)
-				{
-					_demoRestart -= dt;
-					if (_demoRestart <= 0f)
-					{
-						StartGame(demo: true);
-						break;
-					}
-				}
+				// The score screen stays until input (no auto-restart, even in
+				// demo — user): SPACE/tap plays again (in demo that restarts the
+				// demo), Esc returns to the menu.
 				if (Input.IsActionJustPressed("pass_p1"))
 				{
-					StartGame();
+					StartGame(demo: _demo);
 				}
 				if (Input.IsActionJustPressed("to_menu"))
 				{

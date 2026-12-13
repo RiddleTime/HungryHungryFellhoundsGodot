@@ -67,9 +67,17 @@ public static class Balance
 	public const float TouchBlinkDistance = 300f;      // blink distance on touch/steer-only devices
 	public const float AiBlinkDistance = 320f;         // AI blink distance away from the hound
 	public const float TeleportBiteMargin = 0.5f;      // s of time-to-bite that forces an AI blink
+	// A pass launched while the hound is within this distance of the thrower counts
+	// as a SLING KILL (the stat): the pass redirects the hound, so its pursuit is
+	// "killed". ~2.6x the bite range (HoundRadius + PlayerRadius = 35 px).
+	public const float SlingKillRange = 90f;
 
 	// ---------- Feedback timings ----------
 	public const float EchoTime = 0.25f;           // s the departure echo ring lives
 	public const float BiteMessageSeconds = 2f;    // s the "who got bitten" message shows
+	public const float VictoryBeatSeconds = 1f;    // s the match keeps running after it is decided
+	                                              // (one survivor left) so the winner's survival
+	                                              // time ends up strictly the longest before the
+	                                              // score screen (user)
 	public const float DenyBlipSeconds = 0.45f;    // s rate-limit for denied (blocked) blips
 }

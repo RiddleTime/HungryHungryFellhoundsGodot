@@ -64,6 +64,12 @@ public sealed class MatchSimulation
 	/// Teleport skill enabled (disabled in headless checks for determinism).
 	public bool TeleportEnabled = true;
 
+	/// Bite detection enabled. Suppressed during the victory beat (the match is
+	/// decided, one survivor left) so the hound cannot eliminate the winner while
+	/// the game runs its extra second — the winner's survival time then ends up
+	/// strictly the longest. Reset true on every match reset.
+	public bool BitesEnabled = true;
+
 	/// Motion telemetry (Phase 7): capped ring buffer, CSV/JSONL export. OFF by
 	/// default — set from Main's --telemetry[=path] flag; every record site is
 	/// null-guarded so an off run pays one null check per tick, zero allocation.
@@ -111,6 +117,7 @@ public sealed class MatchSimulation
 			p.Velocity = Vector2.Zero;
 			p.SimEnabled = false;
 			p.Eliminated = false;
+			p.Stats.Reset();
 		}
 		_stats.Passes = 0;
 		_stats.Bites = 0;
@@ -118,7 +125,19 @@ public sealed class MatchSimulation
 		_stats.RoundsCompleted = 0;
 		_stats.DemoChecks = 0;
 		_stats.DemoViolations = 0;
+		BitesEnabled = true; // fresh match: bites active again
 		Round = 0;
+	}
+
+	/// Close every hold in progress into the longest/total accumulators — called
+	/// at match end (the last carrier's carry must count; the sim freezes at
+	/// game-over so no further ticks accumulate it).
+	public void FinalizeStats()
+	{
+		foreach (SimPlayer p in Players)
+		{
+			p.Stats.FlushHold();
+		}
 	}
 
 	/// Start a round: reposition survivors, reset the hound + charges, hide the
@@ -312,11 +331,21 @@ public sealed class MatchSimulation
 		}
 
 		_stats.Passes++;
+		// Per-contestant stats: the throw counts, the hold in progress closes,
+		// and a throw launched while the hound is on the thrower's heels is a
+		// SLING KILL (the pass redirects the hound — its pursuit is killed).
+		from.Stats.Passes++;
+		from.Stats.FlushHold();
+		if (Hound.Position.DistanceTo(from.Position) <= SlingKillRange)
+		{
+			from.Stats.SlingKills++;
+		}
 		from.PassCooldown = PassCooldownSeconds;
 		Telemetry?.RecordEvent("pass", fromIndex, targetIndex);
 		Passed?.Invoke(fromIndex, targetIndex);
 		if (_config.InstantPass)
 		{
+			target.Stats.Catches++; // the OG item swap lands the stone at once
 			Caught?.Invoke(targetIndex);
 		}
 	}
@@ -380,6 +409,7 @@ public sealed class MatchSimulation
 		p.Position = target;
 		p.TeleportCooldown = TeleportCooldownSeconds;
 		Telemetry?.RecordEvent("blink", p.Index, 0);
+		p.Stats.Blinks++;
 		Blinked?.Invoke(p.EchoPos);
 	}
 
@@ -399,11 +429,30 @@ public sealed class MatchSimulation
 		TickPlayers(dt, input);
 		TickHound(dt);
 		TickStone(dt);
+
+		// Live-play stat accumulation: alive time + the hold in progress. Gated
+		// on the hound being active so the 3-2-1 countdown and the frozen
+		// post-bite message beat do NOT count (user: exclude the intro countdown).
+		if (Hound.SimEnabled)
+		{
+			foreach (SimPlayer p in Players)
+			{
+				if (!p.Eliminated)
+				{
+					p.Stats.AliveSeconds += dt;
+				}
+				if (Stone.State == FelStoneState.Held && Stone.HolderIndex == p.Index)
+				{
+					p.Stats.CurrentHold += dt;
+				}
+			}
+		}
+
 		Telemetry?.RecordTick(SimTime, Round, Hound, Stone, Players);
 
-		if (!Hound.SimEnabled)
+		if (!Hound.SimEnabled || !BitesEnabled)
 		{
-			return; // countdown / frozen beat: no bites, no timer burn
+			return; // countdown / frozen beat / victory beat: no bites, no timer burn
 		}
 
 		DetectBites();
@@ -616,6 +665,7 @@ public sealed class MatchSimulation
 		}
 
 		Players[receiver].IsHolder = true;
+		Players[receiver].Stats.Catches++;
 		AttachStone(Players[receiver]);
 		Hound.TargetIndex = receiver;
 		ResetCharge(); // fresh KAMEHAME-HAAA calm on every catch
@@ -668,6 +718,7 @@ public sealed class MatchSimulation
 	{
 		_stats.Bites++;
 		_stats.RoundsCompleted++;
+		victim.Stats.FlushHold(); // the hold dies with the bite
 		victim.Flash = 0.35f; // red flash feedback (view reads it)
 		victim.Lives--;
 		victim.IsHolder = false;
