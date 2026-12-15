@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+using Godot;
+
+namespace HungryHungryFellhounds;
+
+/// The replay file format: user://replays/<timestamp>.bin — a versioned header
+/// (config essentials + recorded final stats, for verification + the menu
+/// listing) and the recorded commands (PlayerCommand.WriteTo — already binary).
+/// Keep the last 20 replays; the oldest is evicted on every save.
+public static class ReplayFile
+{
+	public const int KeepCount = 20;
+	private const string DirPath = "user://replays";
+
+	/// Save a replay; returns the written path (null on failure). Evicts the
+	/// oldest beyond KeepCount.
+	public static string? Save(ReplayData data)
+	{
+		try
+		{
+			string dir = ProjectSettings.GlobalizePath(DirPath);
+			Directory.CreateDirectory(dir);
+
+			string stem = DateTime.Now.ToString("yyyyMMdd-HHmmss",
+				System.Globalization.CultureInfo.InvariantCulture);
+			string path = Path.Combine(dir, stem + ".bin");
+			for (int n = 2; File.Exists(path); n++)
+			{
+				path = Path.Combine(dir, $"{stem}-{n}.bin");
+			}
+
+			using var w = new BinaryWriter(File.Create(path));
+			Write(w, data);
+			Evict(dir);
+			return path;
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] save failed: {e.Message}");
+			return null;
+		}
+	}
+
+	/// Load a replay file (null when missing / corrupt / wrong format version).
+	public static ReplayData? Load(string path)
+	{
+		try
+		{
+			if (!File.Exists(path))
+			{
+				return null;
+			}
+			using var r = new BinaryReader(File.OpenRead(path));
+			int format = r.ReadInt32();
+			if (format != ReplayData.CurrentFormat)
+			{
+				GD.PrintErr($"[replay] {path}: format {format} != {ReplayData.CurrentFormat} — skipping");
+				return null;
+			}
+			return Read(r);
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] load failed ({path}): {e.Message}");
+			return null;
+		}
+	}
+
+	/// The saved replays, newest first — one listing line each (date / players /
+	/// winner / duration).
+	public static List<ReplayEntry> List()
+	{
+		var entries = new List<ReplayEntry>();
+		try
+		{
+			string dir = ProjectSettings.GlobalizePath(DirPath);
+			if (!Directory.Exists(dir))
+			{
+				return entries;
+			}
+			string[] files = Directory.GetFiles(dir, "*.bin");
+			Array.Sort(files); // filename = timestamp -> chronological
+			foreach (string file in files) // oldest first...
+			{
+				ReplayData? data = Load(file);
+				if (data is null)
+				{
+					continue;
+				}
+				entries.Add(new ReplayEntry
+				{
+					Path = file,
+					DateLabel = DateLabel(file),
+					PlayerCount = data.PlayerCount,
+					WinnerName = data.WinnerIndex >= 0 && data.WinnerIndex < data.Names.Count
+						? data.Names[data.WinnerIndex]
+						: "?",
+					DurationSeconds = data.DurationSeconds,
+				});
+			}
+			entries.Reverse(); // ...newest first on screen
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] list failed: {e.Message}");
+		}
+		return entries;
+	}
+
+	// ---------- format ----------
+
+	private static void Write(BinaryWriter w, ReplayData data)
+	{
+		w.Write(ReplayData.CurrentFormat);
+		w.Write(data.PlayerCount);
+		for (int i = 0; i < data.PlayerCount; i++)
+		{
+			w.Write(data.Names[i]);
+			w.Write(data.Colors[i]);
+		}
+		w.Write(data.Profile.Name);
+		w.Write(data.Profile.SpeedMult);
+		w.Write(data.Profile.ReactionTime);
+		w.Write(data.Profile.TargetSmarts);
+		w.Write(data.Profile.Jitter);
+		w.Write(data.Profile.PanicChance);
+		w.Write(data.Profile.HoundSpeedMult);
+		w.Write(data.StartingLives);
+		w.Write(data.Seed);
+		w.Write((int)data.HoundModeChoice);
+		w.Write(data.OgFidelity);
+		w.Write(data.InstantPass);
+		w.Write(data.TeleportEnabled);
+		w.Write(data.RoundTimeLimit);
+		w.Write(data.HumanIndices.Count);
+		foreach (int index in data.HumanIndices)
+		{
+			w.Write(index);
+		}
+		w.Write(data.RecordedTicks);
+		w.Write(data.DurationSeconds);
+		w.Write(data.WinnerIndex);
+		w.Write(data.Stats.Count);
+		foreach (RecordedStats stats in data.Stats)
+		{
+			w.Write(stats.Passes);
+			w.Write(stats.Catches);
+			w.Write(stats.Blinks);
+			w.Write(stats.SlingKills);
+			w.Write(stats.AliveSeconds);
+			w.Write(stats.LongestHold);
+			w.Write(stats.TotalHold);
+			w.Write(stats.Eliminated);
+		}
+		w.Write(data.Commands.Count);
+		foreach (PlayerCommand cmd in data.Commands)
+		{
+			cmd.WriteTo(w);
+		}
+	}
+
+	private static ReplayData Read(BinaryReader r)
+	{
+		var data = new ReplayData();
+		data.PlayerCount = r.ReadInt32();
+		for (int i = 0; i < data.PlayerCount; i++)
+		{
+			data.Names.Add(r.ReadString());
+			data.Colors.Add(r.ReadString());
+		}
+		data.Profile.Name = r.ReadString();
+		data.Profile.SpeedMult = r.ReadSingle();
+		data.Profile.ReactionTime = r.ReadSingle();
+		data.Profile.TargetSmarts = r.ReadSingle();
+		data.Profile.Jitter = r.ReadSingle();
+		data.Profile.PanicChance = r.ReadSingle();
+		data.Profile.HoundSpeedMult = r.ReadSingle();
+		data.StartingLives = r.ReadInt32();
+		data.Seed = r.ReadInt32();
+		data.HoundModeChoice = (HoundMode)r.ReadInt32();
+		data.OgFidelity = r.ReadBoolean();
+		data.InstantPass = r.ReadBoolean();
+		data.TeleportEnabled = r.ReadBoolean();
+		data.RoundTimeLimit = r.ReadSingle();
+		int humans = r.ReadInt32();
+		for (int i = 0; i < humans; i++)
+		{
+			data.HumanIndices.Add(r.ReadInt32());
+		}
+		data.RecordedTicks = r.ReadInt32();
+		data.DurationSeconds = r.ReadSingle();
+		data.WinnerIndex = r.ReadInt32();
+		int stats = r.ReadInt32();
+		for (int i = 0; i < stats; i++)
+		{
+			data.Stats.Add(new RecordedStats
+			{
+				Passes = r.ReadInt32(),
+				Catches = r.ReadInt32(),
+				Blinks = r.ReadInt32(),
+				SlingKills = r.ReadInt32(),
+				AliveSeconds = r.ReadSingle(),
+				LongestHold = r.ReadSingle(),
+				TotalHold = r.ReadSingle(),
+				Eliminated = r.ReadBoolean(),
+			});
+		}
+		int commands = r.ReadInt32();
+		for (int i = 0; i < commands; i++)
+		{
+			data.Commands.Add(PlayerCommand.ReadFrom(r));
+		}
+		return data;
+	}
+
+	// ---------- storage housekeeping ----------
+
+	private static void Evict(string dir)
+	{
+		string[] files = Directory.GetFiles(dir, "*.bin");
+		Array.Sort(files); // chronological (timestamp filenames)
+		int excess = files.Length - KeepCount;
+		for (int i = 0; i < excess; i++)
+		{
+			File.Delete(files[i]); // oldest beyond KeepCount
+		}
+	}
+
+	private static string DateLabel(string file)
+	{
+		string stem = Path.GetFileNameWithoutExtension(file);
+		if (DateTime.TryParseExact(stem.Split('-')[0] + stem.Split('-')[1],
+				"yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture,
+				System.Globalization.DateTimeStyles.None, out DateTime when))
+		{
+			return when.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+		}
+		return stem;
+	}
+}

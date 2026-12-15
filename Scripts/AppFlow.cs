@@ -37,6 +37,7 @@ public sealed class AppFlow
 	private readonly Hud _hud;
 	private readonly MenuScreen _menu;
 	private readonly SettingsScreen _settings;
+	private readonly ReplayListScreen _replayList;
 	private readonly Overlay _gameOverOverlay;
 	private readonly TouchPads _touchPads;
 	private readonly TouchStick _touchStick;
@@ -83,6 +84,21 @@ public sealed class AppFlow
 	/// Campaign rung being played (null = normal play). See Campaign.cs.
 	private int? _campaignLevel;
 
+	// ---------- Replay system ----------
+	/// The recorder for the live match (null in demo / replay playback).
+	private ReplayRecorder? _recorder;
+	/// The captured replay of the finished match (save target).
+	private ReplayData? _replayData;
+	/// The playback feeder during a replay re-run.
+	private ReplayFeeder? _replayFeed;
+	/// True while watching a recorded replay.
+	private bool _inReplay;
+	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
+	private bool _awaitReplaySave;
+	// Game-over screen contents (rebuilt after a save-pick).
+	private string _gameOverMessage = "";
+	private List<StatRow> _gameOverRows = [];
+
 	/// Where the match is in its lifecycle (the input router's gates read this).
 	public GameState State => _state;
 	/// The round-intro countdown remaining (the input router's gates read this).
@@ -96,6 +112,7 @@ public sealed class AppFlow
 		Hud hud,
 		MenuScreen menu,
 		SettingsScreen settings,
+		ReplayListScreen replayList,
 		Overlay gameOverOverlay,
 		TouchPads touchPads,
 		TouchStick touchStick,
@@ -112,6 +129,7 @@ public sealed class AppFlow
 		_hud = hud;
 		_menu = menu;
 		_settings = settings;
+		_replayList = replayList;
 		_gameOverOverlay = gameOverOverlay;
 		_touchPads = touchPads;
 		_touchStick = touchStick;
@@ -126,10 +144,13 @@ public sealed class AppFlow
 	// ---------- Contestant lifecycle ----------
 
 	/// Create the contestants (sim state + views) for the current player count.
-	/// Menu cycling rebuilds them in place (see RebuildContestants).
-	public void CreateContestants()
+	/// Menu cycling rebuilds them in place (see RebuildContestants). The table
+	/// override is the replay path: recorded names/colors instead of the menu
+	/// table.
+	public void CreateContestants((string name, string color)[]? table = null)
 	{
 		bool allAi = _config.Mode != RuntimeMode.Normal;
+		var names = table ?? PlayerTable;
 		// Contestants start spread evenly on a ring inside the arena — scales to
 		// any player count (1..8). The radius derives from the arena's inscribed
 		// circle, so every spawn is clear of the wall.
@@ -140,14 +161,14 @@ public sealed class AppFlow
 			var state = new SimPlayer
 			{
 				Index = i,
-				Name = PlayerTable[i].name,
-				Color = Color.FromString(PlayerTable[i].color, Colors.White),
+				Name = names[i].name,
+				Color = Color.FromString(names[i].color, Colors.White),
 				IsHuman = i == 0 && !allAi,
 				Profile = i == 0 ? AiProfile.Normal : _config.Difficulty,
 			};
 			_sim.AddPlayer(state);
 
-			var view = new PlayerView { Name = PlayerTable[i].name, State = state };
+			var view = new PlayerView { Name = names[i].name, State = state };
 			_arenaView.AddChild(view);
 			view.BuildVisuals();
 			// Menu-state rebuilds (player cycling) keep the fresh contestants
@@ -167,7 +188,8 @@ public sealed class AppFlow
 
 	/// Menu count cycling: free the old contestants + views and recreate them
 	/// for the new count IN PLACE (no scene reload). The HUD scoreboard rebuilds.
-	private void RebuildContestants()
+	/// The optional table is the replay path (recorded names/colors).
+	private void RebuildContestants((string name, string color)[]? table = null)
 	{
 		foreach (PlayerView view in PlayerViews)
 		{
@@ -175,7 +197,7 @@ public sealed class AppFlow
 		}
 		PlayerViews.Clear();
 		_sim.Players.Clear();
-		CreateContestants();
+		CreateContestants(table);
 		_hud.Rebuild(PlayerViews);
 	}
 
@@ -298,6 +320,7 @@ public sealed class AppFlow
 		_menuAttract.Visible = false;
 		_settings.SetInputMode(InputOptions.Mode);
 		_settings.SetSmoothEdges(VisualOptions.Antialiased);
+		_settings.SetAutoSave(ReplayOptions.AutoSave);
 		_settings.Open();
 		ApplyTouchUi();
 	}
@@ -311,6 +334,91 @@ public sealed class AppFlow
 		StartGame();
 	}
 
+	// ---------- Replay system (Phase 2: playback + menu UI) ----------
+
+	/// Watch a recorded replay: rebuild the match from the header (seeded — the
+	/// re-run reproduces every RNG site), feed the recorded HUMAN commands per
+	/// tick, ignore live input except exit. The real sim re-runs, so the
+	/// countdown, bite-message beat, victory beat, SFX and the stats table all
+	/// work for free. Stats at game over -> Esc back to the menu.
+	public void StartReplay(ReplayData data)
+	{
+		_inReplay = true;
+		_replayData = data;
+		_awaitReplaySave = false;
+		_recorder = null;
+		_sim.Recorder = null;
+
+		// Rebuild the match config from the header. The seed drives the RNG
+		// (fresh — the re-run reproduces every RNG site); _config.Seed stays
+		// untouched so a later normal match picks its own fresh seed.
+		_config.PlayerCount = data.PlayerCount;
+		_config.Difficulty = data.RebuildProfile();
+		_config.StartingLives = data.StartingLives;
+		_config.HoundModeChoice = data.HoundModeChoice;
+		_config.OgFidelity = data.OgFidelity;
+		_config.InstantPass = data.InstantPass;
+		_config.RoundTimeLimit = data.RoundTimeLimit;
+		_config.Rng = new Random(data.Seed);
+
+		_sim.TeleportEnabled = data.TeleportEnabled;
+		_sim.ResetMatch();
+
+		// Rebuild the contestants with the recorded names/colors.
+		RebuildContestants(data.PlayerTable());
+
+		_state = GameState.Replay;
+		HideMenu();
+		_gameOverOverlay.HideOverlay();
+		_hud.SetDemo(false);
+		_houndView.ShowArc = false;
+		_replayFeed = new ReplayFeeder(data.Commands, data.HumanIndices, _sim.TickIndex, data.PlayerCount);
+		StartRound();
+		ApplyTouchUi();
+		GD.Print($"[replay] watching: {data.PlayerCount} players, seed {data.Seed}, " +
+			$"{data.Commands.Count} recorded commands over {data.RecordedTicks} ticks");
+	}
+
+	/// Feed the recorded commands for the tick about to run (replay playback).
+	/// Called from Main._PhysicsProcess BEFORE the sim tick — the exact point
+	/// the human router feeds, so the consumption ordering matches the
+	/// recorded match.
+	public void FeedReplayCommands() => _replayFeed?.Feed(_sim);
+
+	/// Open the replays list screen (menu REPLAYS entry / R key).
+	public void OpenReplayList()
+	{
+		_menu.Visible = false;
+		_menuAttract.Visible = false;
+		_replayList.Open(ReplayFile.List());
+		ApplyTouchUi();
+	}
+
+	/// Leave the replays list back to the main menu.
+	public void CloseReplayList() => _replayList.Close();
+
+	/// Toggle the persisted "auto-save replays" preference (Settings > Replays).
+	public void CycleAutoSaveReplays()
+	{
+		ReplayOptions.AutoSave = !ReplayOptions.AutoSave;
+		_settings.SetAutoSave(ReplayOptions.AutoSave);
+	}
+
+	/// Save the captured replay of the finished match (auto-save ON, or the
+	/// game-over confirm when OFF).
+	private void SaveReplay()
+	{
+		if (_replayData is null)
+		{
+			return;
+		}
+		string? path = ReplayFile.Save(_replayData);
+		if (path is not null)
+		{
+			GD.Print($"[replay] saved {path}");
+		}
+	}
+
 	// ---------- Game flow ----------
 
 	public void StartGame(bool demo = false)
@@ -319,6 +427,23 @@ public sealed class AppFlow
 		_houndView.ShowArc = demo;
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
 		_sim.Players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
+
+		// Replay recording (Phase 1): every non-demo match records its HUMAN
+		// commands. Recorded matches are seeded BY CONSTRUCTION: assign a seed
+		// when none was given and start EVERY recorded match from a fresh seeded
+		// RNG, so the re-run (fresh Random(seed)) reproduces every RNG site.
+		_recorder = null;
+		_sim.Recorder = null;
+		if (!demo)
+		{
+			if (_config.Seed is null)
+			{
+				_config.Seed = Random.Shared.Next();
+			}
+			_config.Rng = new Random(_config.Seed.Value);
+			_recorder = new ReplayRecorder(_sim, _config);
+			_sim.Recorder = _recorder;
+		}
 
 		_sim.ResetMatch();
 
@@ -357,25 +482,9 @@ public sealed class AppFlow
 	private string RoundLabel() =>
 		$"{_config.Difficulty.Name} · hound {_sim.Hound.Mode} · {_arenaView.CurrentVariantName}";
 
-	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
-	/// rolls per round with weights by difficulty.
-	private HoundMode ResolveHoundMode()
-	{
-		if (_config.HoundModeChoice != HoundMode.Mix)
-		{
-			return _config.HoundModeChoice;
-		}
-		double roll = _config.Rng.NextDouble();
-		if (_config.Difficulty.HoundSpeedMult < 0.9f)
-		{
-			return roll < 0.8 ? HoundMode.Seek : HoundMode.Intercept;
-		}
-		if (_config.Difficulty.HoundSpeedMult > 1.05f)
-		{
-			return roll < 0.25 ? HoundMode.Seek : (roll < 0.65 ? HoundMode.Intercept : HoundMode.CutOff);
-		}
-		return roll < 0.4 ? HoundMode.Seek : (roll < 0.8 ? HoundMode.Intercept : HoundMode.CutOff);
-	}
+	/// Per-round hound pursuit mode: the sim's ResolveHoundMode (shared with
+	/// the replay harness — one implementation, one RNG draw).
+	private HoundMode ResolveHoundMode() => _sim.ResolveHoundMode();
 
 	// ---------- Feedback events (Main wires these to the simulation) ----------
 
@@ -488,6 +597,15 @@ public sealed class AppFlow
 		_sim.SetSimulationEnabled(false);
 
 		_roundIntro = 0f; // cancel any in-flight round-intro countdown
+		_victoryTimer = 0f;
+		_biteMessageTimer = 0f;
+		_inReplay = false;
+		_replayData = null;
+		_replayFeed = null;
+		_awaitReplaySave = false;
+		_recorder = null;
+		_sim.Recorder = null;
+
 		ShowMenu();
 		_hud.SetDemo(false);
 		_hud.ClearTransient(); // hide a stuck countdown / bite message over the menu
@@ -520,7 +638,33 @@ public sealed class AppFlow
 				$"longest hold {row.LongestHold}, total hold {row.TotalHold}, " +
 				$"survived {row.Alive}, {row.Blinks} blink, {row.Slings} sling");
 		}
-		_gameOverOverlay.Setup("GAME OVER", $"{message}\nPress SPACE or tap to play again", rows);
+		_gameOverMessage = message;
+		_gameOverRows = rows;
+
+		// Replay capture (Phase 1): the live match's recorder builds the replay
+		// at match end — auto-save ON writes it now; OFF asks at the screen.
+		// A replay playback is NOT re-recorded (it was itself a re-run).
+		if (_recorder is not null)
+		{
+			_replayData = _recorder.Build();
+			_recorder = null;
+			_sim.Recorder = null;
+			if (ReplayOptions.AutoSave)
+			{
+				SaveReplay();
+			}
+			else
+			{
+				_awaitReplaySave = true;
+			}
+		}
+
+		string subtitle = _inReplay
+			? $"{message}\nPress SPACE or Esc to return to the menu"
+			: _awaitReplaySave
+				? $"{message}\nSave replay?  SPACE = save · Esc = menu (no save)"
+				: $"{message}\nPress SPACE or tap to play again";
+		_gameOverOverlay.Setup("GAME OVER", subtitle, rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
 	}
@@ -555,8 +699,11 @@ public sealed class AppFlow
 
 	// ---------- The frame loop (the app state machine) ----------
 
-	/// One frame of the app state machine. Main owns the check-budget exit +
-	/// the help guard; this owns the lifecycle transitions and the beats.
+	/// One frame of the app state machine: input handling + screen transitions.
+	/// The beats (countdown / bite message / victory) are advanced on PHYSICS
+	/// TICKS by ProcessBeat — true game time, so the replay gate aligns with
+	/// them at any headless pacing. Main owns the check-budget exit + the help
+	/// guard.
 	public void Process(float dt)
 	{
 		_denyBlip = Mathf.Max(0f, _denyBlip - dt);
@@ -574,9 +721,36 @@ public sealed class AppFlow
 					}
 					break;
 				}
+				// Replays list open: arrows move the pick, Space plays it,
+				// Esc backs out (mouse / touch: click the buttons).
+				if (_replayList.Visible)
+				{
+					if (Input.IsActionJustPressed("to_menu"))
+					{
+						CloseReplayList();
+					}
+					else if (Input.IsActionJustPressed("move_up"))
+					{
+						_replayList.SelectUp();
+					}
+					else if (Input.IsActionJustPressed("move_down"))
+					{
+						_replayList.SelectDown();
+					}
+					else if (Input.IsActionJustPressed("pass_p1"))
+					{
+						_replayList.Confirm();
+					}
+					break;
+				}
 				if (Input.IsActionJustPressed("settings"))
 				{
 					OpenSettings();
+					break;
+				}
+				if (Input.IsActionJustPressed("replays"))
+				{
+					OpenReplayList();
 					break;
 				}
 				if (Input.IsActionJustPressed("cycle_difficulty"))
@@ -604,6 +778,7 @@ public sealed class AppFlow
 
 			case GameState.Playing:
 			case GameState.Demo:
+			case GameState.Replay:
 				if (Input.IsActionJustPressed("to_menu"))
 				{
 					ExitToMenu();
@@ -626,61 +801,17 @@ public sealed class AppFlow
 					}
 				}
 
-				// Victory beat: the match is decided (one survivor left). Keep the sim
-				// ticking (~1 s, via _PhysicsProcess) so the winner's survival time is
-				// strictly the longest, then show the score screen. Bites are suppressed.
-				if (_victoryTimer > 0f)
+				// A beat is running (victory / bite message / countdown): no skill
+				// input (ProcessBeat advances the beat on physics ticks; in a
+				// replay the recorded feed replaces live input entirely).
+				if (_victoryTimer > 0f || _biteMessageTimer > 0f || _roundIntro > 0f)
 				{
-					_victoryTimer -= dt;
-					if (_victoryTimer <= 0f)
-					{
-						_victoryTimer = 0f;
-						EndGame();
-					}
-					else
-					{
-						_hud.Update(_sim.Round, RoundLabel());
-					}
-					break;
-				}
-
-				// Post-bite message beat: the sim is frozen; when it elapses the
-				// next round starts.
-				if (_biteMessageTimer > 0f)
-				{
-					_biteMessageTimer -= dt;
-					if (_biteMessageTimer <= 0f)
-					{
-						_biteMessageTimer = 0f;
-						_hud.SetBiteMessage("");
-						StartRound();
-					}
-					else
-					{
-						_hud.Update(_sim.Round, RoundLabel());
-					}
-					break;
-				}
-
-				if (_roundIntro > 0f)
-				{
-					// The countdown: a big 3-2-1 while everyone picks a position.
-					_roundIntro -= dt;
-					if (_roundIntro <= 0f)
-					{
-						BeginPlay();
-						_hud.SetCountdown("GO!");
-					}
-					else
-					{
-						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString(CultureInfo.InvariantCulture));
-						_hud.Update(_sim.Round, RoundLabel());
-					}
+					_hud.Update(_sim.Round, RoundLabel());
 					break;
 				}
 
 				// Human pass (Space / PASS pad) — keyboard/pad modes only (NOT
-				// MouseOnly, which uses clicks); never in demo.
+				// MouseOnly, which uses clicks); never in demo / replay.
 				if (_state == GameState.Playing &&
 					InputOptions.Mode != InputMode.MouseOnly &&
 					_sim.Stone.State == FelStoneState.Held && _sim.Stone.HolderIndex == 0 &&
@@ -701,6 +832,27 @@ public sealed class AppFlow
 				break;
 
 			case GameState.GameOver:
+				// Auto-save OFF: the screen asks "Save replay?" — Space saves it
+				// (then plays again on the next Space); Esc skips to the menu.
+				if (_awaitReplaySave && Input.IsActionJustPressed("pass_p1"))
+				{
+					SaveReplay();
+					_awaitReplaySave = false;
+					_gameOverOverlay.Setup("GAME OVER",
+						$"{_gameOverMessage}\nReplay saved — SPACE: play again · Esc: menu",
+						_gameOverRows);
+					break;
+				}
+				// A replay playback: the stats table has shown — any input
+				// returns to the menu (no play-again, no re-save).
+				if (_inReplay)
+				{
+					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("to_menu"))
+					{
+						ExitToMenu();
+					}
+					break;
+				}
 				// The score screen stays until input (no auto-restart, even in
 				// demo — user): SPACE/tap plays again (in demo that restarts the
 				// demo), Esc returns to the menu.
@@ -713,6 +865,68 @@ public sealed class AppFlow
 					ExitToMenu();
 				}
 				break;
+		}
+	}
+
+	// ---------- The beats (physics-tick aligned) ----------
+
+	/// Advance the beats on PHYSICS TICKS (true game time): the victory beat
+	/// (match decided — one survivor left), the post-bite message beat, and the
+	/// round countdown. Called from Main._PhysicsProcess alongside the sim tick.
+	/// Tick-aligned timing is what the replay determinism gate needs (frame-based
+	/// timing drifts at headless pacing); at 60 fps live play it is identical to
+	/// the old frame-based beats.
+	public void ProcessBeat(float dt)
+	{
+		if (_state != GameState.Playing && _state != GameState.Demo && _state != GameState.Replay)
+		{
+			return;
+		}
+
+		if (_victoryTimer > 0f)
+		{
+			_victoryTimer -= dt;
+			if (_victoryTimer <= 0f)
+			{
+				_victoryTimer = 0f;
+				EndGame();
+			}
+			else
+			{
+				_hud.Update(_sim.Round, RoundLabel());
+			}
+			return;
+		}
+
+		if (_biteMessageTimer > 0f)
+		{
+			_biteMessageTimer -= dt;
+			if (_biteMessageTimer <= 0f)
+			{
+				_biteMessageTimer = 0f;
+				_hud.SetBiteMessage("");
+				StartRound();
+			}
+			else
+			{
+				_hud.Update(_sim.Round, RoundLabel());
+			}
+			return;
+		}
+
+		if (_roundIntro > 0f)
+		{
+			_roundIntro -= dt;
+			if (_roundIntro <= 0f)
+			{
+				BeginPlay();
+				_hud.SetCountdown("GO!");
+			}
+			else
+			{
+				_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString(CultureInfo.InvariantCulture));
+				_hud.Update(_sim.Round, RoundLabel());
+			}
 		}
 	}
 

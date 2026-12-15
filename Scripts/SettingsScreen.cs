@@ -17,6 +17,8 @@ public partial class SettingsScreen : CanvasLayer
 	public event Action? InputModeRequested;
 	/// Toggle smooth edges (Graphics sub-screen).
 	public event Action? SmoothEdgesRequested;
+	/// Toggle auto-save replays (Replays sub-screen).
+	public event Action? AutoSaveRequested;
 	/// Leave the settings screen back to the main menu.
 	public event Action? Closed;
 
@@ -25,18 +27,21 @@ public partial class SettingsScreen : CanvasLayer
 		Categories,
 		Controls,
 		Graphics,
+		Replays,
 	}
 
 	private View _view = View.Categories;
 	private Control _panel = null!;
 	private Button _inputButton = null!;
 	private Button _smoothButton = null!;
+	private Button _autoSaveButton = null!;
 	private Label _descriptionLabel = null!;
 
 	// Current preference values (Main sets them via Set* at any time; the
 	// sub-screen buttons are built with these labels on navigation).
 	private InputMode _inputMode = InputMode.KeyboardMouse;
 	private bool _smoothEdges = true;
+	private bool _autoSave = true;
 
 	public override void _Ready()
 	{
@@ -93,6 +98,15 @@ public partial class SettingsScreen : CanvasLayer
 		}
 	}
 
+	public void SetAutoSave(bool on)
+	{
+		_autoSave = on;
+		if (_view == View.Replays && _autoSaveButton != null && GodotObject.IsInstanceValid(_autoSaveButton))
+		{
+			_autoSaveButton.Text = $"Auto-save replays: {(on ? "ON" : "OFF")}";
+		}
+	}
+
 	public static string ModeName(InputMode mode) => mode switch
 	{
 		InputMode.Touch => "Touch",
@@ -112,6 +126,7 @@ public partial class SettingsScreen : CanvasLayer
 		}
 		_inputButton = null!;
 		_smoothButton = null!;
+		_autoSaveButton = null!;
 		_descriptionLabel = null!;
 
 		var center = new CenterContainer();
@@ -128,6 +143,7 @@ public partial class SettingsScreen : CanvasLayer
 				box.AddChild(Header("SETTINGS"));
 				box.AddChild(MakeButton("Controls", () => Navigate(View.Controls)));
 				box.AddChild(MakeButton("Graphics", () => Navigate(View.Graphics)));
+				box.AddChild(MakeButton("Replays", () => Navigate(View.Replays)));
 				box.AddChild(MakeButton("Back  (Esc)", Close));
 				break;
 
@@ -144,6 +160,17 @@ public partial class SettingsScreen : CanvasLayer
 				box.AddChild(Header("GRAPHICS"));
 				_smoothButton = MakeButton($"Smooth edges: {(_smoothEdges ? "ON" : "OFF")}", () => SmoothEdgesRequested?.Invoke());
 				box.AddChild(_smoothButton);
+				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
+				break;
+
+			case View.Replays:
+				box.AddChild(Header("REPLAYS"));
+				_autoSaveButton = MakeButton($"Auto-save replays: {(_autoSave ? "ON" : "OFF")}", () => AutoSaveRequested?.Invoke());
+				box.AddChild(_autoSaveButton);
+				_descriptionLabel = MakeDescription(
+					"ON: every finished match saves itself (the last 20 kept). " +
+					"OFF: the game-over screen asks before saving.");
+				box.AddChild(_descriptionLabel);
 				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
 				break;
 		}

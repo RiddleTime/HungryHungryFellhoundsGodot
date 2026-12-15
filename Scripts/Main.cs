@@ -57,6 +57,22 @@ public partial class Main : Node3D
 		VisualOptions.Changed += ApplySmoothEdges;
 		// Input-type options (control scheme) load before the first input use.
 		InputOptions.Load();
+		// Replay preferences (auto-save) load before the first match.
+		ReplayOptions.Load();
+
+		// --replay=PATH: a headless replay re-run of a saved file (also the
+		// determinism-gate tool). Load it before the flow is built.
+		ReplayData? replayData = null;
+		if (_cli.ReplayPath is not null)
+		{
+			replayData = ReplayFile.Load(_cli.ReplayPath);
+			if (replayData is null)
+			{
+				GD.PrintErr($"[replay] cannot load {_cli.ReplayPath}");
+				GetTree().Quit(1);
+				return;
+			}
+		}
 
 		// The simulation owns all gameplay state; AppFlow orchestrates it.
 		_sim = new MatchSimulation(_config, _stats);
@@ -110,6 +126,9 @@ public partial class Main : Node3D
 		var settings = new SettingsScreen();
 		AddChild(settings);
 
+		var replayList = new ReplayListScreen();
+		AddChild(replayList);
+
 		var gameOverOverlay = new Overlay();
 		AddChild(gameOverOverlay);
 		gameOverOverlay.HideOverlay();
@@ -127,11 +146,11 @@ public partial class Main : Node3D
 		_input = new InputRouter(_sim, touchStick,
 			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
 		_flow = new AppFlow(_sim, _config, _stats, _input, hud, menu, settings,
-			gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
+			replayList, gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
 			menuAttract, _cli.DifficultyIndex);
 		_flow.CreateContestants();
 
-		_checks = new CheckRunner(_sim, _flow.PlayerViews, _config, _stats, _cli);
+		_checks = new CheckRunner(_sim, _flow.PlayerViews, _config, _stats, _cli, replayData);
 		_flow.Checks = _checks;
 		_input.Flow = _flow;
 
@@ -151,14 +170,30 @@ public partial class Main : Node3D
 		menu.DifficultyRequested += _flow.CycleDifficulty;
 		menu.PlayersRequested += _flow.CyclePlayers;
 		menu.SettingsRequested += _flow.OpenSettings;
+		menu.ReplaysRequested += _flow.OpenReplayList;
 		menu.QuitRequested += () => GetTree().Quit();
 		menu.SetHint(InputOptions.ControlsText(InputOptions.Mode));
 		_flow.SyncMenuLabels();
 
-		// Settings sub-menu wiring (persistent preferences: input mode, smooth edges).
+		// Settings sub-menu wiring (persistent preferences: input mode, smooth
+		// edges, auto-save replays).
 		settings.InputModeRequested += _flow.CycleInputMode;
 		settings.SmoothEdgesRequested += _flow.CycleSmoothEdges;
+		settings.AutoSaveRequested += _flow.CycleAutoSaveReplays;
 		settings.Closed += _flow.ShowMenu;
+
+		// Replays list wiring: pick a replay -> watch it.
+		replayList.PlayRequested += path =>
+		{
+			ReplayData? data = ReplayFile.Load(path);
+			if (data is null)
+			{
+				GD.PrintErr($"[replay] cannot load {path}");
+				return;
+			}
+			_flow.StartReplay(data);
+		};
+		replayList.Closed += _flow.ShowMenu;
 
 		// Wire the simulation's feedback events to the app state machine
 		// (SFX / logs / round flow).
@@ -175,6 +210,11 @@ public partial class Main : Node3D
 			_checks.RecordSpawnPositions();
 			GD.Print($"{_checks.Label.ToUpperInvariant()} CHECK: started ({_checks.BudgetSeconds}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
+		}
+		else if (_cli.ReplayPath is not null)
+		{
+			GD.Print($"[replay] headless re-run of {_cli.ReplayPath}");
+			_flow.StartReplay(replayData!);
 		}
 		else if (_config.Mode == RuntimeMode.Demo)
 		{
@@ -225,6 +265,10 @@ public partial class Main : Node3D
 
 		InputMap.AddAction("settings");
 		InputMap.ActionAddEvent("settings", new InputEventKey { PhysicalKeycode = Key.S });
+
+		// Replays list (menu entry): R key — the menu button covers mouse/touch.
+		InputMap.AddAction("replays");
+		InputMap.ActionAddEvent("replays", new InputEventKey { PhysicalKeycode = Key.R });
 	}
 
 	private static void AddMoveAction(string action, Key primary, Key alternative)
@@ -289,15 +333,27 @@ public partial class Main : Node3D
 		{
 			return;
 		}
-		// The simulation ticks the gameplay during live play; the views are then
-		// synced from the sim state (positions) for rendering. Human move input
-		// is fed as a PlayerCommand (Phase 1: all input is a command).
+		// The simulation ticks the gameplay during live play / replay; the views
+		// are then synced from the sim state (positions) for rendering. Human
+		// move input is fed as a PlayerCommand (Phase 1: all input is a command);
+		// a replay feeds its recorded commands at the same point. The beats
+		// (countdown / bite message / victory) advance on physics ticks too —
+		// true game time, which the replay determinism gate aligns with.
 		if (_flow.State == GameState.Playing || _flow.State == GameState.Demo)
 		{
+			_flow.ProcessBeat((float)delta);
 			_input.FeedHumanMove();
 			_sim.Tick((float)delta);
 			_flow.SyncViews();
 			// Per-frame physics-quality sampling (speed caps) reads the sim.
+			_checks.SamplePhysicsQuality();
+		}
+		else if (_flow.State == GameState.Replay)
+		{
+			_flow.ProcessBeat((float)delta);
+			_flow.FeedReplayCommands();
+			_sim.Tick((float)delta);
+			_flow.SyncViews();
 			_checks.SamplePhysicsQuality();
 		}
 	}

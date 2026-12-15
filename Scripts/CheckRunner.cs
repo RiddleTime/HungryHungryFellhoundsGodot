@@ -35,7 +35,8 @@ public sealed class CheckRunner(
 	IReadOnlyList<PlayerView> playerViews,
 	MatchConfig config,
 	MatchStats stats,
-	CliOptions cli)
+	CliOptions cli,
+	ReplayData? replay = null)
 {
 	// 6 s (was 3): the round now opens with a 3 s countdown where the AI
 	// holds its spawn — the check needs play time AFTER the countdown.
@@ -63,10 +64,12 @@ public sealed class CheckRunner(
 	private readonly bool _demoCheck = cli.DemoCheck;
 	private readonly bool _anyCheck = cli.AnyCheck;
 
-	/// The check's name for the CLI banner.
-	public string Label { get; } = LabelFor(cli);
-	/// The check's game-time budget in seconds.
-	public float BudgetSeconds { get; } = BudgetFor(cli);
+	/// The check's name for the CLI banner. A --replay run is the replay check.
+	public string Label { get; } = replay is not null ? "replay" : LabelFor(cli);
+	/// The check's game-time budget in seconds. The replay check's budget is the
+	/// recorded duration plus slack (the re-run ends when the match ends).
+	public float BudgetSeconds { get; } =
+		replay is not null ? replay.DurationSeconds + 5f : BudgetFor(cli);
 	/// The demo check runs the all-AI demo mode; the other checks run live play.
 	public bool RunsInDemoMode => _demoCheck;
 	/// The catch check forces a DETERMINISTIC holder that holds (never passes).
@@ -137,6 +140,10 @@ public sealed class CheckRunner(
 	public int? TryFinish(float elapsedGameTime)
 	{
 		int ticks = _tickCount;
+		if (replay is not null && ticks >= TickBudget(replay.DurationSeconds + 5f))
+		{
+			return RunReplay() ? 0 : 1;
+		}
 		if (_checkPhysics && ticks >= TickBudget(PhysicsCheckSeconds)) return RunPhysics() ? 0 : 1;
 		if (_checkGameplay && ticks >= TickBudget(GameplayCheckSeconds)) return RunGameplay() ? 0 : 1;
 		if (_checkCatch && ticks >= TickBudget(CatchCheckSeconds)) return RunCatch() ? 0 : 1;
@@ -337,6 +344,21 @@ public sealed class CheckRunner(
 		if (_stats.ChargeResetViolations > 0)
 			errors.Add($"{_stats.ChargeResetViolations} rounds began with a stale KAMEHAME charge");
 
+		// Determinism gate (replay system Phase 3): re-run THIS match's recorded
+		// commands in a FRESH sim instance and assert identical final stats — the
+		// foundation of input-log replay (and the future netcode). If this ever
+		// fails, the fallback is snapshot-stream recording (the plan's rejected
+		// alternative).
+		if (_sim.Recorder is not null)
+		{
+			_sim.FinalizeStats();
+			ReplayData data = _sim.Recorder.Build();
+			foreach (string error in ReplayHarness.Verify(data))
+			{
+				errors.Add($"replay determinism: {error}");
+			}
+		}
+
 		bool passed = errors.Count == 0;
 		foreach (string error in errors) GD.PrintErr("GAMEPLAY CHECK FAIL: " + error);
 		GD.Print($"GAMEPLAY CHECK: {(passed ? "PASS" : "FAIL")} " +
@@ -358,6 +380,26 @@ public sealed class CheckRunner(
 		foreach (string error in errors) GD.PrintErr("CATCH CHECK FAIL: " + error);
 		GD.Print($"CATCH CHECK: {(passed ? "PASS" : "FAIL")} " +
 			$"(houndBites={_stats.HoundBites}, passes={_stats.Passes}, rounds={_stats.RoundsCompleted})");
+		return passed;
+	}
+
+	// ---------- The replay check (--replay=PATH) ----------
+
+	/// The headless re-run finished: compare its final stats against the
+	/// recorded ones — exact ints, small-tolerance floats. PASS = the re-run
+	/// reproduced the match (the input-log replay's verification).
+	private bool RunReplay()
+	{
+		_sim.FinalizeStats();
+		var errors = ReplayHarness.Compare(replay!, _sim);
+		foreach (string error in errors) GD.PrintErr("REPLAY CHECK FAIL: " + error);
+		bool passed = errors.Count == 0;
+		string winner = replay!.WinnerIndex >= 0 && replay!.WinnerIndex < replay!.Names.Count
+			? replay!.Names[replay!.WinnerIndex]
+			: "none";
+		GD.Print($"REPLAY CHECK: {(passed ? "PASS" : "FAIL")} " +
+			$"(duration={replay!.DurationSeconds:F0}s, commands={replay!.Commands.Count}, " +
+			$"players={replay!.PlayerCount}, winner={winner})");
 		return passed;
 	}
 

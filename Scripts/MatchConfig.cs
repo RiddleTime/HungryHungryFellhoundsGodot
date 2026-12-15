@@ -49,6 +49,11 @@ public sealed class MatchConfig
     /// the flag is the knob the netcode flips, not a new code path.
     public bool Authority { get; set; } = true;
 
+    /// The match RNG seed (--seed); null = time-based. Recorded matches capture
+    /// it (the replay re-run reproduces every RNG site) — StartGame assigns one
+    /// when a replay recorder attaches and none was given.
+    public int? Seed { get; set; }
+
     /// Default match from the command line (menu play, headless checks).
     public static MatchConfig FromCli(CliOptions cli) => new()
     {
@@ -63,5 +68,6 @@ public sealed class MatchConfig
         InstantPass = cli.InstantPass,
         // Seeded RNG (--seed N) for reproducible runs; default time-based.
         Rng = cli.Seed is int seed ? new Random(seed) : new Random(),
+        Seed = cli.Seed,
     };
 }

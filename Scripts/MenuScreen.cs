@@ -17,6 +17,7 @@ public partial class MenuScreen : CanvasLayer
 	public event Action? PlayRequested;
 	public event Action? DemoRequested;
 	public event Action? CampaignRequested;
+	public event Action? ReplaysRequested;
 	public event Action? DifficultyRequested;
 	public event Action? PlayersRequested;
 	public event Action? SettingsRequested;
@@ -71,6 +72,7 @@ public partial class MenuScreen : CanvasLayer
 		box.AddChild(MakeButton("WATCH DEMO - all-AI  (Enter)", () => DemoRequested?.Invoke()));
 		_campaignButton = MakeButton("CAMPAIGN  (C)", () => CampaignRequested?.Invoke());
 		box.AddChild(_campaignButton);
+		box.AddChild(MakeButton("REPLAYS - watch a saved match  (R)", () => ReplaysRequested?.Invoke()));
 
 		box.AddChild(MakeSpacer());
 

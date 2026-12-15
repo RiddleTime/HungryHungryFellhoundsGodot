@@ -16,6 +16,9 @@ public sealed class CliOptions
         Modes:
           --demo               start straight in the all-AI demo (attract) mode,
                                skipping the menu
+          --replay=PATH        headless re-run of a saved replay file (the
+                               determinism-gate tool; also verifiable from the
+                               menu's REPLAYS list)
           --check-physics      headless physics self-check (6 s game-time budget)
           --check-gameplay     headless all-AI gameplay self-check (30 s budget)
           --check-catch        headless convergence check: forces a carrier to
@@ -82,6 +85,10 @@ public sealed class CliOptions
     /// Motion-telemetry export path (--telemetry[=PATH]); null = OFF (default,
     /// so headless checks stay quiet). Bare --telemetry -> telemetry.csv.
     public string? TelemetryPath { get; private set; }
+
+    /// Replay re-run path (--replay=PATH): headless re-run of a saved replay
+    /// file — the determinism-gate tool (null = OFF).
+    public string? ReplayPath { get; private set; }
 
     /// OG-fidelity movement profile: committed hound chase (no kite offset /
     /// reaction delay) — DEFAULT ON (measured from the showcase video + the
@@ -170,6 +177,11 @@ public sealed class CliOptions
             if (arg.StartsWith("--telemetry=", StringComparison.Ordinal))
             {
                 options.TelemetryPath = arg.Substring("--telemetry=".Length);
+                break;
+            }
+            if (arg.StartsWith("--replay=", StringComparison.Ordinal))
+            {
+                options.ReplayPath = arg.Substring("--replay=".Length);
                 break;
             }
         }

@@ -75,6 +75,13 @@ public sealed class MatchSimulation
 	/// null-guarded so an off run pays one null check per tick, zero allocation.
 	public MotionTelemetry? Telemetry { get; set; }
 
+	/// Replay recorder (replay system Phase 1): records the HUMAN commands at
+	/// the command seam (this queue). Null off — the solo human router feeds
+	/// through EnqueueCommand, remote humans through ApplyInput; both filter
+	/// IsHuman here, so AI commands are never recorded (the re-run re-decides
+	/// them identically). Set by AppFlow at match start.
+	public ReplayRecorder? Recorder { get; set; }
+
 	/// Accumulated game time (seconds) since the match started — the telemetry
 	/// time base (physics ticks are fixed-step, so this is deterministic).
 	public float SimTime { get; set; }
@@ -105,15 +112,28 @@ public sealed class MatchSimulation
 
 	/// Enqueue one player's command; the next Tick consumes it. Every input
 	/// source (the human router, the AI brain, the network) goes through here.
-	public void EnqueueCommand(PlayerCommand command) => _commands.Enqueue(command);
+	/// The replay recorder hooks here: human commands record, AI commands do
+	/// not (the re-run re-decides them from the seeded RNG).
+	public void EnqueueCommand(PlayerCommand command)
+	{
+		if (Recorder is not null
+			&& command.PlayerIndex >= 0 && command.PlayerIndex < Players.Count
+			&& Players[command.PlayerIndex].IsHuman)
+		{
+			Recorder.Record(command);
+		}
+		_commands.Enqueue(command);
+	}
 
 	/// The net seam (Phase 4): one player's command arriving from the network.
 	/// The same queue, the same validation — WHO runs the sim (host vs solo)
-	/// is the Authority flag below, not a new code path.
+	/// is the Authority flag below, not a new code path. Remote HUMAN commands
+	/// record for replay too (the recorder hook below) — multiplayer replays
+	/// need no further change.
 	public void ApplyInput(int playerIndex, PlayerCommand command)
 	{
 		command.PlayerIndex = playerIndex;
-		_commands.Enqueue(command);
+		EnqueueCommand(command);
 	}
 
 	/// True when this process runs the match (solo play / the host). Clients
@@ -957,6 +977,29 @@ public sealed class MatchSimulation
 
 	public float HoundCurrentSpeed() =>
 		(Hound.BaseRoundSpeed + Hound.RoundTime * HoundInRoundRamp) * Hound.ChargeMultiplier;
+
+	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
+	/// rolls per round with weights by difficulty. Lives HERE (not in AppFlow)
+	/// so the live flow AND the replay harness share ONE implementation — the
+	/// roll draws the match RNG, so a forked copy would break replay
+	/// determinism.
+	public HoundMode ResolveHoundMode()
+	{
+		if (_config.HoundModeChoice != HoundMode.Mix)
+		{
+			return _config.HoundModeChoice;
+		}
+		double roll = Rng.NextDouble();
+		if (_config.Difficulty.HoundSpeedMult < 0.9f)
+		{
+			return roll < 0.8 ? HoundMode.Seek : HoundMode.Intercept;
+		}
+		if (_config.Difficulty.HoundSpeedMult > 1.05f)
+		{
+			return roll < 0.25 ? HoundMode.Seek : (roll < 0.65 ? HoundMode.Intercept : HoundMode.CutOff);
+		}
+		return roll < 0.4 ? HoundMode.Seek : (roll < 0.8 ? HoundMode.Intercept : HoundMode.CutOff);
+	}
 
 	/// The committed-chase carve: turn `heading` toward `desired` at a rate that
 	/// caps the turn radius (speed / MaxTurnRadius, floored at MinTurnRate). ONE
