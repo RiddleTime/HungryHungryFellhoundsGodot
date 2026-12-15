@@ -62,13 +62,26 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/HungryHungryFellhounds.Tests --nologo
 
+      - name: Cache Godot editor
+        id: editor-cache
+        uses: actions/cache@v4
+        with:
+          path: godot-bin
+          key: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-mono
+          restore-keys: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-
+
+      # Download + unpack only on a cache miss; the locate step runs on hit too.
       - name: Download Godot ${{ env.GODOT_VERSION }} mono editor
+        if: steps.editor-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl -fsSL -o godot.zip \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_ZIP}"
           unzip -q godot.zip -d godot-bin
-          ls -la godot-bin
+
+      - name: Locate Godot editor
+        run: |
+          set -euo pipefail
           GODOT_EXEC=$(find godot-bin -type f -name 'Godot_*' | head -n1)
           test -n "$GODOT_EXEC"
           chmod +x "$GODOT_EXEC"
@@ -119,13 +132,26 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('HungryHungryFellhounds.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Cache Godot editor
+        id: editor-cache
+        uses: actions/cache@v4
+        with:
+          path: godot-bin
+          key: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-mono
+          restore-keys: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-
+
+      # Download + unpack only on a cache miss; the locate step runs on hit too.
       - name: Download Godot ${{ env.GODOT_VERSION }} mono editor
+        if: steps.editor-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl -fsSL -o godot.zip \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_ZIP}"
           unzip -q godot.zip -d godot-bin
-          ls -la godot-bin
+
+      - name: Locate Godot editor
+        run: |
+          set -euo pipefail
           GODOT_EXEC=$(find godot-bin -type f -name 'Godot_*' | head -n1)
           test -n "$GODOT_EXEC"
           chmod +x "$GODOT_EXEC"
@@ -138,7 +164,8 @@ jobs:
           # NOTE: the mono editor looks for templates under 4.8.stable.mono
           # (not 4.8.stable like the standard editor).
           path: ~/.local/share/godot/export_templates/4.8.stable.mono
-          key: godot-templates-4.8-stable-mono
+          key: godot-templates-${{ env.GODOT_VERSION }}-mono
+          restore-keys: godot-templates-${{ env.GODOT_VERSION }}-
 
       - name: Install export templates
         if: steps.templates-cache.outputs.cache-hit != 'true'
