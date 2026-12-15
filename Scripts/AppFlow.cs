@@ -186,6 +186,7 @@ public sealed class AppFlow
 		_menu.Visible = true;
 		_menuAttract.Visible = true; // the attract chase shows only on the menu
 		SetMatchEntitiesVisible(false); // the frozen match hides behind it
+		_hud.Visible = false; // no HUD plates over the menu
 		ApplyTouchUi();
 	}
 
@@ -194,6 +195,7 @@ public sealed class AppFlow
 		_menu.Visible = false;
 		_menuAttract.Visible = false;
 		SetMatchEntitiesVisible(true);
+		_hud.Visible = true;
 		ApplyTouchUi();
 	}
 
