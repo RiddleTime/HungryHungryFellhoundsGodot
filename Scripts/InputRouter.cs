@@ -164,16 +164,28 @@ public sealed class InputRouter
 	/// Human movement steer (player 0), routed by the input mode (Phase 4):
 	/// Touch -> stick; KeyboardOnly / KeyboardMouse -> keyboard (in Keyboard+mouse
 	/// the mouse does NOT steer — it only clicks/aims); MouseOnly -> mouse-follow.
+	///
+	/// Orientation (Phase 3a): the 3D view maps sim +y to screen UP (the camera
+	/// sits on -Z), while screen-convention input (GetVector / stick) reports
+	/// down-positive y. The screen-convention paths flip y at this boundary so
+	/// W / stick-up move UP on screen. Mouse-follow is already in sim space
+	/// (cursor unprojection) — no flip.
 	private Vector2 HumanMoveVector()
 	{
 		switch (InputOptions.Mode)
 		{
 			case InputMode.Touch:
-				return _touchStick?.Direction ?? Vector2.Zero;
+			{
+				Vector2 stick = _touchStick?.Direction ?? Vector2.Zero;
+				return new Vector2(stick.X, -stick.Y);
+			}
 
 			case InputMode.KeyboardOnly:
 			case InputMode.KeyboardMouse:
-				return Input.GetVector("move_left", "move_right", "move_up", "move_down");
+			{
+				Vector2 v = Input.GetVector("move_left", "move_right", "move_up", "move_down");
+				return new Vector2(v.X, -v.Y);
+			}
 
 			case InputMode.MouseOnly:
 				return MouseFollowSteer();
