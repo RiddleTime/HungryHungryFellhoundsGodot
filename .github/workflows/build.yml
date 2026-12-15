@@ -63,6 +63,12 @@ jobs:
       - name: Build C# assemblies (Debug)
         run: dotnet build -c Debug --nologo
 
+      # Unit tests (Phase 1 gate): the pure-C# sim math (bite swept-segment,
+      # speed cap, AI release threshold, RNG determinism) runs headlessly —
+      # no Godot engine needed. This also builds the game project it references.
+      - name: Run unit tests
+        run: dotnet test tests/HungryHungryFellhounds.Tests --nologo
+
       - name: Download Godot ${{ env.GODOT_VERSION }} mono editor
         run: |
           set -euo pipefail
