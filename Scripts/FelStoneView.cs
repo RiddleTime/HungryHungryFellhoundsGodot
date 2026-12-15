@@ -60,23 +60,38 @@ public partial class FelStoneView : Node3D
 	}
 
 	/// Place the trail pool along the recent flight path: additive violet
-	/// spheres, shrinking toward the tail. Hidden entirely when not flying.
+	/// spheres with interpolated midpoints, shrinking toward the tail. Hidden
+	/// entirely when not flying. The midpoints keep the streak CONTINUOUS at
+	/// flight speed (800 px/s samples are ~13 px apart — without them the
+	/// trail reads as a dotted line).
 	private void UpdateTrail(bool flying)
 	{
 		int count = flying ? _trail.Count : 0;
+		int dots = 0;
 		for (int i = 0; i < count; i++)
 		{
-			EnsureDot(i);
 			float t = (i + 1f) / count; // 0 at the tail -> 1 at the head
-			_trailDots[i].Position = _trail[i] - GlobalPosition;
-			float s = Mathf.Max(0.3f, t);
-			_trailDots[i].Scale = new Vector3(s, s, s);
-			_trailDots[i].Visible = true;
+			PlaceDot(dots, _trail[i] - GlobalPosition, t);
+			dots++;
+			if (i < count - 1)
+			{
+				PlaceDot(dots, (_trail[i] + _trail[i + 1]) * 0.5f - GlobalPosition, t + 0.5f / count);
+				dots++;
+			}
 		}
-		for (int i = count; i < _trailDots.Count; i++)
+		for (int i = dots; i < _trailDots.Count; i++)
 		{
 			_trailDots[i].Visible = false;
 		}
+	}
+
+	private void PlaceDot(int index, Vector3 offset, float t)
+	{
+		EnsureDot(index);
+		_trailDots[index].Position = offset;
+		float s = Mathf.Max(0.4f, t);
+		_trailDots[index].Scale = new Vector3(s, s, s);
+		_trailDots[index].Visible = true;
 	}
 
 	private void EnsureDot(int index)
@@ -85,7 +100,7 @@ public partial class FelStoneView : Node3D
 		{
 			_trailDots.Add(new MeshInstance3D
 			{
-				Mesh = new SphereMesh { Radius = 2.5f, Height = 5f },
+				Mesh = new SphereMesh { Radius = 5f, Height = 10f },
 				MaterialOverride = _trailMaterial,
 				Visible = false,
 			});

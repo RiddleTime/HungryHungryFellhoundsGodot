@@ -86,8 +86,10 @@ public partial class Main : Node3D
 		AddChild(cameraRig);
 
 		// The menu attract chase (Phase 3a): the stone + hound fly over the
-		// arena in the 3D world, visible through the menu backdrop.
-		AddChild(new MenuAttract(arenaView) { Name = "MenuAttract" });
+		// arena in the 3D world, visible through the menu backdrop. AppFlow
+		// shows it only while the menu is up.
+		var menuAttract = new MenuAttract(arenaView) { Name = "MenuAttract" };
+		AddChild(menuAttract);
 
 		// Procedural SFX: the audio listener is pinned to the arena centre.
 		_sfx = new Sfx { ListenerCenter = _sim.Arena.Center };
@@ -126,7 +128,7 @@ public partial class Main : Node3D
 			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
 		_flow = new AppFlow(_sim, _config, _stats, _input, hud, menu, settings,
 			gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
-			_cli.DifficultyIndex);
+			menuAttract, _cli.DifficultyIndex);
 		_flow.CreateContestants();
 
 		_checks = new CheckRunner(_sim, _flow.PlayerViews, _config, _stats, _cli);

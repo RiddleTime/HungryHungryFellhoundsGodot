@@ -43,6 +43,7 @@ public sealed class AppFlow
 	private readonly Sfx _sfx;
 	private readonly FelhoundView _houndView;
 	private readonly ArenaView _arenaView;
+	private readonly MenuAttract _menuAttract;
 
 	/// The stone view — set by Main after the contestants are created (the
 	/// original child order: hound, players, stone; the stone draws last / on
@@ -101,6 +102,7 @@ public sealed class AppFlow
 		Sfx sfx,
 		FelhoundView houndView,
 		ArenaView arenaView,
+		MenuAttract menuAttract,
 		int difficultyIndex)
 	{
 		_sim = sim;
@@ -116,6 +118,7 @@ public sealed class AppFlow
 		_sfx = sfx;
 		_houndView = houndView;
 		_arenaView = arenaView;
+		_menuAttract = menuAttract;
 		_selection = new MenuSelection(_config.PlayerCount, difficultyIndex);
 		_difficultyIndex = difficultyIndex;
 	}
@@ -178,12 +181,14 @@ public sealed class AppFlow
 	public void ShowMenu()
 	{
 		_menu.Visible = true;
+		_menuAttract.Visible = true; // the attract chase shows only on the menu
 		ApplyTouchUi();
 	}
 
 	private void HideMenu()
 	{
 		_menu.Visible = false;
+		_menuAttract.Visible = false;
 		ApplyTouchUi();
 	}
 
@@ -269,6 +274,7 @@ public sealed class AppFlow
 	public void OpenSettings()
 	{
 		_menu.Visible = false;
+		_menuAttract.Visible = false;
 		_settings.SetInputMode(InputOptions.Mode);
 		_settings.SetSmoothEdges(VisualOptions.Antialiased);
 		_settings.Open();
@@ -473,6 +479,7 @@ public sealed class AppFlow
 	private void EndGame()
 	{
 		_state = GameState.GameOver;
+		_menuAttract.Visible = false;
 		_sim.SetSimulationEnabled(false);
 		_sim.FinalizeStats(); // close the last carrier's hold into longest/total
 		_hud.ClearTransient(); // no stuck countdown behind the game-over overlay

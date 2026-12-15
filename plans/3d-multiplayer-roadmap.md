@@ -211,24 +211,42 @@ Key facts for continuing (zero-context notes):
 ---
 
 ## Phase 3: 3D conversion (sub-batches, one release each)
-Status: Not started
+Status: In progress — 3a COMPLETE (2026-12-15); 3b/3c pending
 
 The simulation stays 2D-planar; only the view layer becomes 3D. Mapping:
-sim `(x, y)` → world `(x, 0, y)` at every view boundary.
+sim `(x, y)` → world `(x, 0, y)` at every view boundary (`Scripts/ViewSpace.cs`).
 
 ### 3a — Node3D conversion + placeholder geometry
-- [ ] Convert all view adapters: `ArenaView`, `PlayerView`, `FelhoundView`,
-      `FelStoneView`, `HoundBody`, `CircleBlob`, `MenuAttract`, `TouchStick/Pads`
-      HUD anchors, `Hud`, `Overlay`, menu screens → `Node3D` / 3D UI as needed.
-- [ ] Replace `CircleBlob` shapes with placeholder 3D primitives (spheres /
-      capsule players, cone-snout hound) — colors preserved from `PlayerTable`.
-- [ ] Arena: 3D ground plane + cylindrical wall ring; lava/dirt variants kept
-      as material swaps (no new geometry yet).
-- [ ] Camera rig: `Camera3D` top-down 3/4 view framing the whole arena
-      (preserve the current "whole arena visible" readability); set Near/Far
-      for depth precision (avoid z-fighting).
-- [ ] Basic lighting: one `DirectionalLight3D` + ambient; no shadow-heavy setup
-      yet (keep Compatibility fallback viable).
+- [x] Convert all view adapters: `ArenaView`, `PlayerView`, `FelhoundView`,
+      `FelStoneView`, `HoundBody`, `MenuAttract` → `Node3D`; `Main` + `Main.tscn`
+      → `Node3D`. UI stays canvas (Hud/Overlay/MenuScreen/SettingsScreen/
+      TouchStick/Pads are already `CanvasLayer` — screen-space UI over the 3D
+      viewport is the standard pattern; "3D UI as needed" resolved as "keep UI
+      canvas"). `CircleBlob` deleted (replaced by 3D primitives).
+- [x] Placeholder 3D primitives: capsule body + nose sphere (players), sphere
+      hound + snout + eyes, sphere stone + glow + comet-head; colors preserved
+      from `PlayerTable`/view constants. New `Ring3D` helper (ArrayMesh arc
+      strip, unshaded + translucent) keeps the pass/blink/echo countdown rings
+      with the SAME sweep-depletion readability. Name tags → `Label3D`
+      billboards (the 2D marquee scrolling is deferred — roster names are all
+      short; revisit in 3c if needed).
+- [x] Arena: 3D ground discs (layered, no z-fighting) + torus wall rings;
+      lava/dirt variants kept as material swaps (`ApplyVariant`).
+- [x] Camera rig (`Scripts/CameraRig.cs`): `Camera3D` top-down 3/4 view (60°
+      above the horizon, distance sized to frame the outer arena), Near=1/Far=
+      4000 for depth precision. Also owns the screen→arena unprojection
+      (`ProjectRayOrigin/Normal` → floor-plane intersection) the input router
+      needs for mouse aim/blink/follow.
+- [x] Basic lighting: one `DirectionalLight3D` + flat ambient/background
+      `WorldEnvironment`; no shadows (Compatibility fallback stays viable).
+- [x] Demo arc preview → pool of emissive spheres (fade reads as shrinking);
+      stone comet trail → pool of additive-blend emissive spheres (the 3b
+      ribbon/particle trail refines it). Menu attract moved into the 3D world
+      (flies over the arena disc, visible through the translucent menu
+      backdrop); `VisualOptions.Antialiased` repurposed to viewport MSAA 3D.
+- [x] Headless checks: all four PASS; seeded `--seed 4242` reproduces the
+      Phase 1 baseline EXACTLY (gameplay 24/4/4/4, demo 32/5/5/3, physics 4/4).
+      `dotnet test` 4/4 green; build clean (0 warnings).
 
 ### 3b — Real assets + animation
 - [ ] glTF models via Blender (player capsule, hound, felstone, arena props);
@@ -249,10 +267,11 @@ sim `(x, y)` → world `(x, 0, y)` at every view boundary.
       viewport; confirm hit-testing under the new camera).
 
 ### Verification Plan (every sub-batch)
-- All four headless checks PASS (sim untouched — this is the regression gate).
-- `dotnet build`; local demo + normal play via the console binary; confirm the
-  match plays identically (same timing/feel numbers as the pre-3D build).
-- Export Windows + Linux artifacts; launch both; visual sanity.
+- [x] All four headless checks PASS (sim untouched — this is the regression gate).
+- [x] `dotnet build` + `dotnet test` green; seeded determinism baseline intact.
+- [ ] Local demo + normal play via the console binary; confirm the match plays
+      identically (same timing/feel numbers as the pre-3D build).
+- [ ] Export Windows + Linux artifacts; launch both; visual sanity.
 - Each sub-batch = its own commit + batched release (small bump), per cadence rules.
 
 ### Phase Summary
