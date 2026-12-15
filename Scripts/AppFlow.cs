@@ -150,6 +150,9 @@ public sealed class AppFlow
 			var view = new PlayerView { Name = PlayerTable[i].name, State = state };
 			_arenaView.AddChild(view);
 			view.BuildVisuals();
+			// Menu-state rebuilds (player cycling) keep the fresh contestants
+			// hidden behind the attract chase too.
+			view.MenuHidden = _state == GameState.Menu;
 
 			float angle = -Mathf.Pi / 2f + i * Mathf.Tau / _config.PlayerCount;
 			Vector2 spawn = ringCenter + new Vector2(
@@ -182,6 +185,7 @@ public sealed class AppFlow
 	{
 		_menu.Visible = true;
 		_menuAttract.Visible = true; // the attract chase shows only on the menu
+		SetMatchEntitiesVisible(false); // the frozen match hides behind it
 		ApplyTouchUi();
 	}
 
@@ -189,7 +193,20 @@ public sealed class AppFlow
 	{
 		_menu.Visible = false;
 		_menuAttract.Visible = false;
+		SetMatchEntitiesVisible(true);
 		ApplyTouchUi();
+	}
+
+	/// Show/hide the match entities (players, hound, stone): hidden while the
+	/// menu is up so only the attract chase shows; visible once play starts.
+	private void SetMatchEntitiesVisible(bool on)
+	{
+		foreach (PlayerView view in PlayerViews)
+		{
+			view.MenuHidden = !on;
+		}
+		_houndView.Visible = on;
+		StoneView.Visible = on && _sim.Stone.Visible;
 	}
 
 	/// Show/activate the touch UI (pads + stick) per the input mode and the game
@@ -473,6 +490,7 @@ public sealed class AppFlow
 		ShowMenu();
 		_hud.SetDemo(false);
 		_hud.ClearTransient(); // hide a stuck countdown / bite message over the menu
+		_hud.SetStatusCardVisible(false); // no stale status card over the menu
 		_gameOverOverlay.HideOverlay();
 	}
 

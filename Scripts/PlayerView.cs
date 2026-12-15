@@ -30,6 +30,10 @@ public partial class PlayerView : Node3D
 	public bool IsHolder => State.IsHolder;
 	public bool Eliminated => State.Eliminated;
 
+	/// Hidden while the menu is up (AppFlow toggles this so the frozen match
+	/// entities don't clutter the attract chase).
+	public bool MenuHidden { get; set; }
+
 	// Body layout (world units): the capsule stands on the floor; the facing
 	// root carries the yaw so the nose points along the steer direction.
 	private const float BodyHeight = 44f; // capsule total height (>= 2 x radius)
@@ -115,9 +119,10 @@ public partial class PlayerView : Node3D
 	{
 		float dt = (float)delta;
 		// The view's visibility tracks the sim: eliminated contestants are
-		// hidden (the checks' visibility invariant reads this).
-		Visible = !State.Eliminated;
-		if (State.Eliminated)
+		// hidden (the checks' visibility invariant reads this); the menu hides
+		// all of them while the attract chase plays.
+		Visible = !State.Eliminated && !MenuHidden;
+		if (State.Eliminated || MenuHidden)
 		{
 			return;
 		}
