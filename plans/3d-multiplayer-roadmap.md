@@ -142,34 +142,71 @@ Key decisions for continuing (zero-context notes):
 ---
 
 ## Phase 2: Renderer switch — Forward+ on desktop
-Status: Not started
+Status: Complete (2026-12-15)
 
 Small batch on its own. Keep every shader/material renderer-agnostic.
 
-- [ ] `project.godot`: `renderer/rendering_method="forward_plus"`,
+- [x] `project.godot`: `renderer/rendering_method="forward_plus"`,
       `renderer/rendering_method.mobile="gl_compatibility"`.
-- [ ] Export presets: Windows Desktop → Forward+; **Linux preset → Compatibility**
-      (Chromebook ARM has poor/no Vulkan); keep the Android preset on Compatibility.
-- [ ] Enable debanding (Rendering > Anti Aliasing > Use Debanding) — Forward+
-      renders in HDR and banding shows on untextured materials.
-- [ ] Check shader pipeline-compilation stutter: Forward+ lacks ubershader
-      precompilation defaults tuning; verify no first-seconds hitching in the
-      local demo; if present, add precompiled shader variants or warm-up later
-      (do not block the batch on it).
-- [ ] Confirm the headless checks still PASS (headless has no renderer, but
-      verify no scene-load errors under the new settings).
-- [ ] Local visual sanity run with the console binary; confirm the 2D-canvas HUD
-      still renders correctly over Forward+ (CanvasLayer semantics unchanged).
+- [x] Export presets: Windows Desktop → Forward+ (the project default).
+      Linux: see the note below — Godot 4 has NO per-preset desktop renderer
+      override (per-platform selection is project-setting-based: `.mobile` /
+      `.web`, plus runtime auto-fallback), so the Linux desktop export shares
+      the Forward+ default and AUTO-FALLS BACK to Compatibility when Vulkan is
+      absent. The Chromebook-ARM concern is the ANDROID export, which uses the
+      `renderer/rendering_method.mobile="gl_compatibility"` override (no Android
+      preset exists yet; the mobile setting is ready for one).
+- [x] Enable debanding — `anti_aliasing/quality/use_debanding=true` (the key was
+      verified against Godot 4.8: full path `rendering/anti_aliasing/quality/
+      use_debanding`, a Bool). Forward+ renders in HDR; debanding is a cheap
+      fullscreen post pass.
+- [x] Shader pipeline-compilation stutter: the local Forward+ run was clean —
+      no first-seconds hitching or shader warnings observed (no warm-up needed).
+- [x] Headless checks still PASS (all four, identical seeded numbers — the
+      renderer does not affect headless, but this confirms no scene-load errors).
+- [x] Local visual sanity run with the console binary: Forward+ initialized on
+      Vulkan ("Vulkan 1.4.315 - Forward+ - Using Device #0: AMD Radeon RX 6950
+      XT"), demo ran clean; the 2D-canvas HUD (CanvasLayer) is renderer-agnostic.
 
 ### Verification Plan
-- All headless checks PASS.
-- `dotnet build` + local exports: Windows export with Forward+ produces a working
-  binary (`Start-Process` the exported exe, play a round).
-- Linux export preset overrides verified to still be Compatibility
-  (inspect the exported project settings / run the artifact if possible).
+- [x] All headless checks PASS (physics moved=4/4; gameplay passes=24/lifeLosses=4/
+      houndBites=4/rounds=4; catch houndBites=3; demo passes=32/rounds=5 — all
+      identical to the Phase 1 baseline at `--seed 4242`).
+- [x] `dotnet build` + local exports: Windows export with Forward+ produced a
+      working binary (ran the exported exe, `--demo`, exited cleanly code=0;
+      data_* folder bundled). Linux export also succeeded (data_* bundled).
 
 ### Phase Summary
-_(write when phase completes)_
+Complete 2026-12-15. The desktop renderer is now Forward+ with the mobile
+Compatibility fallback + debanding enabled; every check and the local Forward+
+run are clean.
+
+What landed:
+- `project.godot` `[rendering]`: `renderer/rendering_method="forward_plus"`,
+  `renderer/rendering_method.mobile="gl_compatibility"` (unchanged), and
+  `anti_aliasing/quality/use_debanding=true` (NEW).
+- Verified the exact setting keys against Godot 4.8 before editing (the
+  debanding key is the consolidated `quality/use_debanding` path, NOT
+  `anti_aliasing/use_debanding`).
+- Local run confirmed Forward+ on Vulkan with no errors/stutter; both export
+  presets build (Windows + Linux, data_* folders bundled); the exported Windows
+  exe runs cleanly.
+
+Key facts for continuing (zero-context notes):
+- Godot 4 renderer selection is RUNTIME + project-setting based: the desktop
+  default (`renderer/rendering_method`), the `.mobile` / `.web` platform
+  overrides, the `--rendering-method` CLI flag, and an automatic
+  Vulkan→D3D12→Compatibility fallback when the backend is unavailable. There is
+  NO per-export-preset desktop renderer key — Windows and Linux desktop both
+  take the desktop default. Do NOT assume a "Linux preset → Compatibility"
+  override exists; Linux desktop is Forward+ with auto-fallback.
+- Chromebook ARM is served by the ANDROID export (mobile=gl_compatibility), not
+  the Linux x86_64 export. If an explicit Linux→Compatibility is ever required,
+  it needs two export configs or a launcher `--rendering-method` flag — not a
+  preset key.
+- The game is still 2D; Forward+ vs Compatibility look nearly identical for the
+  current 2D canvas. The Forward+ payoff arrives with Phase 3 (3D conversion).
+- Debanding key: `rendering/anti_aliasing/quality/use_debanding` (Bool).
 
 ---
 
