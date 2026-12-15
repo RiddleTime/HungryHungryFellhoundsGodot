@@ -167,7 +167,7 @@ public partial class Main : Node2D
 		}
 	}
 
-	private void RegisterInput()
+	private static void RegisterInput()
 	{
 		if (InputMap.HasAction("pass_p1"))
 		{

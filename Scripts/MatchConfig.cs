@@ -27,7 +27,7 @@ public sealed class MatchConfig
     /// 0 = last-man-standing (user): no round timer — rounds end by bites
     /// alone. The headless checks pass --round-time to resolve rounds fast
     /// as a test accelerator.
-    public float RoundTimeLimit { get; set; } = 0f;
+    public float RoundTimeLimit { get; set; }
     public int PlayerCount { get; set; } = 4;
 
     /// OG-fidelity movement profile (Phase 8): the hound runs a COMMITTED chase

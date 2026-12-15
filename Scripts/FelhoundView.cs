@@ -33,7 +33,7 @@ public partial class FelhoundView : Node2D
 
 	/// Demo-only (user): when true the hound draws a dotted preview of the
 	/// carve it is about to run. Main sets this only for the all-AI demo.
-	public bool ShowArc;
+	public bool ShowArc { get; set; }
 
 	// The shared hound body (visual blobs + elastic squash + ball-facing gaze) —
 	// the same HoundBody the menu attract chase uses. The gameplay-specific

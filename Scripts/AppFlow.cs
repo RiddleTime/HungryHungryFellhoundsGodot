@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 using static HungryHungryFellhounds.Balance;
@@ -58,7 +59,7 @@ public sealed class AppFlow
 
 	// The contestant views (shared with CheckRunner / HUD / SyncViews; the list
 	// instance is handed out at construction and refilled in place on rebuild).
-	public readonly List<PlayerView> PlayerViews = [];
+	public List<PlayerView> PlayerViews { get; } = [];
 
 	private GameState _state = GameState.Menu;
 	private float _roundIntro;
@@ -513,13 +514,13 @@ public sealed class AppFlow
 			{
 				Name = p.Name,
 				Color = p.Color,
-				Passes = p.Stats.Passes.ToString(),
-				Catches = p.Stats.Catches.ToString(),
-				LongestHold = $"{p.Stats.LongestHold:F1}s",
-				TotalHold = $"{p.Stats.TotalHold:F1}s",
-				Alive = $"{p.Stats.AliveSeconds:F1}s",
-				Blinks = p.Stats.Blinks.ToString(),
-				Slings = p.Stats.SlingKills.ToString(),
+				Passes = p.Stats.Passes.ToString(CultureInfo.InvariantCulture),
+				Catches = p.Stats.Catches.ToString(CultureInfo.InvariantCulture),
+				LongestHold = $"{p.Stats.LongestHold.ToString("F1", CultureInfo.InvariantCulture)}s",
+				TotalHold = $"{p.Stats.TotalHold.ToString("F1", CultureInfo.InvariantCulture)}s",
+				Alive = $"{p.Stats.AliveSeconds.ToString("F1", CultureInfo.InvariantCulture)}s",
+				Blinks = p.Stats.Blinks.ToString(CultureInfo.InvariantCulture),
+				Slings = p.Stats.SlingKills.ToString(CultureInfo.InvariantCulture),
 				Winner = winner != null && p.Index == winner.Index,
 			});
 		}
@@ -646,7 +647,7 @@ public sealed class AppFlow
 					}
 					else
 					{
-						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString());
+						_hud.SetCountdown(Mathf.CeilToInt(_roundIntro).ToString(CultureInfo.InvariantCulture));
 						_hud.Update(_sim.Round, RoundLabel());
 					}
 					break;

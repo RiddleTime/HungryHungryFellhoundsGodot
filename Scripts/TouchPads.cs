@@ -90,7 +90,7 @@ public partial class TouchPads : CanvasLayer
 	}
 
 	/// Simple filled circle with a white rim, drawn at runtime (no asset files).
-	private static Texture2D MakeCircleTexture(Color color, float radius)
+	private static ImageTexture MakeCircleTexture(Color color, float radius)
 	{
 		int size = (int)(radius * 2f);
 		var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);

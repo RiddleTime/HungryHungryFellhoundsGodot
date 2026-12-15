@@ -1,0 +1,10 @@
+<Project>
+	<!-- Repo-wide build hardening (Phase 1 foundations): every project (the game
+	     and the test project) gets the recommended analyzer set and warnings-as-
+	     errors. Existing warnings were cleared before this landed so the batch is
+	     not blocked by them. -->
+	<PropertyGroup>
+		<AnalysisMode>Recommended</AnalysisMode>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+	</PropertyGroup>
+</Project>

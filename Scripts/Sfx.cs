@@ -236,7 +236,7 @@ public partial class Sfx : Node
 
 	// ---------- Baking ----------
 
-	private void EnsureBus()
+	private static void EnsureBus()
 	{
 		// Godot 4.7 bus API: no GetBusExists (probe the index instead),
 		// AddBus takes an index and SetBusName follows, and effects are

@@ -10,26 +10,26 @@ namespace HungryHungryFellhounds;
 /// state, binary-serializable.
 public sealed class SimSnapshot
 {
-	public long Tick;
-	public float SimTime;
-	public int Round;
-	public float RoundTimeLeft;
+	public long Tick { get; set; }
+	public float SimTime { get; set; }
+	public int Round { get; set; }
+	public float RoundTimeLeft { get; set; }
 
 	// The felhound.
-	public Vector2 HoundPosition;
-	public Vector2 HoundVelocity;
-	public float HoundHeading;
-	public bool HoundHasHeading;
-	public bool HoundSimEnabled;
+	public Vector2 HoundPosition { get; set; }
+	public Vector2 HoundVelocity { get; set; }
+	public float HoundHeading { get; set; }
+	public bool HoundHasHeading { get; set; }
+	public bool HoundSimEnabled { get; set; }
 
 	// The felstone.
-	public FelStoneState StoneState;
-	public int StoneHolderIndex;
-	public bool StoneVisible;
-	public Vector2 StonePosition;
+	public FelStoneState StoneState { get; set; }
+	public int StoneHolderIndex { get; set; }
+	public bool StoneVisible { get; set; }
+	public Vector2 StonePosition { get; set; }
 
 	// Every contestant's transform + holder / elimination state.
-	public SimPlayerSnapshot[] Contestants = [];
+	public SimPlayerSnapshot[] Contestants { get; set; } = [];
 
 	public void WriteTo(BinaryWriter w)
 	{
@@ -87,12 +87,12 @@ public sealed class SimSnapshot
 /// One contestant's transform + match-relevant state inside a snapshot.
 public sealed class SimPlayerSnapshot
 {
-	public int Index;
-	public Vector2 Position;
-	public Vector2 Velocity;
-	public int Lives;
-	public bool IsHolder;
-	public bool Eliminated;
+	public int Index { get; set; }
+	public Vector2 Position { get; set; }
+	public Vector2 Velocity { get; set; }
+	public int Lives { get; set; }
+	public bool IsHolder { get; set; }
+	public bool Eliminated { get; set; }
 
 	public void WriteTo(BinaryWriter w)
 	{

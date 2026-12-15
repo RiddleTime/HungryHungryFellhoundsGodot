@@ -70,7 +70,7 @@ public sealed class CliOptions
     public int DifficultyIndex { get; private set; } = 1;
     /// 0 = last-man-standing (the default); the headless checks pass
     /// --round-time to resolve rounds fast.
-    public float RoundTimeLimit { get; private set; } = 0f;
+    public float RoundTimeLimit { get; private set; }
     public HoundMode HoundModeChoice { get; private set; } = HoundMode.Mix;
     /// Contestant count (--players, clamped to MatchConfig.MaxPlayers).
     public int PlayerCount { get; private set; } = 4;

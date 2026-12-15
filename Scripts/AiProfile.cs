@@ -26,11 +26,11 @@ public sealed record AiProfile
 	public float TargetSmarts { get; init; } = 0.5f;
 
 	/// Random steering noise (0..1) — makes weaker AI look/human-fallible.
-	public float Jitter { get; init; } = 0f;
+	public float Jitter { get; init; }
 
 	/// Chance (0..1) to SKIP a pass opportunity when the hound is close —
 	/// this fumble is how AI contestants actually get bitten. Weak AI panics.
-	public float PanicChance { get; init; } = 0f;
+	public float PanicChance { get; init; }
 
 	/// Hound speed multiplier for this difficulty (levels scale on top).
 	public float HoundSpeedMult { get; init; } = 1f;

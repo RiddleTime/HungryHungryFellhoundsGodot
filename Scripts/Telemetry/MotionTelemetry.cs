@@ -148,7 +148,7 @@ public sealed class MotionTelemetry
 		sb.Append("stone_x,stone_y,stone_state,stone_holder");
 		for (int i = 0; i < MatchConfig.MaxPlayers; i++)
 		{
-			sb.Append($",p{i}_x,p{i}_y,p{i}_vx,p{i}_vy");
+			sb.Append(CultureInfo.InvariantCulture, $",p{i}_x,p{i}_y,p{i}_vx,p{i}_vy");
 		}
 		sb.Append('\n');
 
@@ -194,7 +194,7 @@ public sealed class MotionTelemetry
 			int slot = ((start + n) % TickCapacity) * Stride;
 			sb.Append("{\"kind\":\"tick\",\"t\":");
 			AppendFloat(sb, _ticks[slot + 0]);
-			sb.Append($",\"round\":{(int)_ticks[slot + 1]},\"hound_x\":");
+			sb.Append(CultureInfo.InvariantCulture, $",\"round\":{(int)_ticks[slot + 1]},\"hound_x\":");
 			AppendFloat(sb, _ticks[slot + 2]);
 			sb.Append(",\"hound_y\":");
 			AppendFloat(sb, _ticks[slot + 3]);
@@ -206,15 +206,15 @@ public sealed class MotionTelemetry
 			AppendFloat(sb, _ticks[slot + 6]);
 			sb.Append(",\"hound_heading\":");
 			AppendFloat(sb, _ticks[slot + 7]);
-			sb.Append($",\"hound_target\":{(int)_ticks[slot + 8]},\"stone_x\":");
+			sb.Append(CultureInfo.InvariantCulture, $",\"hound_target\":{(int)_ticks[slot + 8]},\"stone_x\":");
 			AppendFloat(sb, _ticks[slot + 9]);
 			sb.Append(",\"stone_y\":");
 			AppendFloat(sb, _ticks[slot + 10]);
-			sb.Append($",\"stone_state\":{(int)_ticks[slot + 11]},\"stone_holder\":{(int)_ticks[slot + 12]}");
+			sb.Append(CultureInfo.InvariantCulture, $",\"stone_state\":{(int)_ticks[slot + 11]},\"stone_holder\":{(int)_ticks[slot + 12]}");
 			for (int i = 0; i < MatchConfig.MaxPlayers; i++)
 			{
 				int pbase = slot + 13 + i * 4;
-				sb.Append($",\"p{i}_x\":");
+				sb.Append(CultureInfo.InvariantCulture, $",\"p{i}_x\":");
 				AppendFloat(sb, _ticks[pbase + 0]);
 				sb.Append(",\"p{i}_y\":");
 				AppendFloat(sb, _ticks[pbase + 1]);
@@ -232,7 +232,7 @@ public sealed class MotionTelemetry
 			int e = (estart + n) % EventCapacity;
 			sb.Append($"{{\"kind\":\"event\",\"t\":");
 			AppendFloat(sb, _eventT[e]);
-			sb.Append($",\"event\":\"{EventNames[_eventKind[e]]}\",\"a\":{_eventA[e]},\"b\":{_eventB[e]}}}");
+			sb.Append(CultureInfo.InvariantCulture, $",\"event\":\"{EventNames[_eventKind[e]]}\",\"a\":{_eventA[e]},\"b\":{_eventB[e]}}}");
 			sb.Append('\n');
 		}
 		return sb.ToString();

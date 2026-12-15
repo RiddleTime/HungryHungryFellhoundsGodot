@@ -19,24 +19,24 @@ namespace HungryHungryFellhounds;
 public struct PlayerCommand
 {
 	/// The contestant this command is for (SimPlayer.Index).
-	public int PlayerIndex;
+	public int PlayerIndex { get; set; }
 
 	/// This tick's steer vector (the direction the contestant runs).
-	public Vector2 Move;
+	public Vector2 Move { get; set; }
 
 	/// A pass request this tick. AimPoint is where the passer aims (cursor /
 	/// steer direction); the sim resolves the receiver when it consumes this.
-	public bool PassRequested;
-	public Vector2 AimPoint;
+	public bool PassRequested { get; set; }
+	public Vector2 AimPoint { get; set; }
 
 	/// A blink (teleport) request this tick. BlinkDestination is the requested
 	/// spot; the sim clamps it inside the arena.
-	public bool BlinkRequested;
-	public Vector2 BlinkDestination;
+	public bool BlinkRequested { get; set; }
+	public Vector2 BlinkDestination { get; set; }
 
 	/// The simulation tick this command was made for (ordering / the net
 	/// phase's reconciliation ring buffer).
-	public long Tick;
+	public long Tick { get; set; }
 
 	public void WriteTo(BinaryWriter w)
 	{

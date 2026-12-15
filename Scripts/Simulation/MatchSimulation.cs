@@ -49,35 +49,35 @@ public sealed class MatchSimulation
 	internal Random Rng => _config.Rng;
 
 	public SimArena Arena { get; } = new SimArena();
-	public readonly List<SimPlayer> Players = [];
+	public List<SimPlayer> Players { get; } = [];
 	public SimHound Hound { get; } = new SimHound();
 	public SimStone Stone { get; } = new SimStone();
 
-	public int Round;
-	public float RoundTimeLeft;
-	public Vector2 HoundSpawn;
+	public int Round { get; set; }
+	public float RoundTimeLeft { get; set; }
+	public Vector2 HoundSpawn { get; set; }
 
 	/// Catch-check mode: force a DETERMINISTIC holder that HOLDS (never passes).
 	/// Set by Main from CheckRunner.IsCatchCheck.
-	public bool CatchCheckMode;
+	public bool CatchCheckMode { get; set; }
 
 	/// Teleport skill enabled (disabled in headless checks for determinism).
-	public bool TeleportEnabled = true;
+	public bool TeleportEnabled { get; set; } = true;
 
 	/// Bite detection enabled. Suppressed during the victory beat (the match is
 	/// decided, one survivor left) so the hound cannot eliminate the winner while
 	/// the game runs its extra second — the winner's survival time then ends up
 	/// strictly the longest. Reset true on every match reset.
-	public bool BitesEnabled = true;
+	public bool BitesEnabled { get; set; } = true;
 
 	/// Motion telemetry (Phase 7): capped ring buffer, CSV/JSONL export. OFF by
 	/// default — set from Main's --telemetry[=path] flag; every record site is
 	/// null-guarded so an off run pays one null check per tick, zero allocation.
-	public MotionTelemetry? Telemetry;
+	public MotionTelemetry? Telemetry { get; set; }
 
 	/// Accumulated game time (seconds) since the match started — the telemetry
 	/// time base (physics ticks are fixed-step, so this is deterministic).
-	public float SimTime;
+	public float SimTime { get; set; }
 
 	// ---------- Feedback events (Main subscribes for SFX / HUD / logs) ----------
 	/// A pass executed: (thrower index, receiver index).
