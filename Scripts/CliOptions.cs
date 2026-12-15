@@ -33,6 +33,9 @@ public sealed class CliOptions
                                default; the headless checks set it to resolve
                                rounds fast)
           --hound-mode MODE    seek | intercept | cutoff | mix (default: mix)
+          --seed N             seed the match RNG (reproducible runs — the
+                               headless checks and the netcode determinism
+                               gate use it; default: time-based)
 
         Analysis:
           --telemetry[=PATH]   record motion telemetry to a CSV (or .jsonl)
@@ -71,6 +74,10 @@ public sealed class CliOptions
     public HoundMode HoundModeChoice { get; private set; } = HoundMode.Mix;
     /// Contestant count (--players, clamped to MatchConfig.MaxPlayers).
     public int PlayerCount { get; private set; } = 4;
+    /// Match-RNG seed (--seed N); null = time-based (the default). Seeded runs
+    /// are reproducible — the determinism verification gate and the future
+    /// campaign / netcode replay both rely on this.
+    public int? Seed { get; private set; }
 
     /// Motion-telemetry export path (--telemetry[=PATH]); null = OFF (default,
     /// so headless checks stay quiet). Bare --telemetry -> telemetry.csv.
@@ -126,6 +133,12 @@ public sealed class CliOptions
         if (idx >= 0 && idx + 1 < args.Length && float.TryParse(args[idx + 1], out float limit))
         {
             options.RoundTimeLimit = limit;
+        }
+
+        idx = Array.IndexOf(args, "--seed");
+        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int seed))
+        {
+            options.Seed = seed;
         }
 
         idx = Array.IndexOf(args, "--players");

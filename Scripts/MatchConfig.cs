@@ -55,5 +55,7 @@ public sealed class MatchConfig
         PlayerCount = cli.PlayerCount,
         OgFidelity = cli.OgFidelity,
         InstantPass = cli.InstantPass,
+        // Seeded RNG (--seed N) for reproducible runs; default time-based.
+        Rng = cli.Seed is int seed ? new Random(seed) : new Random(),
     };
 }
