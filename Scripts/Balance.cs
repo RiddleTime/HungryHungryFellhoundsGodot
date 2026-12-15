@@ -46,9 +46,6 @@ public static class Balance
 	public const float UnleashDuration = 1.5f;     // s for the ×2.00 to ramp down to base
 	public const float IceAccel = 300f;            // px/s² uncharged ramp ("skate on ice" feel)
 	public const float SnapAcceleration = 500f;    // px/s² ramp at max charge
-	public const float SnapStartMinFrac = 0.30f;   // no charge: 30% of full speed on redirect
-	public const float SnapStartMaxFrac = 0.60f;   // max charge: 60% of full speed on redirect
-	public const float SnapStartUnleashedFrac = 0.85f; // burst active: 85% of the unleashed speed
 
 	// ---------- Carrier release loop (kite → charge → sling) ----------
 	public const float ReleaseCharge = 1.10f;      // release once the hound's charge hits this

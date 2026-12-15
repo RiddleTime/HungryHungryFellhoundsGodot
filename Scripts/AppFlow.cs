@@ -335,9 +335,6 @@ public sealed class AppFlow
 		_roundIntro = _config.RoundIntroDuration;
 		_victoryTimer = 0f; // cancel any victory beat carried over from a previous match
 
-		// Difficulty-scaled reaction: the hound's redirect reaction time mirrors
-		// the difficulty profile's ReactionTime.
-		_sim.Hound.ReactionTime = _config.Difficulty.ReactionTime;
 		_sim.Hound.Mode = ResolveHoundMode();
 
 		// User invariant: a fresh round must start with a fresh KAMEHAME charge.
