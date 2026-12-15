@@ -191,7 +191,7 @@ Status: Not started
 ### Phase Summary
 _(write when phase completes)_
 
-## Hound rotation speed-bleed + Kamehameha aim (investigated 2026-12-15, NOT started)
+## Hound rotation speed-bleed + Kamehameha aim (landed in v0.7.1.0)
 
 User direction (2026-12-15): the hound's rotation should slow him down — he turns,
 bleeds speed like a dog on a slippery floor, then re-accelerates. The Kamehameha
@@ -215,22 +215,23 @@ rotation on pass (`SnapHeadingAtTarget`) is to be REMOVED.
   85% unleashed) — a jump into a fraction of the speed, bypassing the build-up.
   This is the "Kamehameha skips the acceleration process" the user flagged.
 
-### Planned change (design agreed with user; implement in small commits)
-1. **Turn slip:** while the hound is actively rotating, bleed speed proportional
-   to the turn amount this tick (e.g. `CurrentSpeed *= 1 - slip * |Δheading|`,
-   floored so it never fully stops). Sharp turns scrub speed; straightening out
-   lets `MoveToward` re-accelerate toward the target.
-2. **Kamehameha = grip, earned by aim:** remove the instant heading snap on
-   pass-unleash (`SnapHeadingAtTarget` call). The burst arms (`UnleashTimer`,
-   accel `SnapAcceleration`) but the hound must CARVE toward the new carrier;
-   the aim alignment at release decides how much of the burst survives — well
-   aimed = small turn = minimal bleed = strong surge; badly aimed = big turn =
-   bleed = weak surge. Drop (or re-tune) the `SnapStart*Frac` jump so the burst
-   accelerates from the hound's current speed instead of teleporting it.
-3. **Tuning + gates:** tune the slip coefficient and burst start by eye in the
-   demo; physics check's speed-cap containment still gates overshoot. Seeded
-   baseline numbers (24/4/4/4 etc.) WILL drift — expected for a feel change;
-   the gate is checks PASS, not identical numbers.
+### Planned change (LANDED v0.7.1.0; user-confirmed by demo playtest)
+1. **Instant rotation REMOVED**: `SnapHeadingAtTarget` + the `ReactPending`/
+   `ReactDelay` gate are gone — the hound keeps its heading and carves toward
+   the new carrier like any other redirect (`ReactToRedirect` only arms the
+   burst). The `SnapStart*Frac` speed jumps are deleted too.
+2. **Turn slip**: while carving, the per-tick heading change bleeds speed —
+   `CurrentSpeed *= 1 - TurnSlip * |Δheading|`, floored at
+   `TurnSlipFloor` (half the target) so the hound can never stall. Straight
+   runs recover via the existing `MoveToward` ramp.
+3. **Kamehameha = grip**: during `UnleashTimer` the slip is scaled by
+   `TurnGripScale` — a well-aimed redirect barely turns and keeps the surge;
+   a badly-aimed one turns hard and bleeds, so burst strength is earned by
+   aim. Constants: `TurnSlip 0.7`/rad, `TurnGripScale 0.35`, `TurnSlipFloor
+   0.5` (Balance.cs) — tune by eye if the feel shifts.
+4. Checks all PASS (physics 4/4; gameplay + catch green); seeded baselines
+   drift by design (the RNG sequence changed when the reaction-delay draws
+   were removed).
 
 ## Final Recap
 _(write when all phases complete: summary of the entire piece of work)_
