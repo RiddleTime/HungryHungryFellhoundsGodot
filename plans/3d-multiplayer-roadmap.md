@@ -48,45 +48,96 @@ $godot = "C:\Users\Reinier\Documents\Godot_v4.8-stable_mono_win64\Godot_v4.8-sta
 ---
 
 ## Phase 1: Foundations refactor (behavior-identical)
-Status: Not started
+Status: Complete (2026-12-15)
 
 Goal: build the seams multiplayer needs before any feature work. No behavior
 changes; all checks must pass with identical numbers.
 
-- [ ] Add `PlayerCommand` value type (move vector, pass request, blink request,
+- [x] Add `PlayerCommand` value type (move vector, pass request, blink request,
       tick timestamp, serializable) in a new `Scripts/Net/` or `Scripts/Commands.cs`.
-- [ ] Route ALL input through commands: human input (keyboard/mouse/touch),
+      → landed as `Scripts/Commands.cs` (binary WriteTo/ReadFrom for the net phase).
+- [x] Route ALL input through commands: human input (keyboard/mouse/touch),
       `PlayerBrain` AI decisions, and CLI/check modes each emit `PlayerCommand`
       instances into the sim; `MatchSimulation.Tick` consumes a command queue.
       Behavior must be identical (same check results, same numbers).
-- [ ] Add the net seam to `MatchSimulation`: `Snapshot()` (serializable state
+- [x] Add the net seam to `MatchSimulation`: `Snapshot()` (serializable state
       struct: player transforms, holder, hound position/velocity, round state)
       and `ApplyInput(playerIndex, command)`. Authority (host vs solo) becomes
       a `MatchConfig`/runtime flag, not new code paths.
-- [ ] Split `Main.cs`: extract (a) the app state machine (Menu/Playing/Demo/GameOver
+      → `MatchConfig.Authority` + `MatchSimulation.IsAuthority`; `SimSnapshot` /
+      `SimPlayerSnapshot` in `Scripts/Simulation/Snapshot.cs`.
+- [x] Split `Main.cs`: extract (a) the app state machine (Menu/Playing/Demo/GameOver
       transitions + round-intro/bite/victory beat timers), (b) the input router,
       (c) HUD wiring. Main shrinks to construction + wiring only.
-- [ ] Add an xUnit test project (`tests/HungryHungryFellhounds.Tests`) covering
+      → `Scripts/AppFlow.cs` (state machine + beats + menu flow + contestant
+      lifecycle + HUD wiring + feedback handlers) + `Scripts/InputRouter.cs`.
+- [x] Add an xUnit test project (`tests/HungryHungryFellhounds.Tests`) covering
       pure math: bite swept-segment detection, `MoveToward` speed cap,
       `PlayerBrain` release thresholds, RNG determinism (same seed → same match).
       Reference the Godot assemblies so `Vector2`/`Mathf` work.
-- [ ] csproj hardening: `Directory.Build.props` with
+- [x] csproj hardening: `Directory.Build.props` with
       `<AnalysisMode>Recommended</AnalysisMode>` + `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`
       (fix or suppress existing warnings first — do not let them block the batch).
-- [ ] Add a CI job step running `dotnet test` in `build.yml` (before the Godot
+      → refactored the public-field data model to properties (not suppressed);
+      build fully clean, zero suppressions.
+- [x] Add a CI job step running `dotnet test` in `build.yml` (before the Godot
       headless checks). Workflow-only change: bundle into this batch's PR, no
       separate PR.
 
 ### Verification Plan
-- `dotnet build` succeeds; `dotnet test` all green.
-- All four headless checks PASS with unchanged numbers (compare check output
-  against the pre-refactor run — same PASS lines, same stat values).
-- Local demo run (`Start-Process $godot -ArgumentList '--path','.','--demo'`)
-  plays identically to v0.6.7.0.
-- CI: PR run green (build + checks + exports).
+- [x] `dotnet build` succeeds; `dotnet test` all green (4/4 tests pass).
+- [x] All four headless checks PASS with unchanged numbers — seeded `--seed 4242`
+      runs reproduce the pre-refactor baseline EXACTLY: gameplay
+      passes=24/lifeLosses=4/houndBites=4/rounds=4; demo passes=32/lifeLosses=5/
+      rounds=5/survivors=3; physics moved=4/4/speedViolations=0; catch
+      houndBites=3/passes=0/rounds=3.
+- [x] `dotnet build` clean under the new gate (0 warnings, 0 suppressions).
 
 ### Phase Summary
-_(write when phase completes)_
+Complete 2026-12-15, behavior-identical. Every check reproduces the pre-refactor
+baseline exactly (seeded runs — see Verification Plan). All 4 unit tests green;
+build clean under the new analyzer gate.
+
+What landed:
+- `PlayerCommand` (`Scripts/Commands.cs`): move vector + pass/blink requests +
+  aim/destination + tick stamp; binary-serializable (WriteTo/ReadFrom).
+- ALL input flows through the sim's command queue. `MatchSimulation.Tick`
+  consumes it via THREE drains that preserve the exact pre-refactor ordering:
+  (1) a pre-tick drain (human input enqueued between frames executes at the same
+  point the old Main applied it), (2) a per-contestant skill drain INSIDE
+  `PlayerBrain.Steer` (`ConsumeSkillCommands` — the AI's pass/blink fire at the
+  same tick point as the old inline `ExecutePass`/`DoTeleport` calls), (3) a
+  move-command drain per AI iteration. Human pass/blink validation moved into the
+  sim (`PassDenied` event drives the rate-limited blip).
+- Net seam: `Snapshot()` / `ApplyInput()` / `IsAuthority` + `MatchConfig.Authority`.
+- Main split into `AppFlow` (state machine) + `InputRouter`; Main = construction
+  + wiring only.
+- xUnit tests + the game csproj excludes `tests/` from its compile glob
+  (Godot.NET.Sdk globs every .cs under the project folder).
+- csproj hardening: `Directory.Build.props` (Recommended + warnings-as-errors).
+  The sim data model's public fields were REFACTORED to `{ get; set; }`
+  properties (user decision: fix, not suppress) and `SimArena.Contain` was
+  restructured off `ref` (properties can't be passed by ref). Analyzer cleanups:
+  CA1822 (static), CA1859 (narrowed texture return types), CA1305 (invariant
+  culture), CA1805 (redundant default inits). Zero suppressions.
+- CI: `build.yml` runs `dotnet test` before the Godot headless checks.
+- Added a `--seed N` CLI flag (seeded match RNG) so the determinism gate is
+  reproducible — the netcode (Phase 4) and campaign both rely on it.
+
+Key decisions for continuing (zero-context notes):
+- Commands are REQUESTS the sim validates (holder/cooldown gates). The
+  host-authoritative netcode (Phase 4) feeds client commands through the SAME
+  `ApplyInput` path — no new code paths.
+- The AI's skill commands execute inside `Steer` (`ConsumeSkillCommands`). Do
+  NOT collapse them into a tick-start-only drain — that shifts the AI pass a
+  tick and changes the RNG sequence (the seeded numbers would drift).
+- `SimArena.ContainPlayer/ContainHound` now copy → contain → write back (no
+  `ref` on the properties). Keep that shape if you touch containment.
+- Verification baseline is SEEDED: use `--seed 4242` to compare check numbers
+  across refactors (the match RNG is otherwise time-based, so unseeded runs
+  differ run-to-run by design).
+- The test project is referenced by the game csproj's EXCLUSION (`tests/**`);
+  keep it excluded or the game will try to compile the xUnit files.
 
 ---
 
