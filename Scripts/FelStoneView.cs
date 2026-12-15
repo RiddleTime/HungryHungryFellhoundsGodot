@@ -24,7 +24,7 @@ public partial class FelStoneView : Node3D
 
 	private const int TrailPoints = 80;          // comet-trail sample count (smooth, long tail like the OG beam)
 	private readonly List<Vector3> _trail = [];  // recent world positions while flying
-	private readonly List<MeshInstance3D> _trailDots = [];
+	private MeshInstance3D _trailRibbon = null!; // continuous tapered strip, rebuilt per frame while flying
 	private StandardMaterial3D _trailMaterial = null!;
 
 	public SimStone State { get; set; } = null!;
@@ -59,53 +59,62 @@ public partial class FelStoneView : Node3D
 		UpdateTrail(flying);
 	}
 
-	/// Place the trail pool along the recent flight path: additive violet
-	/// spheres with interpolated midpoints, shrinking toward the tail. Hidden
-	/// entirely when not flying. The midpoints keep the streak CONTINUOUS at
-	/// flight speed (800 px/s samples are ~13 px apart — without them the
-	/// trail reads as a dotted line).
+	/// The comet tail: ONE continuous tapered ribbon strip along the recent
+	/// flight path (additive violet), rebuilt per frame while flying — the
+	/// streak reads like the old 2D tapered beam, no dots. Hidden when not
+	/// flying. The 3b ribbon/particle trail refines it.
 	private void UpdateTrail(bool flying)
 	{
-		int count = flying ? _trail.Count : 0;
-		int dots = 0;
-		for (int i = 0; i < count; i++)
+		if (!flying || _trail.Count < 2)
 		{
-			float t = (i + 1f) / count; // 0 at the tail -> 1 at the head
-			PlaceDot(dots, _trail[i] - GlobalPosition, t);
-			dots++;
-			if (i < count - 1)
-			{
-				PlaceDot(dots, (_trail[i] + _trail[i + 1]) * 0.5f - GlobalPosition, t + 0.5f / count);
-				dots++;
-			}
+			_trailRibbon.Visible = false;
+			return;
 		}
-		for (int i = dots; i < _trailDots.Count; i++)
-		{
-			_trailDots[i].Visible = false;
-		}
-	}
+		_trailRibbon.Visible = true;
 
-	private void PlaceDot(int index, Vector3 offset, float t)
-	{
-		EnsureDot(index);
-		_trailDots[index].Position = offset;
-		float s = Mathf.Max(0.4f, t);
-		_trailDots[index].Scale = new Vector3(s, s, s);
-		_trailDots[index].Visible = true;
-	}
-
-	private void EnsureDot(int index)
-	{
-		while (_trailDots.Count <= index)
+		int n = _trail.Count;
+		// Per-sample direction (horizontal) -> perpendicular for the ribbon width.
+		var dirs = new Vector3[n - 1];
+		for (int i = 0; i < n - 1; i++)
 		{
-			_trailDots.Add(new MeshInstance3D
-			{
-				Mesh = new SphereMesh { Radius = 5f, Height = 10f },
-				MaterialOverride = _trailMaterial,
-				Visible = false,
-			});
-			AddChild(_trailDots[^1]);
+			Vector3 d = _trail[i + 1] - _trail[i];
+			d.Y = 0f;
+			dirs[i] = d.LengthSquared() > 1e-6f ? d.Normalized() : Vector3.Zero;
 		}
+
+		var vertices = new Vector3[2 * n];
+		var indices = new int[6 * (n - 1)];
+		for (int i = 0; i < n; i++)
+		{
+			// Average the adjacent segment directions (clamped at the ends).
+			Vector3 d = i == 0 ? dirs[0]
+				: i == n - 1 ? dirs[n - 2]
+				: (dirs[i - 1] + dirs[i]).Normalized();
+			Vector3 perp = new Vector3(-d.Z, 0f, d.X);
+			float t = (i + 1f) / n; // 0 at the tail -> 1 at the head
+			float half = 1.5f + 4.5f * t;
+			Vector3 p = _trail[i] - GlobalPosition + new Vector3(0f, Radius, 0f);
+			vertices[i * 2] = p - perp * half;
+			vertices[i * 2 + 1] = p + perp * half;
+		}
+		for (int i = 0; i < n - 1; i++)
+		{
+			int a = i * 2;
+			indices[i * 6] = a;
+			indices[i * 6 + 1] = a + 1;
+			indices[i * 6 + 2] = a + 2;
+			indices[i * 6 + 3] = a + 1;
+			indices[i * 6 + 4] = a + 3;
+			indices[i * 6 + 5] = a + 2;
+		}
+
+		var arrays = new Godot.Collections.Array();
+		arrays.Resize((int)Mesh.ArrayType.Max);
+		arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+		arrays[(int)Mesh.ArrayType.Index] = indices;
+		var mesh = new ArrayMesh();
+		mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+		_trailRibbon.Mesh = mesh;
 	}
 
 	private void BuildVisuals()
@@ -174,5 +183,11 @@ public partial class FelStoneView : Node3D
 			BlendMode = BaseMaterial3D.BlendModeEnum.Add,
 			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
 		};
+		_trailRibbon = new MeshInstance3D
+		{
+			MaterialOverride = _trailMaterial,
+			Visible = false,
+		};
+		AddChild(_trailRibbon);
 	}
 }
