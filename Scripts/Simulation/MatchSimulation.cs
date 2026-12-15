@@ -267,8 +267,6 @@ public sealed class MatchSimulation
 	{
 		Hound.ChargeDelay = ChargeDelay;
 		Hound.ChargeBonus = 0f;
-		Hound.ReactPending = false;
-		Hound.ReactDelay = 0f;
 		Hound.CurrentSpeed = HoundCurrentSpeed();
 	}
 
@@ -421,38 +419,15 @@ public sealed class MatchSimulation
 	}
 
 	/// The sling: the pass UNLEASHES the hound — charge spent, speed spikes to
-	/// ×2.00 toward the new carrier, ramps down over UnleashDuration. A pending
-	/// redirect reaction arms (difficulty-scaled) before the commit.
+	/// ×2.00 toward the new carrier, ramps down over UnleashDuration. NO instant
+	/// rotation (user): the hound keeps its heading and CARVES toward the new
+	/// carrier like any other redirect — how well it is already aimed decides
+	/// how much of the burst survives the turn-speed bleed (TurnSlip).
 	private void ReactToRedirect()
 	{
 		Hound.ChargeBonus = 0f;
 		Hound.UnleashTimer = UnleashDuration;
 		Telemetry?.RecordEvent("charge", Hound.TargetIndex, 0); // the spike arms here
-		Hound.ReactPending = true;
-		// OG-fidelity: no reaction delay — the redirect commits next tick
-		// (the OG committed chase); the drift feel keeps the scaled delay.
-		Hound.ReactDelay = _config.OgFidelity
-			? 0f
-			: Hound.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
-	}
-
-	/// The sling redirect commit: snap heading straight at the new target and
-	/// start at a charge-scaled initial speed (accelerates from there).
-	private void SnapHeadingAtTarget()
-	{
-		Vector2 aim = Hound.TargetIndex >= 0 && !Players[Hound.TargetIndex].Eliminated
-			? Players[Hound.TargetIndex].Position
-			: Stone.Position;
-		Vector2 to = aim - Hound.Position;
-		if (to.LengthSquared() > 1f)
-		{
-			Hound.Heading = to.Angle();
-			Hound.HasHeading = true;
-		}
-		float startFrac = Hound.UnleashTimer > 0f
-			? SnapStartUnleashedFrac
-			: Mathf.Lerp(SnapStartMinFrac, SnapStartMaxFrac, Hound.ChargeBonus / MaxChargeBonus);
-		Hound.CurrentSpeed = HoundCurrentSpeed() * startFrac;
 	}
 
 	// ---------- Teleport ----------
@@ -776,16 +751,7 @@ public sealed class MatchSimulation
 			}
 			Vector2 to = ball - Hound.Position;
 
-			if (Hound.ReactPending)
-			{
-				Hound.ReactDelay -= dt;
-				if (Hound.ReactDelay <= 0f)
-				{
-					Hound.ReactPending = false;
-					SnapHeadingAtTarget();
-				}
-			}
-			else if (to.LengthSquared() > 1f)
+			if (to.LengthSquared() > 1f)
 			{
 				// Rate-limited carve: the heading turns toward the ball (a few
 				// degrees off it, KiteOffsetDegrees) so circling contestants can
@@ -800,7 +766,22 @@ public sealed class MatchSimulation
 				}
 				else
 				{
+					float before = Hound.Heading;
 					Hound.Heading = CarveHeading(Hound.Heading, desired, HoundCurrentSpeed(), dt);
+					// Turn slip (user): rotating scrubs speed — the dog on a slippery
+					// floor. The better aimed at the ball, the smaller the turn and
+					// the less speed lost; the KAMEHAMEHA burst is grip (slip scaled
+					// down while it runs).
+					float turn = Mathf.Abs(Mathf.Wrap(Hound.Heading - before, -Mathf.Pi, Mathf.Pi));
+					if (turn > 0f)
+					{
+						float slip = Hound.UnleashTimer > 0f
+							? TurnSlip * TurnGripScale
+							: TurnSlip;
+						Hound.CurrentSpeed = Mathf.Max(
+							Hound.CurrentSpeed * (1f - slip * turn),
+							HoundCurrentSpeed() * TurnSlipFloor);
+					}
 				}
 			}
 

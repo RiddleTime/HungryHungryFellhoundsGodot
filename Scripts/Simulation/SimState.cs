@@ -75,7 +75,8 @@ public sealed class SimPlayer
 /// The felhound's gameplay state. Heading-based carve: it runs where its body
 /// points, turning toward the aim at a rate limit (MinTurnRate / MaxTurnRadius).
 /// Charge / pass-unleash (ChargeDelay / ChargeRate / MaxChargeBonus /
-/// UnleashBonus / UnleashDuration) and the reaction delay gate the redirect.
+/// UnleashBonus / UnleashDuration) spike on the pass; the redirect is carved,
+/// never snapped (the turn bleeds speed — TurnSlip).
 public sealed class SimHound
 {
 	public Vector2 Position { get; set; }
@@ -98,12 +99,6 @@ public sealed class SimHound
 	public float ChargeDelay { get; set; }
 	public float ChargeBonus { get; set; }
 	public float UnleashTimer { get; set; }    // s of burst left; spikes on the pass, decays to 0
-
-	// Reaction layer: on a pass the hound keeps its pre-pass heading for a
-	// difficulty-scaled delay, then commits (snap + charge-scaled ramp).
-	public float ReactionTime { get; set; } = 0.22f;
-	public bool ReactPending { get; set; }
-	public float ReactDelay { get; set; }
 
 	/// The KAMEHAME-HAAA speed multiplier: slight hold build PLUS decaying
 	/// pass-unleash (spikes to UnleashBonus on the pass, ramps down).
