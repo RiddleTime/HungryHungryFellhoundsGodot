@@ -46,6 +46,9 @@ public static class Balance
 	public const float UnleashDuration = 1.5f;     // s for the ×2.00 to ramp down to base
 	public const float IceAccel = 300f;            // px/s² uncharged ramp ("skate on ice" feel)
 	public const float SnapAcceleration = 500f;    // px/s² ramp at max charge
+	public const float TurnSlip = 0.7f;            // fraction of speed scrubbed per radian turned ("slippery floor")
+	public const float TurnGripScale = 0.35f;      // KAMEHAMEHA grip: slip during the burst is scaled down
+	public const float TurnSlipFloor = 0.5f;       // the bleed never drops below half the target speed
 
 	// ---------- Carrier release loop (kite → charge → sling) ----------
 	public const float ReleaseCharge = 1.10f;      // release once the hound's charge hits this

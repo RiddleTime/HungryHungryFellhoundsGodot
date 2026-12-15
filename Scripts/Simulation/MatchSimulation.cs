@@ -766,7 +766,22 @@ public sealed class MatchSimulation
 				}
 				else
 				{
+					float before = Hound.Heading;
 					Hound.Heading = CarveHeading(Hound.Heading, desired, HoundCurrentSpeed(), dt);
+					// Turn slip (user): rotating scrubs speed — the dog on a slippery
+					// floor. The better aimed at the ball, the smaller the turn and
+					// the less speed lost; the KAMEHAMEHA burst is grip (slip scaled
+					// down while it runs).
+					float turn = Mathf.Abs(Mathf.Wrap(Hound.Heading - before, -Mathf.Pi, Mathf.Pi));
+					if (turn > 0f)
+					{
+						float slip = Hound.UnleashTimer > 0f
+							? TurnSlip * TurnGripScale
+							: TurnSlip;
+						Hound.CurrentSpeed = Mathf.Max(
+							Hound.CurrentSpeed * (1f - slip * turn),
+							HoundCurrentSpeed() * TurnSlipFloor);
+					}
 				}
 			}
 
