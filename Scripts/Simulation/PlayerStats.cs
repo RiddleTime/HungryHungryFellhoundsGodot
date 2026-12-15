@@ -7,31 +7,31 @@ namespace HungryHungryFellhounds;
 public sealed class PlayerStats
 {
 	/// Successful throws launched by this contestant.
-	public int Passes;
+	public int Passes { get; set; }
 
 	/// Times the stone landed on this contestant.
-	public int Catches;
+	public int Catches { get; set; }
 
 	/// Teleports (blinks) fired.
-	public int Blinks;
+	public int Blinks { get; set; }
 
 	/// SLING KILLS: passes launched while the hound was within Balance.SlingKillRange
 	/// of the thrower — the pass redirects the hound, so its pursuit is "killed".
-	public int SlingKills;
+	public int SlingKills { get; set; }
 
 	/// Seconds alive during LIVE play only — the 3-2-1 countdown and the frozen
 	/// post-bite message beat do NOT count (gated on the hound being active).
-	public float AliveSeconds;
+	public float AliveSeconds { get; set; }
 
 	/// Seconds of the hold in progress; flushed into LongestHold/TotalHold on
 	/// every pass, bite, and match end (FinalizeStats).
-	public float CurrentHold;
+	public float CurrentHold { get; set; }
 
 	/// Longest continuous carry (seconds).
-	public float LongestHold;
+	public float LongestHold { get; set; }
 
 	/// Cumulative carry time (seconds).
-	public float TotalHold;
+	public float TotalHold { get; set; }
 
 	/// Close the hold in progress into the longest/total accumulators.
 	public void FlushHold()

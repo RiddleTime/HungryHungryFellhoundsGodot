@@ -15,61 +15,61 @@ namespace HungryHungryFellhounds;
 /// so MoveAndSlide's solver never did anything here).
 public sealed class SimPlayer
 {
-	public int Index;
-	public string Name = "";
-	public Color Color = Colors.White;
-	public bool IsHuman;
-	public AiProfile Profile = AiProfile.Normal;
+	public int Index { get; set; }
+	public string Name { get; set; } = "";
+	public Color Color { get; set; } = Colors.White;
+	public bool IsHuman { get; set; }
+	public AiProfile Profile { get; set; } = AiProfile.Normal;
 
-	public Vector2 Position;
-	public Vector2 Velocity;
-	public int Lives = 3;
-	public bool IsHolder;
-	public bool Eliminated;
+	public Vector2 Position { get; set; }
+	public Vector2 Velocity { get; set; }
+	public int Lives { get; set; } = 3;
+	public bool IsHolder { get; set; }
+	public bool Eliminated { get; set; }
 
 	/// Per-match statistics (recorded by MatchSimulation at the event sites;
 	/// shown on the game-over screen). Reset with the match.
-	public PlayerStats Stats = new PlayerStats();
+	public PlayerStats Stats { get; set; } = new PlayerStats();
 
 	/// Catch-check only (--check-catch): the carrier FORCES a hold — it never
 	/// passes — so the hound's convergence on a holding/kiting carrier is
 	/// testable deterministically. Never set outside the catch check.
-	public bool ForceHold;
+	public bool ForceHold { get; set; }
 
 	/// Frozen during the menu / round intro beat (mirrors the old per-node
 	/// SimEnabled). Eliminated players never tick.
-	public bool SimEnabled;
+	public bool SimEnabled { get; set; }
 
 	/// True during the pre-round countdown: the AI holds its spawn position
 	/// (the human still moves — everyone picks a position before GO).
-	public bool HoldPosition;
+	public bool HoldPosition { get; set; }
 
 	// Pass-skill cooldown (Balance.PassCooldownSeconds) and teleport cooldown
 	// (Balance.TeleportCooldownSeconds) — both tick down in the sim.
-	public float PassCooldown;
-	public float TeleportCooldown;
+	public float PassCooldown { get; set; }
+	public float TeleportCooldown { get; set; }
 
 	// ---------- AI steering state (read/written by PlayerBrain) ----------
-	public Vector2 LastDir = Vector2.Right;
-	public float AiThink;
-	public float KiteSign = 1f;   // kite circle direction, fixed per hold
-	public bool WasHolder;        // kite direction picked per hold
-	public bool ReleaseRolled;    // panic rolled for the current release window
-	public bool ReleasePending;   // a human reaction delay counts down to the sling
-	public float ReleaseDelay;    // s left before the sling fires
-	public float Fumble;          // s left of a panicked hesitation
+	public Vector2 LastDir { get; set; } = Vector2.Right;
+	public float AiThink { get; set; }
+	public float KiteSign { get; set; } = 1f;   // kite circle direction, fixed per hold
+	public bool WasHolder { get; set; }        // kite direction picked per hold
+	public bool ReleaseRolled { get; set; }    // panic rolled for the current release window
+	public bool ReleasePending { get; set; }   // a human reaction delay counts down to the sling
+	public float ReleaseDelay { get; set; }    // s left before the sling fires
+	public float Fumble { get; set; }          // s left of a panicked hesitation
 	// Human perception lag: the bot steers from the hound's LAST-seen spot.
-	public Vector2 SeenHoundPos;
-	public Vector2 SeenHoundVel;
-	public bool SeenHound;        // false until the first sample
+	public Vector2 SeenHoundPos { get; set; }
+	public Vector2 SeenHoundVel { get; set; }
+	public bool SeenHound { get; set; }        // false until the first sample
 
 	// ---------- Bite/teleport feedback timers (views read these) ----------
-	public float Flash;           // s of red bite flash left
-	public Vector2 EchoPos;       // spot the last blink left from
-	public float EchoTimer;       // s left of the departure echo
+	public float Flash { get; set; }           // s of red bite flash left
+	public Vector2 EchoPos { get; set; }       // spot the last blink left from
+	public float EchoTimer { get; set; }       // s left of the departure echo
 
 	/// The last steer direction this tick (view faces the movement direction).
-	public Vector2 LastSteer = Vector2.Right;
+	public Vector2 LastSteer { get; set; } = Vector2.Right;
 }
 
 /// The felhound's gameplay state. Heading-based carve: it runs where its body
@@ -78,32 +78,32 @@ public sealed class SimPlayer
 /// UnleashBonus / UnleashDuration) and the reaction delay gate the redirect.
 public sealed class SimHound
 {
-	public Vector2 Position;
-	public Vector2 Velocity;
-	public Vector2 PrevPosition;  // swept-bite segment start (this tick's move)
-	public float BaseRoundSpeed;
-	public float Heading;
-	public bool HasHeading;
-	public float CurrentSpeed;
-	public float RoundTime;
+	public Vector2 Position { get; set; }
+	public Vector2 Velocity { get; set; }
+	public Vector2 PrevPosition { get; set; }  // swept-bite segment start (this tick's move)
+	public float BaseRoundSpeed { get; set; }
+	public float Heading { get; set; }
+	public bool HasHeading { get; set; }
+	public float CurrentSpeed { get; set; }
+	public float RoundTime { get; set; }
 
 	/// The carrier being chased (SimPlayer.Index), -1 when nobody is chased.
-	public int TargetIndex = -1;
-	public HoundMode Mode = HoundMode.Seek;
+	public int TargetIndex { get; set; } = -1;
+	public HoundMode Mode { get; set; } = HoundMode.Seek;
 
 	/// Frozen during the menu / round intro (the hound waits until GO).
-	public bool SimEnabled;
+	public bool SimEnabled { get; set; }
 
 	// KAMEHAME charge / pass-unleash.
-	public float ChargeDelay;
-	public float ChargeBonus;
-	public float UnleashTimer;    // s of burst left; spikes on the pass, decays to 0
+	public float ChargeDelay { get; set; }
+	public float ChargeBonus { get; set; }
+	public float UnleashTimer { get; set; }    // s of burst left; spikes on the pass, decays to 0
 
 	// Reaction layer: on a pass the hound keeps its pre-pass heading for a
 	// difficulty-scaled delay, then commits (snap + charge-scaled ramp).
-	public float ReactionTime = 0.22f;
-	public bool ReactPending;
-	public float ReactDelay;
+	public float ReactionTime { get; set; } = 0.22f;
+	public bool ReactPending { get; set; }
+	public float ReactDelay { get; set; }
 
 	/// The KAMEHAME-HAAA speed multiplier: slight hold build PLUS decaying
 	/// pass-unleash (spikes to UnleashBonus on the pass, ramps down).
@@ -123,17 +123,17 @@ public sealed class SimHound
 /// receiver. Positions are integrated by MatchSimulation.
 public sealed class SimStone
 {
-	public Vector2 Position;
-	public FelStoneState State = FelStoneState.Held;
-	public int HolderIndex = -1;     // -1 = nobody holds it (in flight / menu)
-	public int FlyTargetIndex = -1;  // intended receiver while flying
-	public bool Visible;             // hidden until GO (revealed at BeginPlay)
+	public Vector2 Position { get; set; }
+	public FelStoneState State { get; set; } = FelStoneState.Held;
+	public int HolderIndex { get; set; } = -1;     // -1 = nobody holds it (in flight / menu)
+	public int FlyTargetIndex { get; set; } = -1;  // intended receiver while flying
+	public bool Visible { get; set; }             // hidden until GO (revealed at BeginPlay)
 
-	public Vector2 FlyFrom;
-	public float FlyT;          // elapsed flight seconds
-	public float FlyDist;       // launch distance
-	public float FlyDuration;   // committed flight time = FlyDist / StoneFlySpeed (constant speed)
-	public float FlyReaction;   // s of human-reaction wind-up before the stone leaves the hand
+	public Vector2 FlyFrom { get; set; }
+	public float FlyT { get; set; }          // elapsed flight seconds
+	public float FlyDist { get; set; }       // launch distance
+	public float FlyDuration { get; set; }   // committed flight time = FlyDist / StoneFlySpeed (constant speed)
+	public float FlyReaction { get; set; }   // s of human-reaction wind-up before the stone leaves the hand
 }
 
 /// The arena geometry + exact circle containment. A TRUE CIRCLE play area plus
@@ -198,14 +198,23 @@ public sealed class SimArena
 	/// (there are no colliders) — this is the exact containment.
 	public void ContainPlayer(SimPlayer player, float bodyRadius)
 	{
-		Contain(ref player.Position, ref player.Velocity, InnerRadius - bodyRadius);
+		// Properties can't be passed by ref: copy, contain, write back.
+		Vector2 position = player.Position;
+		Vector2 velocity = player.Velocity;
+		Contain(ref position, ref velocity, InnerRadius - bodyRadius);
+		player.Position = position;
+		player.Velocity = velocity;
 	}
 
 	/// True-circle containment for the hound: the OUTER circle (the hound-only
 	/// band's limit).
 	public void ContainHound(SimHound hound, float bodyRadius)
 	{
-		Contain(ref hound.Position, ref hound.Velocity, OuterRadius - bodyRadius);
+		Vector2 position = hound.Position;
+		Vector2 velocity = hound.Velocity;
+		Contain(ref position, ref velocity, OuterRadius - bodyRadius);
+		hound.Position = position;
+		hound.Velocity = velocity;
 	}
 
 	private void Contain(ref Vector2 position, ref Vector2 velocity, float limit)
@@ -226,19 +235,10 @@ public sealed class SimArena
 	}
 }
 
-/// Human input for one frame, fed into the simulation (the plan's Phase 3
-/// design). Built by Main's orchestration from keyboard / mouse / stick /
-/// touch pads — the simulation never reads Godot input.
-///
-/// Today there is ONE human contestant (index 0), so Main routes pass/blink
-/// straight into the sim's request methods and only feeds Move. The aim point
-/// and the discrete requests are the per-player input a MULTIPLAYER setup
-/// needs (each human feeds their own InputState; Main's single-human routing
-/// would not scale) — kept as the planned scaffolding.
-public struct InputState
-{
-	public Vector2 Move;
-	public Vector2 AimPoint;   // human pass aiming (cursor / aim point)
-	public bool PassPressed;   // discrete pass request this frame
-	public bool BlinkPressed;  // discrete blink request this frame
-}
+// Human input for one frame now travels as PlayerCommand instances (see
+// Scripts/Commands.cs — Phase 1 foundations refactor): the input router, the
+// AI brain, and (later) the network all enqueue commands; MatchSimulation.Tick
+// consumes them. The old per-frame InputState struct is gone — PlayerCommand
+// carries the move vector plus the discrete pass / blink requests per player,
+// which is what a multiplayer setup needs (each human feeds their own
+// commands; one code path for every source).

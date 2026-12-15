@@ -5,19 +5,17 @@ using static HungryHungryFellhounds.Balance;
 
 namespace HungryHungryFellhounds;
 
-/// The felhound VIEW: renders the chaser. All gameplay state (heading carve,
-/// speed ramp, charge / pass-unleash, reaction delay, swept-bite segment) lives
-/// in the simulation's SimHound; this node only draws it and owns the
-/// gameplay-specific dressing: the KAMEHAME-HAAA charge label and the demo arc
-/// preview. The hound's BODY (visual blobs, elastic squash, ball-facing gaze)
-/// is the shared HoundBody — the same one the menu attract chase uses, so the
-/// dressing is never duplicated. Main syncs its position each frame.
+/// The felhound VIEW (Phase 3a — 3D): renders the chaser. All gameplay state
+/// (heading carve, speed ramp, charge / pass-unleash, reaction delay,
+/// swept-bite segment) lives in the simulation's SimHound; this node only
+/// renders it and owns the gameplay-specific dressing: the KAMEHAME-HAAA
+/// charge label and the demo arc preview. The hound's BODY (visual + elastic
+/// squash + ball-facing gaze) is the shared HoundBody — the same one the menu
+/// attract chase uses, so the dressing is never duplicated.
 ///
-/// Move mechanic (the sim's job): the hound runs WHERE ITS BODY POINTS — a
-/// heading that turns toward the aim at a rate limit, velocity along the
-/// heading (carve/arc, never a strafe). The DRAWN hound is decoupled: the whole
-/// visual always rotates toward the ball, wherever the body heads.
-public partial class FelhoundView : Node2D
+/// The arc preview (demo-only) is a pool of small emissive spheres along the
+/// forward-simulated carve — the SAME committed chase the tick runs.
+public partial class FelhoundView : Node3D
 {
 	public const float Radius = MatchSimulation.HoundRadius;
 
@@ -31,59 +29,81 @@ public partial class FelhoundView : Node2D
 	private SimHound Hound => _sim.Hound;
 	private SimStone Stone => _sim.Stone;
 
-	/// Demo-only (user): when true the hound draws a dotted preview of the
+	/// Demo-only (user): when true the hound renders a dotted preview of the
 	/// carve it is about to run. Main sets this only for the all-AI demo.
-	public bool ShowArc;
+	public bool ShowArc { get; set; }
 
-	// The shared hound body (visual blobs + elastic squash + ball-facing gaze) —
-	// the same HoundBody the menu attract chase uses. The gameplay-specific
-	// charge label + arc preview stay on this view.
+	// The shared hound body (visual + elastic squash + ball-facing gaze).
 	private HoundBody _body = null!;
-	private Label _chargeLabel = null!;
+	private Label3D _chargeLabel = null!;
+
+	// Arc preview: a pool of small spheres (grows on demand), one shared
+	// warm emissive material; the fade reads as shrinking toward the tail.
+	private const int ArcPoolMax = 64;
+	private readonly List<MeshInstance3D> _arcDots = [];
+	private StandardMaterial3D _arcMaterial = null!;
+	private SphereMesh _arcMesh = null!;
 
 	public override void _Ready()
 	{
 		_body = new HoundBody { Name = "HoundBody" };
 		AddChild(_body);
 		BuildChargeLabel();
+		BuildArcPool();
 	}
 
 	private void BuildChargeLabel()
 	{
-		// KAMEHAME-HAAA live multiplier counter: centered above the hound,
-		// upright (the hound node never rotates — only its visual root does),
+		// KAMEHAME-HAAA live multiplier counter: billboarded above the hound,
 		// hidden until the charge starts.
-		_chargeLabel = new Label
+		_chargeLabel = new Label3D
 		{
 			Name = "ChargeLabel",
 			Visible = false,
-			Size = new Vector2(260f, 0f),
-			Position = new Vector2(-130f, -Radius - 46f),
-			HorizontalAlignment = HorizontalAlignment.Center,
+			FontSize = 40,
+			PixelSize = 0.5f,
+			Billboard = BaseMaterial3D.BillboardModeEnum.FixedY,
+			NoDepthTest = true,
+			Modulate = Colors.White,
+			OutlineSize = 5,
+			OutlineModulate = new Color(0f, 0f, 0f, 0.75f),
+			Position = new Vector3(0f, Radius * 2f + 30f, 0f),
 		};
-		_chargeLabel.AddThemeFontSizeOverride("font_size", 22);
-		_chargeLabel.AddThemeColorOverride("font_color", Colors.White);
-		_chargeLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.75f));
 		AddChild(_chargeLabel);
 	}
 
+	private void BuildArcPool()
+	{
+		_arcMaterial = new StandardMaterial3D
+		{
+			AlbedoColor = new Color(1f, 0.85f, 0.45f, 0.55f),
+			EmissionEnabled = true,
+			Emission = new Color(1f, 0.8f, 0.4f),
+			Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+		};
+		_arcMesh = new SphereMesh { Radius = 3f, Height = 6f };
+	}
+
 	/// Squash impulse when a bite lands — the elastic body splats and rebounds.
-	/// (Main calls this on the Bitten event.)
+	/// (AppFlow calls this on the Bitten event.)
 	public void OnBite() => _body.OnBite();
 
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta;
 
-		// The hound ALWAYS VISUALLY looks at the BALL: the drawn body rotates
-		// toward the stone's direction every frame, even while the sim is frozen
-		// (round intros too). This is gaze, not movement.
-		Vector2 ball = Stone.Visible ? Stone.Position : (Hound.TargetIndex >= 0
-			? _sim.Players[Hound.TargetIndex].Position
-			: Hound.Position);
+		// The hound ALWAYS VISUALLY looks at the BALL: the rendered body
+		// rotates toward the stone's direction every frame, even while the sim
+		// is frozen (round intros too). This is gaze, not movement.
+		Vector3 ball = Stone.Visible
+			? ViewSpace.World(Stone.Position, Radius)
+			: (Hound.TargetIndex >= 0
+				? ViewSpace.World(_sim.Players[Hound.TargetIndex].Position, Radius)
+				: ViewSpace.World(Hound.Position, Radius));
 
 		// The shared body faces the ball + wobbles elastically from the speed.
-		_body.Update(Hound.Position, ball, _sim.HoundCurrentSpeed(), dt);
+		_body.Update(ViewSpace.World(Hound.Position), ball, _sim.HoundCurrentSpeed(), dt);
 
 		UpdateChargeLabel();
 		UpdateArcPreview();
@@ -113,57 +133,72 @@ public partial class FelhoundView : Node2D
 	private const float ArcStep = 1f / 30f;    // sim step of the forward sim
 	private const float ArcSeconds = 1.5f;     // how far ahead it peeks
 	private const float ArcDotSpacing = 16f;   // gap between the dots
-	private readonly List<Vector2> _arcDots = [];
 
 	/// Forward-simulate the hound's OWN carve — the SAME shared committed chase
-	/// (MatchSimulation.CarveHeading) the tick runs — and collect dotted samples
+	/// (MatchSimulation.CarveHeading) the tick runs — and place the dot pool
 	/// along it. Recomputed every tick while shown.
 	private void UpdateArcPreview()
 	{
-		bool had = _arcDots.Count > 0;
-		_arcDots.Clear();
 		bool show = ShowArc && Hound.SimEnabled && Hound.HasHeading && Hound.TargetIndex >= 0 &&
 			!_sim.Players[Hound.TargetIndex].Eliminated;
-		if (show)
+		if (!show)
 		{
-			Vector2 ball = Stone.Visible ? Stone.Position : _sim.Players[Hound.TargetIndex].Position;
-			float speed = _sim.HoundCurrentSpeed();
-			float heading = Hound.Heading;
-			Vector2 pos = Hound.Position;
-			float travelled = ArcDotSpacing * 0.5f;
-			int steps = Mathf.CeilToInt(ArcSeconds / ArcStep);
-			for (int i = 0; i < steps; i++)
+			foreach (MeshInstance3D dot in _arcDots)
 			{
-				Vector2 to = ball - pos;
-				if (to.LengthSquared() > 1f)
-				{
-					float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
-					heading = MatchSimulation.CarveHeading(heading, desired, speed, ArcStep);
-				}
-				pos += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading)) * (speed * ArcStep);
-				travelled += speed * ArcStep;
-				if (travelled >= ArcDotSpacing)
-				{
-					travelled -= ArcDotSpacing;
-					_arcDots.Add(pos - Hound.Position);
-				}
+				dot.Visible = false;
+			}
+			return;
+		}
+
+		Vector2 ball = Stone.Visible
+			? Stone.Position
+			: _sim.Players[Hound.TargetIndex].Position;
+		float speed = _sim.HoundCurrentSpeed();
+		float heading = Hound.Heading;
+		Vector2 pos = Hound.Position;
+		float travelled = ArcDotSpacing * 0.5f;
+		int steps = Mathf.CeilToInt(ArcSeconds / ArcStep);
+
+		int used = 0;
+		for (int i = 0; i < steps && used < ArcPoolMax; i++)
+		{
+			Vector2 to = ball - pos;
+			if (to.LengthSquared() > 1f)
+			{
+				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+				heading = MatchSimulation.CarveHeading(heading, desired, speed, ArcStep);
+			}
+			pos += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading)) * (speed * ArcStep);
+			travelled += speed * ArcStep;
+			if (travelled >= ArcDotSpacing)
+			{
+				travelled -= ArcDotSpacing;
+				EnsureDot(used);
+				_arcDots[used].Position = ViewSpace.World(pos - Hound.Position, 2f);
+				// The fade reads as shrinking toward the tail.
+				float fade = Mathf.Max(0.4f, 1f - used * 0.012f);
+				_arcDots[used].Scale = new Vector3(fade, fade, fade);
+				_arcDots[used].Visible = true;
+				used++;
 			}
 		}
-		if (show || had)
+		for (int i = used; i < _arcDots.Count; i++)
 		{
-			QueueRedraw();
+			_arcDots[i].Visible = false;
 		}
 	}
 
-	public override void _Draw()
+	private void EnsureDot(int index)
 	{
-		// The dotted preview: warm dots, strongest at the hound and fading
-		// toward the tail. An empty list (the normal case) draws nothing.
-		for (int i = 0; i < _arcDots.Count; i++)
+		while (_arcDots.Count <= index)
 		{
-			float fade = 1f - (float)i / _arcDots.Count;
-			var dot = new Color(1f, 0.85f, 0.45f, 0.3f + 0.45f * fade);
-			DrawCircle(_arcDots[i], 3f, dot, true, -1f, VisualOptions.Antialiased);
+			_arcDots.Add(new MeshInstance3D
+			{
+				Mesh = _arcMesh,
+				MaterialOverride = _arcMaterial,
+				Visible = false,
+			});
+			AddChild(_arcDots[^1]);
 		}
 	}
 }

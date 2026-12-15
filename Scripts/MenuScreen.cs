@@ -31,16 +31,13 @@ public partial class MenuScreen : CanvasLayer
 	{
 		Layer = 10; // above the HUD and the touch pads
 
-		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.94f) };
+		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.82f) };
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(backdrop);
 
-		// Attract animation (like the real map's menu): the felstone flies around
-		// the screen with its comet tail and the felhound chases it. It REUSES
-		// the game's own FelStoneView + HoundBody + committed-chase carve (no
-		// duplicated visuals or movement) and sits between the backdrop and the
-		// buttons, so it sweeps over the backdrop, behind the panel.
-		AddChild(new MenuAttract());
+		// (Phase 3a: the attract animation moved to the 3D world — Main adds
+		// MenuAttract beside the arena; this translucent backdrop lets it show
+		// through, behind the buttons.)
 
 		var center = new CenterContainer();
 		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);

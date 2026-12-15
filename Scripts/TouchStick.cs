@@ -160,7 +160,7 @@ public partial class TouchStick : CanvasLayer
 
 	/// Translucent disk with a bright outer rim, drawn at runtime (no asset
 	/// files) — same style as the PASS pad.
-	private static Texture2D MakeRingTexture()
+	private static ImageTexture MakeRingTexture()
 	{
 		int size = (int)(BaseRadius * 2f);
 		var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
@@ -184,7 +184,7 @@ public partial class TouchStick : CanvasLayer
 	}
 
 	/// Solid knob with a white rim, drawn at runtime.
-	private static Texture2D MakeKnobTexture()
+	private static ImageTexture MakeKnobTexture()
 	{
 		int size = (int)(KnobRadius * 2f);
 		var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);

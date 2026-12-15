@@ -9,18 +9,18 @@ namespace HungryHungryFellhounds;
 /// (CheckRunner): one object, two readers/writers, no duplicated state.
 public sealed class MatchStats
 {
-	public int Passes;
-	public int Bites;
+	public int Passes { get; set; }
+	public int Bites { get; set; }
 	// Real hound bites only (excludes the round-timeout "stone burn"): the
 	// catch check asserts the hound actually CONVERGES on carriers instead
 	// of looping around them until the timer fires.
-	public int HoundBites;
-	public int RoundsCompleted;
-	public int DemoChecks;
-	public int DemoViolations;
+	public int HoundBites { get; set; }
+	public int RoundsCompleted { get; set; }
+	public int DemoChecks { get; set; }
+	public int DemoViolations { get; set; }
 	// Rounds that began with a NON-fresh KAMEHAME charge: a bite ends the
 	// round and ResetForRound must wipe it. The gameplay/demo checks assert 0.
-	public int ChargeResetViolations;
+	public int ChargeResetViolations { get; set; }
 }
 
 /// All headless self-checks (the CI gate) + the per-frame physics-quality
@@ -131,7 +131,7 @@ public sealed class CheckRunner(
 	/// A game-time budget in physics ticks — true simulation time, robust to
 	/// headless frame pacing (Godot 4.8 headless can tick SLOWER than real
 	/// time, so a wall-clock budget under-advances the sim and flakes).
-	private int TickBudget(float seconds) => (int)Math.Round(seconds * TicksPerSecond);
+	private static int TickBudget(float seconds) => (int)Math.Round(seconds * TicksPerSecond);
 
 	/// Quit code when a check's game-time budget elapsed, else null.
 	public int? TryFinish(float elapsedGameTime)

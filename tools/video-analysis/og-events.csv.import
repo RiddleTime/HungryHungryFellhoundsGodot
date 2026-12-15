@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bumprdamdr84b"
+
+[deps]
+
+files=["res://tools/video-analysis/og-events.t.translation", "res://tools/video-analysis/og-events.bright.translation", "res://tools/video-analysis/og-events.yellow.translation", "res://tools/video-analysis/og-events.green.translation", "res://tools/video-analysis/og-events.lava.translation"]
+
+source_file="res://tools/video-analysis/og-events.csv"
+dest_files=["res://tools/video-analysis/og-events.t.translation", "res://tools/video-analysis/og-events.bright.translation", "res://tools/video-analysis/og-events.yellow.translation", "res://tools/video-analysis/og-events.green.translation", "res://tools/video-analysis/og-events.lava.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

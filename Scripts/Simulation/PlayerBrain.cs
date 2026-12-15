@@ -8,8 +8,9 @@ namespace HungryHungryFellhounds;
 /// flee/kite, support hover, the carrier's charge-release loop, the emergency
 /// blink, wall/separation steering) operates on MatchSimulation state — no Godot
 /// nodes, no GlobalPosition. The simulation ticks this for every AI contestant;
-/// human input arrives as an InputState instead. Feel constants come from
-/// Balance (the single source of truth).
+/// every decision is emitted as a PlayerCommand into the sim's queue (Phase 1:
+/// all input is a command — the same currency human input and the network use).
+/// Feel constants come from Balance (the single source of truth).
 public sealed class PlayerBrain
 {
 	private readonly MatchSimulation _sim;
@@ -23,15 +24,21 @@ public sealed class PlayerBrain
 	private System.Random Rng => _sim.Rng;
 
 	/// AI steering: decisions happen on a reaction-time cadence; movement
-	/// persists between decisions so the contestant keeps running.
-	public Vector2 Steer(SimPlayer p, float dt)
+	/// persists between decisions so the contestant keeps running. Every
+	/// decision — the steer vector AND any skill request — is emitted as a
+	/// PlayerCommand into the sim's queue (Phase 1: all input is a command);
+	/// the skills execute at this exact decision point (ConsumeSkillCommands
+	/// below), and the move is consumed by the simulation at this contestant's
+	/// iteration. Behavior-identical to the old inline calls.
+	public void Steer(SimPlayer p, float dt)
 	{
 		// Countdown phase: the AI holds its spawn position while everyone
 		// (the human especially) picks a spot.
 		if (p.HoldPosition)
 		{
 			p.LastDir = Vector2.Zero;
-			return Vector2.Zero;
+			EmitMove(p, Vector2.Zero);
+			return;
 		}
 
 		// Teleport reflex: when the hound is about to bite, the AI carrier
@@ -43,10 +50,16 @@ public sealed class PlayerBrain
 		// human reaction delay — see TryPass.
 		TryPass(p, dt);
 
+		// The skill requests just enqueued execute HERE — the exact point the
+		// old inline calls fired (before the steer computation below reads the
+		// post-skill state: the thrown carrier's IsHolder is already false).
+		_sim.ConsumeSkillCommands(p.Index);
+
 		p.AiThink -= dt;
 		if (p.AiThink > 0f)
 		{
-			return p.LastDir;
+			EmitMove(p, p.LastDir);
+			return;
 		}
 		p.AiThink = p.Profile.ReactionTime * (float)(0.7 + Rng.NextDouble() * 0.6);
 
@@ -66,8 +79,17 @@ public sealed class PlayerBrain
 		}
 
 		p.LastDir = dir.LengthSquared() > 0.001f ? dir.Normalized() : p.LastDir;
-		return p.LastDir;
+		EmitMove(p, p.LastDir);
 	}
+
+	/// Emit this contestant's steer vector as a move command.
+	private void EmitMove(SimPlayer p, Vector2 dir) =>
+		_sim.EnqueueCommand(new PlayerCommand
+		{
+			PlayerIndex = p.Index,
+			Move = dir,
+			Tick = _sim.TickIndex,
+		});
 
 	/// Choose the kite circle direction: the tangent (perpendicular to the
 	/// hound) that heads more toward the arena centre, so the circling stays
@@ -119,7 +141,13 @@ public sealed class PlayerBrain
 		{
 			return; // stacked on the hound: nowhere to blink
 		}
-		_sim.DoTeleport(p, p.Position + away.Normalized() * AiBlinkDistance);
+		_sim.EnqueueCommand(new PlayerCommand
+		{
+			PlayerIndex = p.Index,
+			BlinkRequested = true,
+			BlinkDestination = p.Position + away.Normalized() * AiBlinkDistance,
+			Tick = _sim.TickIndex,
+		});
 	}
 
 	/// The carrier's skill moment: HOLD while kiting the hound — let its
@@ -178,7 +206,7 @@ public sealed class PlayerBrain
 		// EMERGENCY reflex: the hound is about to bite — sling IMMEDIATELY.
 		if (danger)
 		{
-			_sim.ExecutePass(p.Index, _sim.ChoosePassTarget(p.Index));
+			EmitPass(p);
 			return;
 		}
 		// Planned (charge) sling: a SHORT human reaction delay.
@@ -191,9 +219,19 @@ public sealed class PlayerBrain
 		if (p.ReleaseDelay <= 0f)
 		{
 			p.ReleasePending = false;
-			_sim.ExecutePass(p.Index, _sim.ChoosePassTarget(p.Index));
+			EmitPass(p);
 		}
 	}
+
+	/// Emit a pass request — the sim resolves the receiver (the calculated
+	/// choice for AI) when it consumes the command.
+	private void EmitPass(SimPlayer p) =>
+		_sim.EnqueueCommand(new PlayerCommand
+		{
+			PlayerIndex = p.Index,
+			PassRequested = true,
+			Tick = _sim.TickIndex,
+		});
 
 	/// Carrier: run away from the hound, off the walls, and clear of rivals.
 	/// While the hound closes in, KITE it: a tangential component makes the

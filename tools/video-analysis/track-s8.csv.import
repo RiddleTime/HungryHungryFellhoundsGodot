@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://c426m50y11dnx"
+
+[deps]
+
+files=["res://tools/video-analysis/track-s8.t.translation", "res://tools/video-analysis/track-s8.entity.translation", "res://tools/video-analysis/track-s8.x.translation", "res://tools/video-analysis/track-s8.y.translation"]
+
+source_file="res://tools/video-analysis/track-s8.csv"
+dest_files=["res://tools/video-analysis/track-s8.t.translation", "res://tools/video-analysis/track-s8.entity.translation", "res://tools/video-analysis/track-s8.x.translation", "res://tools/video-analysis/track-s8.y.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

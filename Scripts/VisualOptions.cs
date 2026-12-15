@@ -5,23 +5,21 @@ using System.Text.Json;
 
 namespace HungryHungryFellhounds;
 
-/// User-facing rendering options, applied game-wide at once: the lightweight
-/// edge anti-aliasing for runtime-drawn circles (CircleBlob / Arena._Draw).
-/// The Compatibility renderer has no 2D MSAA, so the draw-parameter feather
-/// is the only lightweight AA available there. Persisted to
+/// User-facing rendering options, applied game-wide at once. Phase 3a
+/// repurpose: "smooth edges" now drives the viewport's 3D MSAA (the old 2D
+/// circle-draw feather is gone with the 2D views). Persisted to
 /// user://settings.json (same tiny-JSON pattern as Campaign.cs).
 public static class VisualOptions
 {
 	private const string SavePath = "user://settings.json";
 
-	/// Raised after Antialiased changes; canvas items listen and QueueRedraw.
+	/// Raised after Antialiased changes; Main listens and applies the MSAA.
 	public static event Action? Changed;
 
 	private static bool _antialiased = true;
 
-	/// True = draw circles with edge feathers. ON by default: the feather
-	/// geometry is generated only when _Draw runs (the engine caches draw
-	/// commands), so the steady-state cost is ~zero.
+	/// True = 3D MSAA on (smooth geometry edges). The setting is applied by
+	/// Main (viewport.Msaa) on load and on every change.
 	public static bool Antialiased
 	{
 		get => _antialiased;

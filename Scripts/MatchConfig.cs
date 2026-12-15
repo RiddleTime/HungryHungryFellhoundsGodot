@@ -27,7 +27,7 @@ public sealed class MatchConfig
     /// 0 = last-man-standing (user): no round timer — rounds end by bites
     /// alone. The headless checks pass --round-time to resolve rounds fast
     /// as a test accelerator.
-    public float RoundTimeLimit { get; set; } = 0f;
+    public float RoundTimeLimit { get; set; }
     public int PlayerCount { get; set; } = 4;
 
     /// OG-fidelity movement profile (Phase 8): the hound runs a COMMITTED chase
@@ -43,6 +43,12 @@ public sealed class MatchConfig
     /// hound waits; the carrier + stone are revealed at GO.
     public float RoundIntroDuration { get; set; } = 3f;
 
+    /// Authority model (Phase 4 net seam): true = this process runs the match
+    /// sim (solo play / the host); false = a client that predicts locally and
+    /// reconciles against host snapshots. Solo play is ALWAYS authoritative —
+    /// the flag is the knob the netcode flips, not a new code path.
+    public bool Authority { get; set; } = true;
+
     /// Default match from the command line (menu play, headless checks).
     public static MatchConfig FromCli(CliOptions cli) => new()
     {
@@ -55,5 +61,7 @@ public sealed class MatchConfig
         PlayerCount = cli.PlayerCount,
         OgFidelity = cli.OgFidelity,
         InstantPass = cli.InstantPass,
+        // Seeded RNG (--seed N) for reproducible runs; default time-based.
+        Rng = cli.Seed is int seed ? new Random(seed) : new Random(),
     };
 }

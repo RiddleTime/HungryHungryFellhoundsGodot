@@ -191,6 +191,47 @@ Status: Not started
 ### Phase Summary
 _(write when phase completes)_
 
+## Hound rotation speed-bleed + Kamehameha aim (investigated 2026-12-15, NOT started)
+
+User direction (2026-12-15): the hound's rotation should slow him down — he turns,
+bleeds speed like a dog on a slippery floor, then re-accelerates. The Kamehameha
+burst is the "grip": it should NOT skip the acceleration process. The better the
+hound is aimed at the player who just received the stone, the less speed he loses
+on the redirect — and the better the Kamehameha effect. The instant heading
+rotation on pass (`SnapHeadingAtTarget`) is to be REMOVED.
+
+### Current behavior (investigated in `MatchSimulation.cs`)
+- **Turning costs nothing today.** `CarveHeading` (line ~985) turns the heading
+  toward the ball at a rate capped by `speed / MaxTurnRadius` (floored at
+  `MinTurnRate`); the turn is purely angular and `CurrentSpeed` is untouched.
+  The hound corners at full speed — no slip anywhere.
+- **Speed model.** `CurrentSpeed` ramps toward the target
+  `(BaseRoundSpeed + round ramp) × ChargeMultiplier` via `MoveToward`, accel =
+  lerp(`IceAccel`, `SnapAcceleration`, charge fraction); `SnapAcceleration`
+  while the burst is active.
+- **Redirect commits skip acceleration.** `ReactToRedirect` (line ~426) arms the
+  burst; `SnapHeadingAtTarget` (line ~441) then SNAPS the heading straight at the
+  new target and sets `CurrentSpeed = target × startFrac` (30–60% charged,
+  85% unleashed) — a jump into a fraction of the speed, bypassing the build-up.
+  This is the "Kamehameha skips the acceleration process" the user flagged.
+
+### Planned change (design agreed with user; implement in small commits)
+1. **Turn slip:** while the hound is actively rotating, bleed speed proportional
+   to the turn amount this tick (e.g. `CurrentSpeed *= 1 - slip * |Δheading|`,
+   floored so it never fully stops). Sharp turns scrub speed; straightening out
+   lets `MoveToward` re-accelerate toward the target.
+2. **Kamehameha = grip, earned by aim:** remove the instant heading snap on
+   pass-unleash (`SnapHeadingAtTarget` call). The burst arms (`UnleashTimer`,
+   accel `SnapAcceleration`) but the hound must CARVE toward the new carrier;
+   the aim alignment at release decides how much of the burst survives — well
+   aimed = small turn = minimal bleed = strong surge; badly aimed = big turn =
+   bleed = weak surge. Drop (or re-tune) the `SnapStart*Frac` jump so the burst
+   accelerates from the hound's current speed instead of teleporting it.
+3. **Tuning + gates:** tune the slip coefficient and burst start by eye in the
+   demo; physics check's speed-cap containment still gates overshoot. Seeded
+   baseline numbers (24/4/4/4 etc.) WILL drift — expected for a feel change;
+   the gate is checks PASS, not identical numbers.
+
 ## Final Recap
 _(write when all phases complete: summary of the entire piece of work)_
 

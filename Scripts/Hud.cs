@@ -290,6 +290,10 @@ public partial class Hud : CanvasLayer
 		_cardLabel.Position = new Vector2(size.X - 464f, size.Y - 84f);
 	}
 
+	/// Hide/show the status card (cleared when leaving play for the menu, so a
+	/// stale "CARRYING THE FELSTONE" doesn't linger over the attract chase).
+	public void SetStatusCardVisible(bool visible) => _cardLabel.Visible = visible;
+
 	/// Dark translucent rounded plate behind the scoreboard and the round
 	/// label: one readable surface for every arena palette (the WC3 scoreboard
 	/// was readable over snow/lava/grass for exactly this reason — no chrome,

@@ -9,16 +9,16 @@ namespace HungryHungryFellhounds;
 /// per-contestant PlayerStats).
 public sealed class StatRow
 {
-	public string Name = "";
-	public Color Color = Colors.White;
-	public string Passes = "";
-	public string Catches = "";
-	public string LongestHold = "";
-	public string TotalHold = "";
-	public string Alive = "";
-	public string Blinks = "";
-	public string Slings = "";
-	public bool Winner;
+	public string Name { get; set; } = "";
+	public Color Color { get; set; } = Colors.White;
+	public string Passes { get; set; } = "";
+	public string Catches { get; set; } = "";
+	public string LongestHold { get; set; } = "";
+	public string TotalHold { get; set; } = "";
+	public string Alive { get; set; } = "";
+	public string Blinks { get; set; } = "";
+	public string Slings { get; set; } = "";
+	public bool Winner { get; set; }
 }
 
 /// Full-screen dim + title/subtitle + the per-match stats table. Used for the
@@ -33,7 +33,7 @@ public partial class Overlay : CanvasLayer
 	private ColorRect _dim = null!;
 	private Label _titleLabel = null!;
 	private Label _subtitleLabel = null!;
-	private Control? _statsTable = null;
+	private Control? _statsTable;
 
 	/// Game-over screen WITHOUT a stats table (demo / attract).
 	public void Setup(string title, string subtitle) => Setup(title, subtitle, []);
