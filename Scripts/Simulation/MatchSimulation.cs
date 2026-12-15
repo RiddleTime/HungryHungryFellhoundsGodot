@@ -90,6 +90,35 @@ public sealed class MatchSimulation
 	public event Action<Vector2>? Blinked;
 	/// A human blink was denied by the cooldown: the blinker index.
 	public event Action<int>? BlinkDenied;
+	/// A human pass was denied by the cooldown: the thrower index (Main plays
+	/// the rate-limited blip).
+	public event Action<int>? PassDenied;
+
+	// ---------- The command queue (Phase 1: every input is a PlayerCommand) ----------
+
+	private readonly Queue<PlayerCommand> _commands = new();
+	private Vector2[] _moveIntents = [];
+	private long _tickIndex;
+
+	/// The tick this process is on — commands are stamped with it.
+	public long TickIndex => _tickIndex;
+
+	/// Enqueue one player's command; the next Tick consumes it. Every input
+	/// source (the human router, the AI brain, the network) goes through here.
+	public void EnqueueCommand(PlayerCommand command) => _commands.Enqueue(command);
+
+	/// The net seam (Phase 4): one player's command arriving from the network.
+	/// The same queue, the same validation — WHO runs the sim (host vs solo)
+	/// is the Authority flag below, not a new code path.
+	public void ApplyInput(int playerIndex, PlayerCommand command)
+	{
+		command.PlayerIndex = playerIndex;
+		_commands.Enqueue(command);
+	}
+
+	/// True when this process runs the match (solo play / the host). Clients
+	/// set this false and predict + reconcile against host snapshots.
+	public bool IsAuthority => _config.Authority;
 
 	// ---------- Setup ----------
 
@@ -138,6 +167,47 @@ public sealed class MatchSimulation
 		{
 			p.Stats.FlushHold();
 		}
+	}
+
+	// ---------- The net seam ----------
+
+	/// Build a serializable snapshot of the current match state (Phase 4 net
+	/// seam): player transforms, holder, hound position/velocity, round state.
+	/// The host broadcasts these (~30 Hz, delta-encoded); clients reconcile
+	/// their own player and interpolate everyone else against them.
+	public SimSnapshot Snapshot()
+	{
+		var snapshot = new SimSnapshot
+		{
+			Tick = _tickIndex,
+			SimTime = SimTime,
+			Round = Round,
+			RoundTimeLeft = RoundTimeLeft,
+			HoundPosition = Hound.Position,
+			HoundVelocity = Hound.Velocity,
+			HoundHeading = Hound.Heading,
+			HoundHasHeading = Hound.HasHeading,
+			HoundSimEnabled = Hound.SimEnabled,
+			StoneState = Stone.State,
+			StoneHolderIndex = Stone.HolderIndex,
+			StoneVisible = Stone.Visible,
+			StonePosition = Stone.Position,
+			Contestants = new SimPlayerSnapshot[Players.Count],
+		};
+		for (int i = 0; i < Players.Count; i++)
+		{
+			SimPlayer p = Players[i];
+			snapshot.Contestants[i] = new SimPlayerSnapshot
+			{
+				Index = p.Index,
+				Position = p.Position,
+				Velocity = p.Velocity,
+				Lives = p.Lives,
+				IsHolder = p.IsHolder,
+				Eliminated = p.Eliminated,
+			};
+		}
+		return snapshot;
 	}
 
 	/// Start a round: reposition survivors, reset the hound + charges, hide the
@@ -415,18 +485,27 @@ public sealed class MatchSimulation
 
 	// ---------- The tick ----------
 
-	/// One gameplay step: move everyone (manual integration + containment), run
-	/// the hound's charge/carve, fly the stone, detect bites, tick timers.
+	/// One gameplay step: consume the queued commands, move everyone (manual
+	/// integration + containment), run the hound's charge/carve, fly the stone,
+	/// detect bites, tick timers.
 	///
 	/// Bite detection and the round timer run ONLY during live play (the hound
 	/// active) — matching the old Main, whose bite/timeout checks sit in the
 	/// Playing/Demo branch AFTER the countdown and bite-message branches (which
 	/// break out first). The countdown and the frozen bite-message beat keep the
 	/// hound inactive, so nobody is re-bitten and the timer does not burn.
-	public void Tick(float dt, InputState input)
+	public void Tick(float dt)
 	{
 		SimTime += dt;
-		TickPlayers(dt, input);
+		_tickIndex++;
+
+		// Consume the commands queued before this tick (human input enqueued
+		// between frames): discrete requests execute NOW — the old Main applied
+		// them between frames, so this is the identical point — and the move
+		// vectors become this tick's steering intents.
+		Vector2[] moveIntents = ConsumeQueuedCommands();
+
+		TickPlayers(dt, moveIntents);
 		TickHound(dt);
 		TickStone(dt);
 
@@ -465,7 +544,139 @@ public sealed class MatchSimulation
 		}
 	}
 
-	private void TickPlayers(float dt, InputState input)
+	// ---------- Command consumption ----------
+
+	/// Drain everything queued before the tick. Pass / blink requests execute
+	/// immediately (the old Main's between-frame application point); move
+	/// vectors are collected as this tick's steering intents (last wins).
+	private Vector2[] ConsumeQueuedCommands()
+	{
+		if (_moveIntents.Length != Players.Count)
+		{
+			_moveIntents = new Vector2[Players.Count];
+		}
+		for (int i = 0; i < _moveIntents.Length; i++)
+		{
+			_moveIntents[i] = Vector2.Zero;
+		}
+		while (_commands.Count > 0)
+		{
+			PlayerCommand cmd = _commands.Dequeue();
+			if (cmd.PlayerIndex < 0 || cmd.PlayerIndex >= Players.Count)
+			{
+				continue; // stale / unknown player: drop
+			}
+			if (cmd.PassRequested)
+			{
+				ExecutePassRequest(cmd);
+			}
+			if (cmd.BlinkRequested)
+			{
+				ExecuteBlinkRequest(cmd);
+			}
+			_moveIntents[cmd.PlayerIndex] = cmd.Move;
+		}
+		return _moveIntents;
+	}
+
+	/// Execute this contestant's queued pass / blink requests. Called from
+	/// PlayerBrain.Steer at the exact point the old code fired skills inline
+	/// (after the release decision, before the steer computation reads the
+	/// post-skill state) — the ordering stays behavior-identical.
+	internal void ConsumeSkillCommands(int index)
+	{
+		while (_commands.Count > 0)
+		{
+			PlayerCommand cmd = _commands.Dequeue();
+			if (cmd.PlayerIndex != index)
+			{
+				continue; // foreign commands never coexist mid-loop
+			}
+			if (cmd.PassRequested)
+			{
+				ExecutePassRequest(cmd);
+			}
+			if (cmd.BlinkRequested)
+			{
+				ExecuteBlinkRequest(cmd);
+			}
+		}
+	}
+
+	/// Drain this contestant's move command (the AI brain's steer decision).
+	internal Vector2 ConsumeMoveCommand(int index)
+	{
+		Vector2 move = Vector2.Zero;
+		bool found = false;
+		while (_commands.Count > 0)
+		{
+			PlayerCommand cmd = _commands.Dequeue();
+			if (cmd.PlayerIndex != index)
+			{
+				continue;
+			}
+			if (cmd.PassRequested)
+			{
+				ExecutePassRequest(cmd);
+			}
+			if (cmd.BlinkRequested)
+			{
+				ExecuteBlinkRequest(cmd);
+			}
+			move = cmd.Move;
+			found = true;
+		}
+		return found ? move : Vector2.Zero;
+	}
+
+	/// A queued pass request: validate (holder / cooldown gates) and execute.
+	/// The aim point decides the receiver for humans; the calculated choice for
+	/// AI. A cooldown denial raises PassDenied (Main plays the rate-limited
+	/// blip for humans).
+	private void ExecutePassRequest(PlayerCommand cmd)
+	{
+		int from = cmd.PlayerIndex;
+		SimPlayer thrower = Players[from];
+		if (Stone.State != FelStoneState.Held || Stone.HolderIndex != from)
+		{
+			return;
+		}
+		if (thrower.PassCooldown > 0f)
+		{
+			if (thrower.IsHuman)
+			{
+				PassDenied?.Invoke(from);
+			}
+			return;
+		}
+		int target = thrower.IsHuman
+			? ChooseTargetAtCursor(from, cmd.AimPoint)
+			: ChoosePassTarget(from);
+		if (target < 0)
+		{
+			return;
+		}
+		ExecutePass(from, target);
+	}
+
+	/// A queued blink request: humans go through the gated entry (cooldown /
+	/// denied feedback); the AI's emergency reflex goes straight through (its
+	/// gates were already checked when the brain decided).
+	private void ExecuteBlinkRequest(PlayerCommand cmd)
+	{
+		int index = cmd.PlayerIndex;
+		SimPlayer p = Players[index];
+		if (p.IsHuman)
+		{
+			TryHumanTeleport(index, cmd.BlinkDestination);
+		}
+		else
+		{
+			DoTeleport(p, cmd.BlinkDestination);
+		}
+	}
+
+	private void TickPlayers(float dt, Vector2[] moveIntents)
 	{
 		foreach (SimPlayer p in Players)
 		{
@@ -508,7 +719,9 @@ public sealed class MatchSimulation
 				p.Fumble = 0f;
 			}
 
-			Vector2 direction = p.IsHuman ? input.Move : Brain.Steer(p, dt);
+			Vector2 direction = p.IsHuman
+				? moveIntents[p.Index]
+				: SteerAi(p, dt);
 			p.LastSteer = direction;
 
 			// Acceleration-limited movement (manual integration): velocity
@@ -520,6 +733,16 @@ public sealed class MatchSimulation
 			Arena.ContainPlayer(p, PlayerRadius);
 			ContainmentWatchdog(p);
 		}
+	}
+
+	/// AI steering: the brain decides AND emits its commands (move + skills)
+	/// into the queue; the skills execute at the brain's own decision point
+	/// (inside Steer) and the move is consumed here — the exact ordering the
+	/// old inline calls had.
+	private Vector2 SteerAi(SimPlayer p, float dt)
+	{
+		Brain.Steer(p, dt);
+		return ConsumeMoveCommand(p.Index);
 	}
 
 	private void TickHound(float dt)

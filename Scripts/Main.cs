@@ -143,6 +143,7 @@ public partial class Main : Node2D
 		_sim.Bitten += OnSimBitten;
 		_sim.Blinked += OnSimBlinked;
 		_sim.BlinkDenied += OnSimBlinkDenied;
+		_sim.PassDenied += OnSimPassDenied;
 
 		_checks = new CheckRunner(_sim, _playerViews, _config, _stats, _cli);
 
@@ -499,39 +500,25 @@ public partial class Main : Node2D
 		return roll < 0.4 ? HoundMode.Seek : (roll < 0.8 ? HoundMode.Intercept : HoundMode.CutOff);
 	}
 
-	// ---------- The hot potato (input routing -> sim) ----------
+	// ---------- The hot potato (input routing -> commands -> sim) ----------
 
-	/// Human pass (Space / PASS pad / left-click): aim with the cursor. The sim
-	/// validates + executes; the Passed event fires the SFX + log.
+	/// Human pass (Space / PASS pad / left-click): enqueue a pass command —
+	/// the sim validates (holder / cooldown) and executes it on the next tick;
+	/// the Passed event fires the SFX + log. The aim point is routed by the
+	/// input mode (cursor for mouse modes, steer direction otherwise).
 	private void RequestPass(int fromIndex)
 	{
 		if ((_state != GameState.Playing && _state != GameState.Demo) || _roundIntro > 0f)
 		{
 			return;
 		}
-		if (_sim.Stone.State != FelStoneState.Held || _sim.Stone.HolderIndex != fromIndex)
+		_sim.EnqueueCommand(new PlayerCommand
 		{
-			return;
-		}
-		// Pass-skill cooldown: the thrower just threw — while it runs they
-		// CANNOT pass again. Humans get a soft "denied" blip (rate-limited).
-		if (_sim.Players[fromIndex].PassCooldown > 0f)
-		{
-			if (_sim.Players[fromIndex].IsHuman && _denyBlip <= 0f)
-			{
-				_sfx.BlockedPass(_sim.Players[fromIndex].Position);
-				_denyBlip = DenyBlipSeconds;
-			}
-			return;
-		}
-		int target = _sim.Players[fromIndex].IsHuman
-			? _sim.ChooseTargetAtCursor(fromIndex, AimPointFor(fromIndex))
-			: _sim.ChoosePassTarget(fromIndex);
-		if (target < 0)
-		{
-			return;
-		}
-		_sim.ExecutePass(fromIndex, target);
+			PlayerIndex = fromIndex,
+			PassRequested = true,
+			AimPoint = AimPointFor(fromIndex),
+			Tick = _sim.TickIndex,
+		});
 	}
 
 	/// The human pass aim point, routed by the input mode (Phase 4): mouse modes
@@ -588,10 +575,21 @@ public partial class Main : Node2D
 		}
 	}
 
+	/// A human pass was denied by the cooldown: the soft "denied" blip
+	/// (rate-limited so spamming the pass button does not machine-gun it).
+	private void OnSimPassDenied(int index)
+	{
+		if (_denyBlip <= 0f)
+		{
+			_sfx.BlockedPass(_sim.Players[index].Position);
+			_denyBlip = DenyBlipSeconds;
+		}
+	}
+
 	/// Human teleport entry (E key / right-click / BLINK pad, per the input
-	/// mode): gated to live play outside the countdown; the sim checks the
-	/// cooldown and fires the blink. Mouse modes blink to the cursor; Touch /
-	/// KeyboardOnly blink along the steer direction.
+	/// mode): enqueue a blink command — the sim checks the cooldown and fires
+	/// the blink (Blinked / BlinkDenied events). Mouse modes blink to the
+	/// cursor; Touch / KeyboardOnly blink along the steer direction.
 	private void HumanTeleport()
 	{
 		if (_state != GameState.Playing || _roundIntro > 0f)
@@ -617,7 +615,13 @@ public partial class Main : Node2D
 				break;
 			}
 		}
-		_sim.TryHumanTeleport(0, destination);
+		_sim.EnqueueCommand(new PlayerCommand
+		{
+			PlayerIndex = 0,
+			BlinkRequested = true,
+			BlinkDestination = destination,
+			Tick = _sim.TickIndex,
+		});
 	}
 
 	/// A bite (or the round-timeout "stone burn"): the sim already updated lives /
@@ -965,14 +969,33 @@ public partial class Main : Node2D
 			return;
 		}
 		// The simulation ticks the gameplay during live play; the views are then
-		// synced from the sim state (positions) for rendering.
+		// synced from the sim state (positions) for rendering. Human move input
+		// is fed as a PlayerCommand (Phase 1: all input is a command).
 		if (_state == GameState.Playing || _state == GameState.Demo)
 		{
-			_sim.Tick((float)delta, new InputState { Move = HumanMoveVector() });
+			FeedHumanMove();
+			_sim.Tick((float)delta);
 			SyncViews();
 			// Per-frame physics-quality sampling (speed caps) reads the sim.
 			_checks.SamplePhysicsQuality();
 		}
+	}
+
+	/// Feed player 0's move command (human input only — AI contestants steer
+	/// through their own brains). Sampled here, at physics-tick time, exactly
+	/// where the old InputState.Move was read.
+	private void FeedHumanMove()
+	{
+		if (_sim.Players.Count == 0 || !_sim.Players[0].IsHuman)
+		{
+			return;
+		}
+		_sim.EnqueueCommand(new PlayerCommand
+		{
+			PlayerIndex = 0,
+			Move = HumanMoveVector(),
+			Tick = _sim.TickIndex,
+		});
 	}
 
 	/// Sync the view adapters from the simulation state (positions only — the
@@ -991,7 +1014,7 @@ public partial class Main : Node2D
 	/// Human movement steer (player 0), routed by the input mode (Phase 4):
 	/// Touch -> stick; KeyboardOnly / KeyboardMouse -> keyboard (in Keyboard+mouse
 	/// the mouse does NOT steer — it only clicks/aims); MouseOnly -> mouse-follow.
-	/// Feeds the simulation's InputState.
+	/// Emitted as the player's move command (FeedHumanMove).
 	private Vector2 HumanMoveVector()
 	{
 		switch (InputOptions.Mode)

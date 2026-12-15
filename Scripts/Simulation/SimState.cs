@@ -226,19 +226,10 @@ public sealed class SimArena
 	}
 }
 
-/// Human input for one frame, fed into the simulation (the plan's Phase 3
-/// design). Built by Main's orchestration from keyboard / mouse / stick /
-/// touch pads — the simulation never reads Godot input.
-///
-/// Today there is ONE human contestant (index 0), so Main routes pass/blink
-/// straight into the sim's request methods and only feeds Move. The aim point
-/// and the discrete requests are the per-player input a MULTIPLAYER setup
-/// needs (each human feeds their own InputState; Main's single-human routing
-/// would not scale) — kept as the planned scaffolding.
-public struct InputState
-{
-	public Vector2 Move;
-	public Vector2 AimPoint;   // human pass aiming (cursor / aim point)
-	public bool PassPressed;   // discrete pass request this frame
-	public bool BlinkPressed;  // discrete blink request this frame
-}
+// Human input for one frame now travels as PlayerCommand instances (see
+// Scripts/Commands.cs — Phase 1 foundations refactor): the input router, the
+// AI brain, and (later) the network all enqueue commands; MatchSimulation.Tick
+// consumes them. The old per-frame InputState struct is gone — PlayerCommand
+// carries the move vector plus the discrete pass / blink requests per player,
+// which is what a multiplayer setup needs (each human feeds their own
+// commands; one code path for every source).
