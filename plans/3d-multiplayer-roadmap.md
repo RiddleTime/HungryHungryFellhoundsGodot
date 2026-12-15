@@ -270,8 +270,10 @@ sim `(x, y)` → world `(x, 0, y)` at every view boundary (`Scripts/ViewSpace.cs
 - [x] All four headless checks PASS (sim untouched — this is the regression gate).
 - [x] `dotnet build` + `dotnet test` green; seeded determinism baseline intact.
 - [ ] Local demo + normal play via the console binary; confirm the match plays
-      identically (same timing/feel numbers as the pre-3D build).
-- [ ] Export Windows + Linux artifacts; launch both; visual sanity.
+      identically (same timing/feel numbers as the pre-3D build). (Demo running;
+      user playtest pending.)
+- [x] Export Windows + Linux artifacts (both exit 0, data_* bundled); demo run
+      for visual sanity (user confirming controls/arena).
 - Each sub-batch = its own commit + batched release (small bump), per cadence rules.
 
 ### Phase Summary
