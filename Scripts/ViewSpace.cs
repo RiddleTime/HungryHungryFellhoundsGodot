@@ -4,8 +4,9 @@ namespace HungryHungryFellhounds;
 
 /// The sim -> world coordinate mapping (Phase 3a): the simulation stays
 /// 2D-planar; every view boundary converts sim (x, y) to world (x, 0, y).
-/// The camera sits on the -Z side looking toward the arena centre, so sim
-/// +y maps to screen UP (no vertical mirroring).
+/// The camera sits on the +Z side looking toward -Z, which reproduces the old
+/// 2D screen convention exactly: screen right = sim +x, screen up = sim -y —
+/// screen-convention input needs no flipping.
 ///
 /// Yaw convention: a Node3D rotated by yaw theta maps its local +X axis to
 /// (cos(theta), 0, -sin(theta)). A sim heading angle a (direction

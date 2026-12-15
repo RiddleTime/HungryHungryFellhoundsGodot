@@ -23,9 +23,13 @@ public partial class CameraRig : Node3D
 	{
 		_arenaCenter = arenaCenterSim;
 
-		// Top-down 3/4 view: 60 degrees above the horizon. The distance is
-		// sized so the tilted disc of `framingRadius` fits the 60-degree
-		// vertical FOV with HUD margin (1.75x the vertical-fit minimum).
+		// Top-down 3/4 view: 60 degrees above the horizon. The camera sits on
+		// the +Z side looking toward -Z, which matches the old 2D screen
+		// convention exactly: screen right = world +X (= sim +x) and screen up
+		// = world -Z (= sim -y) — so screen-convention input (WASD/stick/cursor)
+		// needs NO flipping. The distance is sized so the tilted disc of
+		// `framingRadius` fits the 60-degree vertical FOV with HUD margin
+		// (1.75x the vertical-fit minimum).
 		const float elevation = 60f;
 		float distance = framingRadius * 1.75f;
 		_camera = new Camera3D
@@ -36,7 +40,7 @@ public partial class CameraRig : Node3D
 			Far = 4000f,
 			Position = center + new Vector3(0f,
 				distance * Mathf.Sin(Mathf.DegToRad(elevation)),
-				-distance * Mathf.Cos(Mathf.DegToRad(elevation))),
+				distance * Mathf.Cos(Mathf.DegToRad(elevation))),
 		};
 		_camera.LookAtFromPosition(_camera.Position, center);
 		AddChild(_camera);
