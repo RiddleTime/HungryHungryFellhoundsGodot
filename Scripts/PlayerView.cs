@@ -4,13 +4,18 @@ using static HungryHungryFellhounds.Balance;
 
 namespace HungryHungryFellhounds;
 
-/// A contestant VIEW: renders one movable contestant. All gameplay state
-/// (position, velocity, lives, holder, eliminated, cooldowns, AI steering,
-/// bite/blink feedback timers) lives in the simulation's SimPlayer; this node
-/// only draws it — body blob, nose, name tag, holder glow, the countdown rings,
-/// the bite flash, the departure echo, the facing and the marquee. Main syncs
-/// its position each frame and routes human input through the simulation.
-public partial class PlayerView : Node2D
+/// A contestant VIEW (Phase 3a — 3D): renders one movable contestant. All
+/// gameplay state (position, velocity, lives, holder, eliminated, cooldowns,
+/// AI steering, bite/blink feedback timers) lives in the simulation's
+/// SimPlayer; this node only renders it. Main/AppFlow syncs its world
+/// position each frame; the view owns the facing, the bite flash, the holder
+/// glow and the countdown rings.
+///
+/// Geometry: capsule body + nose sphere under a facing root (yaw = -sim
+/// heading), a translucent holder glow, a floating Label3D name tag, and
+/// three Ring3D cooldown rings (pass / teleport / departure echo) with the
+/// SAME sweep-depletion readability as the 2D build.
+public partial class PlayerView : Node3D
 {
 	public const float Radius = MatchSimulation.PlayerRadius;
 
@@ -25,72 +30,85 @@ public partial class PlayerView : Node2D
 	public bool IsHolder => State.IsHolder;
 	public bool Eliminated => State.Eliminated;
 
-	private CircleBlob _body = null!;
-	private CircleBlob _holderGlow = null!;
-	private Label _tag = null!;
-	private float _tagTextWidth; // measured at build; 0 = tag not built
-	private float _tagScrollX;   // marquee offset (only moves when over-long)
-	private const float TagBoxWidth = 56f; // ~ the body's width
-	private bool _ringWanted;    // whether any ring/echo visual was last drawn
+	// Body layout (world units): the capsule stands on the floor; the facing
+	// root carries the yaw so the nose points along the steer direction.
+	private const float BodyHeight = 44f; // capsule total height (>= 2 x radius)
+	private const float BodyCentre = BodyHeight * 0.5f;
 
-	private const float RingRadius = Radius + 14f;      // pass ring
-	private const float TpRingRadius = Radius + 24f;    // teleport ring
+	private Node3D _facingRoot = null!;
+	private MeshInstance3D _body = null!;
+	private StandardMaterial3D _bodyMaterial = null!;
+	private MeshInstance3D _holderGlow = null!;
+	private Label3D _tag = null!;
+
+	private Ring3D _passRing = null!;
+	private Ring3D _tpRing = null!;
+	private Ring3D _echoRing = null!;
+
+	private float _yaw; // smoothed facing (radians, sim convention)
 
 	public void BuildVisuals()
 	{
-		// Placeholder visuals: body blob + holder glow + nose + name tag.
-		_holderGlow = new CircleBlob
+		// Translucent holder glow around the body (shown while carrying).
+		_holderGlow = new MeshInstance3D
 		{
-			Color = new Color(0.95f, 0.55f, 0.15f, 0.35f),
-			Radius = Radius + 10f,
+			Mesh = new SphereMesh { Radius = Radius + 10f, Height = (Radius + 10f) * 2f },
+			MaterialOverride = new StandardMaterial3D
+			{
+				AlbedoColor = new Color(0.95f, 0.55f, 0.15f, 0.35f),
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			},
 			Visible = false,
+			Position = new Vector3(0f, BodyCentre, 0f),
 		};
 		AddChild(_holderGlow);
 
-		_body = new CircleBlob { Color = State.Color, Radius = Radius };
-		AddChild(_body);
-
-		AddChild(new CircleBlob
+		// Capsule body + nose under the facing root.
+		_facingRoot = new Node3D { Name = "FacingRoot" };
+		AddChild(_facingRoot);
+		_bodyMaterial = new StandardMaterial3D { AlbedoColor = State.Color, Roughness = 0.8f };
+		_body = new MeshInstance3D
 		{
-			Color = State.Color.Lightened(0.4f),
-			Radius = 7f,
-			Offset = new Vector2(Radius - 4f, 0f),
+			Mesh = new CapsuleMesh { Radius = Radius, Height = BodyHeight, RadialSegments = 24, Rings = 6 },
+			MaterialOverride = _bodyMaterial,
+			Position = new Vector3(0f, BodyCentre, 0f),
+		};
+		_facingRoot.AddChild(_body);
+		_facingRoot.AddChild(new MeshInstance3D
+		{
+			Mesh = new SphereMesh { Radius = 7f, Height = 14f },
+			MaterialOverride = new StandardMaterial3D
+			{
+				AlbedoColor = State.Color.Lightened(0.4f),
+				Roughness = 0.8f,
+			},
+			Position = new Vector3(Radius - 4f, BodyCentre, 0f),
 		});
 
-		// Floating name tag (user): a unique, QUIET marker above each
-		// contestant — small shadowed text, no plate. The box caps the footprint
-		// at ~the body's width; a longer name SCROLLS through it (marquee).
-		var box = new Control
-		{
-			Size = new Vector2(TagBoxWidth, 14f),
-			Position = new Vector2(-TagBoxWidth * 0.5f, -Radius - 28f),
-			ClipContents = true,
-		};
-		AddChild(box);
-		_tag = new Label
+		// Floating name tag: a billboarded Label3D above the body. (The 2D
+		// marquee scrolling is deferred — the roster names are all short;
+		// the polish pass can revisit.)
+		_tag = new Label3D
 		{
 			Text = State.Name.ToUpperInvariant(),
-			HorizontalAlignment = HorizontalAlignment.Center,
-			VerticalAlignment = VerticalAlignment.Center,
+			FontSize = 32,
+			PixelSize = 0.45f,
+			Billboard = BaseMaterial3D.BillboardModeEnum.FixedY,
+			NoDepthTest = true,
+			Modulate = new Color(1f, 1f, 1f, 0.85f),
+			OutlineSize = 4,
+			OutlineModulate = new Color(0f, 0f, 0f, 0.7f),
+			Position = new Vector3(0f, BodyHeight + 18f, 0f),
 		};
-		_tag.AddThemeFontSizeOverride("font_size", 10);
-		_tag.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.85f));
-		_tag.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.7f));
-		_tag.AddThemeConstantOverride("shadow_offset_x", 1);
-		_tag.AddThemeConstantOverride("shadow_offset_y", 1);
-		box.AddChild(_tag);
+		AddChild(_tag);
 
-		_tagTextWidth = _tag.GetCombinedMinimumSize().X;
-		if (_tagTextWidth > TagBoxWidth)
-		{
-			_tag.HorizontalAlignment = HorizontalAlignment.Left;
-			_tag.Size = new Vector2(_tagTextWidth, 14f);
-			_tagScrollX = TagBoxWidth;
-		}
-		else
-		{
-			_tag.Size = box.Size;
-		}
+		// Countdown rings: pass (light blue) / teleport (violet) / echo.
+		_passRing = new Ring3D { Position = new Vector3(0f, 1.5f, 0f) };
+		AddChild(_passRing);
+		_tpRing = new Ring3D { Position = new Vector3(0f, 1f, 0f) };
+		AddChild(_tpRing);
+		_echoRing = new Ring3D { Visible = false };
+		AddChild(_echoRing);
 	}
 
 	public override void _Process(double delta)
@@ -104,90 +122,60 @@ public partial class PlayerView : Node2D
 			return;
 		}
 
-		// Ring/echo redraw gate (the _Draw caching lesson): Godot caches _Draw
-		// output and moving the body never re-invokes it. Queue a redraw EVERY
-		// frame while ANY ring or the echo is shown AND once when the last turns
-		// off — otherwise a stale ring lingers after a bite / round reset / blink.
-		bool wantsVisual = !State.Eliminated &&
-			((State.IsHolder && State.PassCooldown > 0f) || State.TeleportCooldown > 0f || State.EchoTimer > 0f);
-		if (wantsVisual != _ringWanted || wantsVisual)
-		{
-			_ringWanted = wantsVisual;
-			QueueRedraw();
-		}
-
 		_holderGlow.Visible = State.IsHolder;
 
 		if (State.LastSteer.LengthSquared() > 0.01f)
 		{
 			// Smooth facing (wrap-safe exponential approach) instead of snapping.
-			float diff = Mathf.Wrap(State.LastSteer.Angle() - _body.Rotation, -Mathf.Pi, Mathf.Pi);
-			_body.Rotation += diff * (1f - Mathf.Exp(-12f * dt));
+			float diff = Mathf.Wrap(State.LastSteer.Angle() - _yaw, -Mathf.Pi, Mathf.Pi);
+			_yaw += diff * (1f - Mathf.Exp(-12f * dt));
+			ViewSpace.SetYaw(_facingRoot, _yaw);
 		}
 
 		// Bite flash decay (visual feedback on the victim; timer ticks in the sim).
-		if (State.Flash > 0f)
-		{
-			_body.Color = State.Color * Colors.White.Lerp(Colors.Red, Mathf.Clamp(State.Flash / 0.35f, 0f, 1f));
-		}
-		else
-		{
-			_body.Color = State.Color;
-		}
+		_bodyMaterial.AlbedoColor = State.Flash > 0f
+			? State.Color * Colors.White.Lerp(Colors.Red, Mathf.Clamp(State.Flash / 0.35f, 0f, 1f))
+			: State.Color;
 
-		// Marquee: an over-long name scrolls through the tag box.
-		if (_tagTextWidth > TagBoxWidth)
-		{
-			_tagScrollX -= 26f * dt;
-			if (_tagScrollX < -_tagTextWidth)
-			{
-				_tagScrollX = TagBoxWidth;
-			}
-			_tag.Position = new Vector2(_tagScrollX, 0f);
-		}
+		UpdateRings();
 	}
 
-	/// Countdown rings: the pass ring on the carrier (light blue, depletes) and
-	/// the teleport ring on EVERYONE (violet). The departure echo is a fading,
-	/// expanding ring at the spot the player blinked FROM. Hidden when eliminated.
-	public override void _Draw()
+	/// Countdown rings: the pass ring on the carrier (light blue, depletes),
+	/// the teleport ring on EVERYONE (violet), and the fading departure echo
+	/// at the spot the player blinked FROM.
+	private void UpdateRings()
 	{
-		if (State.Eliminated)
-		{
-			return;
-		}
-
 		if (State.IsHolder && State.PassCooldown > 0f)
 		{
 			float frac = Mathf.Clamp(State.PassCooldown / PassCooldownSeconds, 0f, 1f);
-			DrawCircle(Vector2.Zero, RingRadius, new Color(0.6f, 0.8f, 1f, 0.22f), false, 2f, VisualOptions.Antialiased);
-			float sweep = frac * Mathf.Tau;
-			if (sweep > 0.02f)
-			{
-				DrawArc(Vector2.Zero, RingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
-					new Color(0.5f, 0.82f, 1f, 0.9f), 3f, VisualOptions.Antialiased);
-			}
+			_passRing.Update(Radius + 14f, frac, new Color(0.5f, 0.82f, 1f), 0.9f);
+		}
+		else
+		{
+			_passRing.Update(0f, 0f, Colors.Transparent, 0f);
 		}
 
 		if (State.TeleportCooldown > 0f)
 		{
 			float frac = Mathf.Clamp(State.TeleportCooldown / TeleportCooldownSeconds, 0f, 1f);
-			DrawCircle(Vector2.Zero, TpRingRadius, new Color(0.7f, 0.55f, 0.95f, 0.2f), false, 2f, VisualOptions.Antialiased);
-			float sweep = frac * Mathf.Tau;
-			if (sweep > 0.02f)
-			{
-				DrawArc(Vector2.Zero, TpRingRadius, -Mathf.Pi / 2f, -Mathf.Pi / 2f + sweep, 48,
-					new Color(0.72f, 0.5f, 0.95f, 0.85f), 3f, VisualOptions.Antialiased);
-			}
+			_tpRing.Update(Radius + 24f, frac, new Color(0.72f, 0.5f, 0.95f), 0.85f);
+		}
+		else
+		{
+			_tpRing.Update(0f, 0f, Colors.Transparent, 0f);
 		}
 
 		if (State.EchoTimer > 0f)
 		{
 			float progress = 1f - State.EchoTimer / EchoTime; // 0 at the blink, 1 when gone
-			Vector2 offset = State.EchoPos - GlobalPosition;
-			float radius = Radius + 34f * progress;
-			float alpha = 0.7f * (1f - progress);
-			DrawCircle(offset, radius, new Color(0.72f, 0.5f, 0.95f, alpha), false, 3f, VisualOptions.Antialiased);
+			Vector3 offset = ViewSpace.World(State.EchoPos - State.Position);
+			_echoRing.Position = offset + new Vector3(0f, 1.2f, 0f);
+			_echoRing.Update(Radius + 34f * progress, 1f,
+				new Color(0.72f, 0.5f, 0.95f), 0.7f * (1f - progress));
+		}
+		else
+		{
+			_echoRing.Update(0f, 0f, Colors.Transparent, 0f);
 		}
 	}
 }

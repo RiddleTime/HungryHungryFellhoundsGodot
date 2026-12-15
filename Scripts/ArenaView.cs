@@ -2,24 +2,27 @@ using Godot;
 
 namespace HungryHungryFellhounds;
 
-/// The arena VIEW: draws the true-circle play area + the hound-only band. All
-/// geometry lives in the simulation's SimArena (this node only renders it and
-/// owns the per-round palette). The eventual 3D conversion flips this to a 3D
-/// floor/wall mesh; nothing here carries gameplay math.
+/// The arena VIEW (Phase 3a — 3D): the true-circle play area + the hound-only
+/// band, rendered as flat floor discs + wall torus rings. All geometry lives in
+/// the simulation's SimArena (this node only renders it and owns the per-round
+/// palette). Nothing here carries gameplay math.
 ///
-/// A TRUE CIRCLE arena PLUS a hound-only band beyond the walls: an outer circle
-/// (inner radius + HoundBand) that only the felhound may enter. Both circles are
-/// drawn as layered filled circles, so the arena is a mathematically true circle
-/// at any window size. The floor/wall palette rotates per round (grass/ice/lava/
-/// dirt) — visual only.
-public partial class ArenaView : Node2D
+/// Layout (world units = sim px):
+/// - outer floor disc (radius OuterRadius, darkened floor) sits 1 below the
+///   inner floor (radius InnerRadius) — layered, no z-fighting;
+/// - wall rings: torus at InnerRadius and OuterRadius, protruding above the
+///   floors (the hound-only band beyond the inner wall is preserved).
+/// The floor/wall palette rotates per round (grass/ice/lava/dirt) — visual
+/// only, applied as material colour swaps.
+public partial class ArenaView : Node3D
 {
 	private readonly SimArena _arena;
 
 	public ArenaView(SimArena arena)
 	{
 		_arena = arena;
-		VisualOptions.Changed += QueueRedraw;
+		BuildGeometry();
+		ApplyVariant(0);
 	}
 
 	private const float WallThickness = 14f;
@@ -40,15 +43,10 @@ public partial class ArenaView : Node2D
 	/// Name of the currently applied variant (shown in the HUD round label).
 	public string CurrentVariantName { get; private set; } = Variants[0].Name;
 
-	private Color _outerWallColor;
-	private Color _outerFloorColor;
-	private Color _wallColor;
-	private Color _floorColor;
-
-	public override void _ExitTree()
-	{
-		VisualOptions.Changed -= QueueRedraw;
-	}
+	private StandardMaterial3D _outerWall = null!;
+	private StandardMaterial3D _outerFloor = null!;
+	private StandardMaterial3D _innerWall = null!;
+	private StandardMaterial3D _innerFloor = null!;
 
 	/// Campaign pins one palette for a whole level (theme per rung).
 	public int? PinnedVariant { get; set; }
@@ -58,23 +56,66 @@ public partial class ArenaView : Node2D
 	{
 		int pick = PinnedVariant ?? index;
 		var variant = Variants[Mathf.PosMod(pick, Variants.Length)];
-		_floorColor = variant.Floor;
-		_outerFloorColor = variant.Floor.Darkened(0.45f);
-		_wallColor = variant.Wall;
-		_outerWallColor = variant.Wall.Darkened(0.45f);
+		_innerFloor.AlbedoColor = variant.Floor;
+		_outerFloor.AlbedoColor = variant.Floor.Darkened(0.45f);
+		_innerWall.AlbedoColor = variant.Wall;
+		_outerWall.AlbedoColor = variant.Wall.Darkened(0.45f);
 		CurrentVariantName = variant.Name;
-		QueueRedraw();
 	}
 
-	public override void _Draw()
+	private void BuildGeometry()
 	{
-		// Four layered filled circles, outermost first — each smaller circle
-		// paints over the larger one, leaving clean true-circle rings: outer
-		// wall band, hound-only floor, inner wall band, play floor.
-		bool aa = VisualOptions.Antialiased;
-		DrawCircle(Center, OuterRadius + WallThickness, _outerWallColor, true, -1f, aa);
-		DrawCircle(Center, OuterRadius, _outerFloorColor, true, -1f, aa);
-		DrawCircle(Center, InnerRadius + WallThickness, _wallColor, true, -1f, aa);
-		DrawCircle(Center, InnerRadius, _floorColor, true, -1f, aa);
+		_outerWall = MakeMaterial();
+		_outerFloor = MakeMaterial();
+		_innerWall = MakeMaterial();
+		_innerFloor = MakeMaterial();
+
+		// Outer floor (hound-only band): radius OuterRadius, top face 1 below
+		// the inner floor's top face (layered, no z-fighting).
+		var outerFloor = new MeshInstance3D
+		{
+			Mesh = new CylinderMesh { TopRadius = OuterRadius, BottomRadius = OuterRadius, Height = 4f, RadialSegments = 64 },
+			MaterialOverride = _outerFloor,
+			Position = ViewSpace.World(Center, -3f),
+		};
+		AddChild(outerFloor);
+
+		// Play floor: radius InnerRadius, top face at y=0.
+		var innerFloor = new MeshInstance3D
+		{
+			Mesh = new CylinderMesh { TopRadius = InnerRadius, BottomRadius = InnerRadius, Height = 4f, RadialSegments = 64 },
+			MaterialOverride = _innerFloor,
+			Position = ViewSpace.World(Center, -2f),
+		};
+		AddChild(innerFloor);
+
+		// Wall rings: torus tubes at both circle edges, protruding above the
+		// floors (the wall reads as a raised rim from the 3/4 camera).
+		AddChild(new MeshInstance3D
+		{
+			Mesh = new TorusMesh
+			{
+				InnerRadius = InnerRadius - WallThickness * 0.5f,
+				OuterRadius = InnerRadius + WallThickness * 0.5f,
+				Rings = 16,
+				RingSegments = 64,
+			},
+			MaterialOverride = _innerWall,
+			Position = ViewSpace.World(Center, WallThickness * 0.5f),
+		});
+		AddChild(new MeshInstance3D
+		{
+			Mesh = new TorusMesh
+			{
+				InnerRadius = OuterRadius - WallThickness * 0.5f,
+				OuterRadius = OuterRadius + WallThickness * 0.5f,
+				Rings = 16,
+				RingSegments = 64,
+			},
+			MaterialOverride = _outerWall,
+			Position = ViewSpace.World(Center, WallThickness * 0.5f),
+		});
 	}
+
+	private static StandardMaterial3D MakeMaterial() => new StandardMaterial3D { Roughness = 1f };
 }

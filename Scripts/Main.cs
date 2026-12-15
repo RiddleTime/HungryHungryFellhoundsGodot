@@ -7,9 +7,10 @@ namespace HungryHungryFellhounds;
 /// WIRING ONLY (Phase 1 split). The app state machine (Menu / Playing / Demo /
 /// GameOver, the beats, the menu flow) lives in AppFlow; the input router turns
 /// human input into PlayerCommands; the gameplay lives in the pure-C#
-/// MatchSimulation; the view adapters render. Main builds every piece, wires
-/// the events, and delegates the frame callbacks — no gameplay logic here.
-public partial class Main : Node2D
+/// MatchSimulation; the view adapters render (3D world since Phase 3a). Main
+/// builds every piece, wires the events, and delegates the frame callbacks —
+/// no gameplay logic here.
+public partial class Main : Node3D
 {
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
@@ -50,8 +51,10 @@ public partial class Main : Node2D
 
 		RegisterInput();
 
-		// Rendering options (smooth edges) load before the first draw.
+		// Rendering options (smooth edges = 3D MSAA) load before the first draw.
 		VisualOptions.Load();
+		ApplySmoothEdges();
+		VisualOptions.Changed += ApplySmoothEdges;
 		// Input-type options (control scheme) load before the first input use.
 		InputOptions.Load();
 
@@ -73,6 +76,19 @@ public partial class Main : Node2D
 		var arenaView = new ArenaView(_sim.Arena);
 		AddChild(arenaView);
 
+		// The 3D camera rig + lighting (Phase 3a): top-down 3/4 view framing
+		// the whole arena; also owns the screen -> arena unprojection the input
+		// router needs.
+		var cameraRig = new CameraRig(
+			ViewSpace.World(_sim.Arena.Center),
+			_sim.Arena.OuterRadius + 60f,
+			_sim.Arena.Center);
+		AddChild(cameraRig);
+
+		// The menu attract chase (Phase 3a): the stone + hound fly over the
+		// arena in the 3D world, visible through the menu backdrop.
+		AddChild(new MenuAttract(arenaView) { Name = "MenuAttract" });
+
 		// Procedural SFX: the audio listener is pinned to the arena centre.
 		_sfx = new Sfx { ListenerCenter = _sim.Arena.Center };
 		AddChild(_sfx);
@@ -80,7 +96,7 @@ public partial class Main : Node2D
 		_sim.HoundSpawn = _sim.Arena.Center;
 		_houndView = new FelhoundView(_sim) { Name = "Felhound" };
 		arenaView.AddChild(_houndView);
-		_houndView.GlobalPosition = _sim.HoundSpawn;
+		_houndView.GlobalPosition = ViewSpace.World(_sim.HoundSpawn);
 
 		// The UI adapters (Main's children — drawn over the arena).
 		var hud = new Hud();
@@ -104,8 +120,10 @@ public partial class Main : Node2D
 		var touchStick = new TouchStick();
 		AddChild(touchStick);
 
-		// The app state machine + the human input router.
-		_input = new InputRouter(_sim, touchStick, GetGlobalMousePosition);
+		// The app state machine + the human input router. Mouse input is
+		// unprojected through the camera onto the arena plane (Phase 3a).
+		_input = new InputRouter(_sim, touchStick,
+			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
 		_flow = new AppFlow(_sim, _config, _stats, _input, hud, menu, settings,
 			gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
 			_cli.DifficultyIndex);
@@ -119,7 +137,7 @@ public partial class Main : Node2D
 		_stoneView = new FelStoneView { Name = "FelStone" };
 		arenaView.AddChild(_stoneView);
 		_stoneView.State = _sim.Stone;
-		_stoneView.GlobalPosition = _sim.Stone.Position;
+		_stoneView.GlobalPosition = ViewSpace.World(_sim.Stone.Position);
 		_flow.StoneView = _stoneView;
 
 		hud.Setup(_flow.PlayerViews);
@@ -252,7 +270,16 @@ public partial class Main : Node2D
 	/// before a check's Quit and on tree exit — whichever runs first wins).
 	private void _flushTelemetry() => _sim?.Telemetry?.Flush();
 
-	public override void _ExitTree() => _flushTelemetry();
+	public override void _ExitTree()
+	{
+		VisualOptions.Changed -= ApplySmoothEdges;
+		_flushTelemetry();
+	}
+
+	/// Smooth edges (Phase 3a repurpose): the persisted setting now drives the
+	/// viewport's 3D MSAA instead of the old 2D circle feather.
+	private void ApplySmoothEdges() =>
+		GetViewport().Msaa3D = VisualOptions.Antialiased ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
 
 	public override void _PhysicsProcess(double delta)
 	{

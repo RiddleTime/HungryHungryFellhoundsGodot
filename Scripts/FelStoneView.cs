@@ -1,38 +1,38 @@
-using System.Collections.Generic;
 using Godot;
+using System.Collections.Generic;
 
 namespace HungryHungryFellhounds;
 
-/// The felstone VIEW: renders the hot-potato item. All gameplay state (held /
-/// flying, position, holder) lives in the simulation's SimStone; this node only
-/// draws it and owns the fel-energy pulse + the comet trail. Main syncs its
-/// position each frame.
+/// The felstone VIEW (Phase 3a — 3D): renders the hot-potato item. All
+/// gameplay state (held / flying, position, holder) lives in the simulation's
+/// SimStone; this node only renders it and owns the fel-energy pulse + the
+/// comet trail. AppFlow syncs its world position each frame.
 ///
-/// The trail is a luminous violet comet (additive blend): a smooth tapered
-/// streak with a bright head and a fading tail — the magical fell-stone look
-/// from the WC3 footage. The stone body stays fel-orange; only its head
-/// brightens while flying.
-public partial class FelStoneView : Node2D
+/// The trail is a luminous violet comet: a pool of small emissive spheres
+/// along the recent flight path, additive-blended so the layered samples
+/// brighten into a glow (the renderer-agnostic stand-in for the 2D tapered
+/// streak; the 3b ribbon/particle trail refines it). The stone body stays
+/// fel-orange; only its head brightens while flying.
+public partial class FelStoneView : Node3D
 {
 	public const float Radius = MatchSimulation.StoneRadius;
 
 	private float _pulse;
-	private CircleBlob _glow = null!;
-	private CircleBlob _headGlow = null!;
+	private MeshInstance3D _glow = null!;
+	private MeshInstance3D _headGlow = null!;
+	private StandardMaterial3D _bodyMaterial = null!;
+
 	private const int TrailPoints = 80;          // comet-trail sample count (smooth, long tail like the OG beam)
-	private readonly List<Vector2> _trail = [];  // recent global positions while flying
-	private bool _trailWanted;                   // redraw gate: is the trail currently shown?
+	private readonly List<Vector3> _trail = [];  // recent world positions while flying
+	private readonly List<MeshInstance3D> _trailDots = [];
+	private StandardMaterial3D _trailMaterial = null!;
 
 	public SimStone State { get; set; } = null!;
 
 	public override void _Ready()
 	{
-		// Additive blend so the trail's layered passes brighten into a glow.
-		// Godot 4 sets blend via a CanvasItemMaterial (no direct blend property
-		// on CanvasItem). Only this node's own _Draw (the trail) is additive;
-		// the stone's child blobs keep the normal blend.
-		Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 		BuildVisuals();
+		BuildTrailPool();
 	}
 
 	public override void _Process(double delta)
@@ -40,7 +40,7 @@ public partial class FelStoneView : Node2D
 		_pulse += (float)delta;
 		// Fel-energy pulse so the stone reads as "the attracted item".
 		float scale = 1f + 0.12f * Mathf.Sin(_pulse * 6f);
-		_glow.Scale = new Vector2(scale, scale);
+		_glow.Scale = new Vector3(scale, scale, scale);
 
 		bool flying = State != null && State.State == FelStoneState.Flying;
 		// Bright comet head while flying (a white-violet core over the orange body).
@@ -56,73 +56,108 @@ public partial class FelStoneView : Node2D
 			_trail.Clear();
 		}
 
-		// Trail redraw gate (the _Draw caching lesson): Godot caches _Draw output
-		// and moving the stone never re-invokes it. Queue a redraw EVERY frame while
-		// the trail is shown AND once when it turns off — otherwise the trail never
-		// draws (or a stale trail lingers after a catch).
-		bool wantsTrail = flying && _trail.Count >= 2;
-		if (wantsTrail != _trailWanted || wantsTrail)
+		UpdateTrail(flying);
+	}
+
+	/// Place the trail pool along the recent flight path: additive violet
+	/// spheres, shrinking toward the tail. Hidden entirely when not flying.
+	private void UpdateTrail(bool flying)
+	{
+		int count = flying ? _trail.Count : 0;
+		for (int i = 0; i < count; i++)
 		{
-			_trailWanted = wantsTrail;
-			QueueRedraw();
+			EnsureDot(i);
+			float t = (i + 1f) / count; // 0 at the tail -> 1 at the head
+			_trailDots[i].Position = _trail[i] - GlobalPosition;
+			float s = Mathf.Max(0.3f, t);
+			_trailDots[i].Scale = new Vector3(s, s, s);
+			_trailDots[i].Visible = true;
+		}
+		for (int i = count; i < _trailDots.Count; i++)
+		{
+			_trailDots[i].Visible = false;
 		}
 	}
 
-	// The comet tail: a smooth, tapered, glowing violet streak behind the flying
-	// stone — a soft halo + body + a bright core that whitens toward the head.
-	// Additive blending (set in _Ready) makes the layered passes luminous.
-	public override void _Draw()
+	private void EnsureDot(int index)
 	{
-		if (State == null || State.State != FelStoneState.Flying || _trail.Count < 2) return;
-		Vector2 head = GlobalPosition;
-		int n = _trail.Count;
-		for (int i = 0; i < n - 1; i++)
+		while (_trailDots.Count <= index)
 		{
-			float t = (i + 1f) / n; // 0 at the tail -> 1 at the head
-			Vector2 a = _trail[i] - head;
-			Vector2 b = _trail[i + 1] - head;
-
-			// Halo: wide, soft violet outer glow (faint at the tail, strong near head).
-			DrawLine(a, b, new Color(0.55f, 0.25f, 0.85f, 0.12f + 0.20f * t), 26f + 14f * t);
-			// Body: medium violet-magenta, clearly visible along the whole streak.
-			DrawLine(a, b, new Color(0.75f, 0.38f, 0.96f, 0.30f + 0.60f * t), 10f + 9f * t);
-			// Core: thin, brightening toward white at the head.
-			var core = new Color(
-				Mathf.Lerp(0.72f, 1.0f, t),
-				Mathf.Lerp(0.36f, 0.92f, t),
-				Mathf.Lerp(0.95f, 1.0f, t),
-				0.55f + 0.70f * t);
-			DrawLine(a, b, core, 4f + 5f * t);
+			_trailDots.Add(new MeshInstance3D
+			{
+				Mesh = new SphereMesh { Radius = 2.5f, Height = 5f },
+				MaterialOverride = _trailMaterial,
+				Visible = false,
+			});
+			AddChild(_trailDots[^1]);
 		}
 	}
 
 	private void BuildVisuals()
 	{
-		_glow = new CircleBlob
+		// Additive-blended glow ring around the stone body (fel-orange halo).
+		_glow = new MeshInstance3D
 		{
-			Color = new Color(0.95f, 0.45f, 0.1f, 0.4f),
-			Radius = Radius + 8f,
+			Mesh = new SphereMesh { Radius = Radius + 8f, Height = (Radius + 8f) * 2f },
+			MaterialOverride = new StandardMaterial3D
+			{
+				AlbedoColor = new Color(0.95f, 0.45f, 0.1f, 0.4f),
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+			},
+			Position = new Vector3(0f, Radius, 0f),
 		};
 		AddChild(_glow);
-		AddChild(new CircleBlob
+
+		_bodyMaterial = new StandardMaterial3D
 		{
-			Color = new Color(0.9f, 0.55f, 0.2f),
-			Radius = Radius,
+			AlbedoColor = new Color(0.9f, 0.55f, 0.2f),
+			EmissionEnabled = true,
+			Emission = new Color(0.5f, 0.25f, 0.1f),
+		};
+		AddChild(new MeshInstance3D
+		{
+			Mesh = new SphereMesh { Radius = Radius, Height = Radius * 2f },
+			MaterialOverride = _bodyMaterial,
+			Position = new Vector3(0f, Radius, 0f),
 		});
-		AddChild(new CircleBlob
+		AddChild(new MeshInstance3D
 		{
-			Color = new Color(1f, 0.85f, 0.5f, 0.8f),
-			Radius = Radius * 0.4f,
-			Offset = new Vector2(-Radius * 0.3f, -Radius * 0.3f),
+			Mesh = new SphereMesh { Radius = Radius * 0.4f, Height = Radius * 0.8f },
+			MaterialOverride = new StandardMaterial3D
+			{
+				AlbedoColor = new Color(1f, 0.85f, 0.5f),
+				EmissionEnabled = true,
+				Emission = new Color(0.6f, 0.5f, 0.3f),
+			},
+			Position = new Vector3(-Radius * 0.3f, Radius * 1.4f, -Radius * 0.3f),
 		});
-		// Bright comet head (white-violet core), shown only while flying — sits
-		// on top of the orange body so the stone reads as a glowing comet head.
-		_headGlow = new CircleBlob
+		// Bright comet head (white-violet core), shown only while flying.
+		_headGlow = new MeshInstance3D
 		{
-			Color = new Color(0.9f, 0.72f, 1.0f, 0.9f),
-			Radius = Radius * 0.55f,
+			Mesh = new SphereMesh { Radius = Radius * 0.55f, Height = Radius * 1.1f },
+			MaterialOverride = new StandardMaterial3D
+			{
+				AlbedoColor = new Color(0.9f, 0.72f, 1.0f),
+				EmissionEnabled = true,
+				Emission = new Color(0.9f, 0.72f, 1.0f),
+			},
 			Visible = false,
+			Position = new Vector3(0f, Radius, 0f),
 		};
 		AddChild(_headGlow);
+	}
+
+	private void BuildTrailPool()
+	{
+		_trailMaterial = new StandardMaterial3D
+		{
+			AlbedoColor = new Color(0.75f, 0.38f, 0.96f),
+			EmissionEnabled = true,
+			Emission = new Color(0.6f, 0.3f, 0.8f),
+			Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+		};
 	}
 }

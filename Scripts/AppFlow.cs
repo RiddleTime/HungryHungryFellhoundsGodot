@@ -152,7 +152,7 @@ public sealed class AppFlow
 			Vector2 spawn = ringCenter + new Vector2(
 				Mathf.Cos(angle) * ringRadius,
 				Mathf.Sin(angle) * ringRadius);
-			view.GlobalPosition = spawn;
+			view.GlobalPosition = ViewSpace.World(spawn);
 			state.Position = spawn;
 
 			PlayerViews.Add(view);
@@ -693,15 +693,16 @@ public sealed class AppFlow
 	// ---------- View sync ----------
 
 	/// Sync the view adapters from the simulation state (positions only — the
-	/// views own their own visual animation in their _Process/_Draw).
+	/// views own their own visual animation in their _Process). The sim (x, y)
+	/// maps to world (x, 0, y) at this boundary (Phase 3a).
 	public void SyncViews()
 	{
 		for (int i = 0; i < PlayerViews.Count; i++)
 		{
-			PlayerViews[i].GlobalPosition = _sim.Players[i].Position;
+			PlayerViews[i].GlobalPosition = ViewSpace.World(_sim.Players[i].Position);
 		}
-		_houndView.GlobalPosition = _sim.Hound.Position;
-		StoneView.GlobalPosition = _sim.Stone.Position;
+		_houndView.GlobalPosition = ViewSpace.World(_sim.Hound.Position);
+		StoneView.GlobalPosition = ViewSpace.World(_sim.Stone.Position);
 		StoneView.Visible = _sim.Stone.Visible;
 	}
 }
