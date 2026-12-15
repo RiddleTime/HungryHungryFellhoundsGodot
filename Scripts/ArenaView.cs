@@ -91,14 +91,16 @@ public partial class ArenaView : Node3D
 
 		// Wall rings: torus tubes at both circle edges, protruding above the
 		// floors (the wall reads as a raised rim from the 3/4 camera).
+		// `Rings` = slices around the major circle (the visible circular edge);
+		// `RingSegments` = the tube cross-section.
 		AddChild(new MeshInstance3D
 		{
 			Mesh = new TorusMesh
 			{
 				InnerRadius = InnerRadius - WallThickness * 0.5f,
 				OuterRadius = InnerRadius + WallThickness * 0.5f,
-				Rings = 16,
-				RingSegments = 64,
+				Rings = 64,
+				RingSegments = 16,
 			},
 			MaterialOverride = _innerWall,
 			Position = ViewSpace.World(Center, WallThickness * 0.5f),
@@ -109,8 +111,8 @@ public partial class ArenaView : Node3D
 			{
 				InnerRadius = OuterRadius - WallThickness * 0.5f,
 				OuterRadius = OuterRadius + WallThickness * 0.5f,
-				Rings = 16,
-				RingSegments = 64,
+				Rings = 64,
+				RingSegments = 16,
 			},
 			MaterialOverride = _outerWall,
 			Position = ViewSpace.World(Center, WallThickness * 0.5f),
