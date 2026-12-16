@@ -207,15 +207,16 @@ public partial class Hud : CanvasLayer
 	}
 
 	/// Replay duration bar (top-centre): orange fill = elapsed fraction of the
-	/// recorded match, text = "REPLAY m:ss / m:ss" (physics ticks at 60/s).
-	public void SetReplayProgress(long elapsedTicks, long totalTicks)
+	/// recorded match, text = "REPLAY m:ss / m:ss" (+ speed / PAUSED marker).
+	public void SetReplayProgress(long elapsedTicks, long totalTicks, int speed, bool paused)
 	{
 		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_replayBar.Position = new Vector2(size.X / 2f - 280f, 60f);
 		double frac = totalTicks > 0 ? Mathf.Clamp(elapsedTicks / (double)totalTicks, 0d, 1d) : 0d;
 		_replayFill.Size = new Vector2((float)frac * 552f, 10f);
+		string suffix = paused ? "  ·  PAUSED" : speed > 1 ? $"  ·  {speed}x" : "";
 		_replayTimeLabel.Text =
-			$"REPLAY  {FormatElapsed(elapsedTicks)} / {FormatElapsed(totalTicks)}";
+			$"REPLAY  {FormatElapsed(elapsedTicks)} / {FormatElapsed(totalTicks)}{suffix}";
 		_replayBar.Visible = true;
 	}
 
