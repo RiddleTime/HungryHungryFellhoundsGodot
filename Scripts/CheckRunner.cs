@@ -137,11 +137,18 @@ public sealed class CheckRunner(
 	/// time, so a wall-clock budget under-advances the sim and flakes).
 	private static int TickBudget(float seconds) => (int)Math.Round(seconds * TicksPerSecond);
 
+	/// Set by Main the moment a replay re-run leaves the Replay state (the
+	/// match ended): the replay check then finishes at the TRUE end — a
+	/// faithful re-run ends BEFORE the DurationSeconds+5 budget and the
+	/// frozen sim would never burn it (no verdict printed).
+	public bool ReplayMatchEnded { get; set; }
+
 	/// Quit code when a check's game-time budget elapsed, else null.
 	public int? TryFinish(float elapsedGameTime)
 	{
 		int ticks = _tickCount;
-		if (replay is not null && ticks >= TickBudget(replay.DurationSeconds + 5f))
+		if (replay is not null &&
+			(ReplayMatchEnded || ticks >= TickBudget(replay.DurationSeconds + 5f)))
 		{
 			return RunReplay() ? 0 : 1;
 		}

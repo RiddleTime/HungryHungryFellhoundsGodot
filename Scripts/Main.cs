@@ -300,6 +300,13 @@ public partial class Main : Node3D
 		float dt = (float)delta;
 		_checkElapsed += dt;
 
+		// A replay re-run that already left the Replay state (the match ended)
+		// finishes NOW — see CheckRunner.ReplayMatchEnded.
+		if (_cli.ReplayPath is not null && _flow.State != GameState.Replay)
+		{
+			_checks.ReplayMatchEnded = true;
+		}
+
 		// Headless check budgets live in CheckRunner; it owns the exit codes.
 		int? exitCode = _checks.TryFinish(_checkElapsed);
 		if (exitCode.HasValue)

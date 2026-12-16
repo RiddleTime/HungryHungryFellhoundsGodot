@@ -811,6 +811,13 @@ public sealed class AppFlow
 		_gameOverOverlay.Setup("GAME OVER", subtitle, rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
+		if (_inReplay && _replayFeed is not null)
+		{
+			// Replay fidelity telemetry: the re-run's end tick vs the recorded
+			// length — equal means the re-run reproduced the match exactly.
+			GD.Print($"[replay] end: elapsed={_replayFeed.Elapsed(_sim.TickIndex)} ticks, " +
+				$"recorded={_replayTotalTicks}");
+		}
 	}
 
 	/// Game-over stats table rows: one per contestant — the winner (the survivor
