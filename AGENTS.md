@@ -142,10 +142,13 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.6`
-(released 2026-12-16 via PR #53 dev→main -> tag `v0.7.2.6`, release run
-49700899546; 2 zips, prerelease=False). Batch: docs + release-notes sync
-(menu `P` cycles 2-8 players, default 4; demo entry ENTER/WATCH DEMO — the
+**Current state snapshot (update when it changes):** version `0.7.2.7`
+(released 2026-12-16 via PR dev→main -> tag `v0.7.2.7`; release published:
+2 zips, prerelease=False). Batch: replay playback controls — pause (Space),
+seek +/-10s (A/D), speed 1x/2x/4x (F), restart (R) + on-screen button bar
+(mouse/touch); seek fix: FastForward advances the beat (ProcessBeat) so
+seeks land mid-match instead of stuck at the round intro. Earlier: docs +
+release-notes sync (menu `P` cycles 2-8 players, default 4; demo entry ENTER/WATCH DEMO — the
 25 s idle auto-demo was removed in v0.6.6.1). Earlier: CI actions upgraded to
 node24-targeting majors (checkout v7, setup-dotnet v6, cache v6,
 upload-artifact v7, download-artifact v8) — clears the Node 20 deprecation
