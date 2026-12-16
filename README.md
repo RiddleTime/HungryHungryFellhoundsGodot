@@ -20,7 +20,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 
 ## How to play
 
-- Up to **8 contestants** (4 by default — cycle in the menu with `P`, or
+- Up to **8 contestants** (4 by default — menu `P` cycles 2–8, CLI
   `--players 1..8`) in a true-circle arena with a hound-only band beyond the
   wall.
 - Each round opens with a **3-2-1 countdown**: everyone picks a position while

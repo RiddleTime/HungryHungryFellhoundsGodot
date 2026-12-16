@@ -251,7 +251,7 @@ jobs:
             echo "chases whoever carries it."
             echo ""
             echo "### How to play"
-            echo "- Up to **8 contestants** (4 by default — menu \`P\` or \`--players\`); a random survivor starts each round holding the **felstone**."
+            echo "- Up to **8 contestants** (4 by default; menu \`P\` cycles 2-8, \`--players\` 1-8); a random survivor starts each round holding the **felstone**."
             echo "- Each round opens with a **3-2-1 countdown**: pick your position while the hound waits; the carrier is revealed at GO."
             echo "- The felhound chases the carrier (it aims at the stone itself) and is faster than any runner."
             echo "- **Pass** (SPACE / left click / PASS pad) to redirect the hound; sling it by passing at the last moment."
@@ -259,7 +259,7 @@ jobs:
             echo "- Every throw starts a **1.1 s pass cooldown**: the carrier cannot pass again while the countdown ring runs - run and hope it ends."
             echo "- A bite burns a life; 3 lives each; **last-man-standing** - no round timer."
             echo "- Desktop: WASD/arrows or mouse-follow + SPACE/left-click + E/right-click to blink. Touch: move stick + PASS + BLINK pads."
-            echo "- All-AI **demo mode**: press ENTER in the menu (or wait 25 s) to watch the AI train."
+            echo "- All-AI **demo mode**: press ENTER (or WATCH DEMO) in the menu to watch the AI play."
             echo ""
             # One line per commit: subject + short sha + the #<PR> that
             # carried it (GitHub auto-links #refs on the release page).
