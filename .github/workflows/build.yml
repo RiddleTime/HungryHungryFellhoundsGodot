@@ -37,15 +37,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('HungryHungryFellhounds.csproj') }}
@@ -64,7 +64,7 @@ jobs:
 
       - name: Cache Godot editor
         id: editor-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: godot-bin
           key: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-mono
@@ -118,15 +118,15 @@ jobs:
             output: build/linux/HungryHungryFellhounds.x86_64
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('HungryHungryFellhounds.csproj') }}
@@ -134,7 +134,7 @@ jobs:
 
       - name: Cache Godot editor
         id: editor-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: godot-bin
           key: ${{ runner.os }}-godot-editor-${{ env.GODOT_VERSION }}-mono
@@ -158,7 +158,7 @@ jobs:
           echo "GODOT_EXEC=$GODOT_EXEC" >> "$GITHUB_ENV"
 
       - name: Cache export templates
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: templates-cache
         with:
           # NOTE: the mono editor looks for templates under 4.8.stable.mono
@@ -205,7 +205,7 @@ jobs:
           test -s "fellhounds-${{ matrix.name }}.zip"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fellhounds-${{ matrix.name }}
           path: fellhounds-${{ matrix.name }}.zip
