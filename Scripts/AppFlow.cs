@@ -93,6 +93,9 @@ public sealed class AppFlow
 	private ReplayFeeder? _replayFeed;
 	/// Total recorded ticks of the watched replay (duration-bar denominator).
 	private long _replayTotalTicks;
+	/// True when the CLI pinned a seed (--seed): that seed stays fixed for
+	/// every match; otherwise each recorded match gets a fresh one.
+	private readonly bool _seedFromCli;
 	/// True while watching a recorded replay.
 	private bool _inReplay;
 	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
@@ -126,6 +129,7 @@ public sealed class AppFlow
 	{
 		_sim = sim;
 		_config = config;
+		_seedFromCli = config.Seed is not null;
 		_stats = stats;
 		_input = input;
 		_hud = hud;
@@ -440,19 +444,20 @@ public sealed class AppFlow
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
 		_sim.Players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
 
-		// Replay recording (Phase 1): every non-demo match records its HUMAN
-		// commands. Recorded matches are seeded BY CONSTRUCTION: assign a seed
+		// Replay recording (Phase 1): every match records its HUMAN commands
+		// (headless checks excluded — the determinism runs stay file-clean).
+		// Demo matches record too: an all-AI match re-runs from its seed with
+		// zero recorded commands, so its replay reproduces exactly.
+		// Recorded matches are seeded BY CONSTRUCTION: assign a seed
 		// when none was given and start EVERY recorded match from a fresh seeded
 		// RNG, so the re-run (fresh Random(seed)) reproduces every RNG site.
 		_recorder = null;
 		_sim.Recorder = null;
-		if (!demo)
+		if (_config.Mode != RuntimeMode.HeadlessCheck)
 		{
-			if (_config.Seed is null)
-			{
-				_config.Seed = Random.Shared.Next();
-			}
-			_config.Rng = new Random(_config.Seed.Value);
+			int seed = _seedFromCli ? _config.Seed ?? 0 : Random.Shared.Next();
+			_config.Seed = seed;
+			_config.Rng = new Random(seed);
 			_recorder = new ReplayRecorder(_sim, _config);
 			_sim.Recorder = _recorder;
 		}
@@ -733,21 +738,13 @@ public sealed class AppFlow
 					}
 					break;
 				}
-				// Replays list open: arrows move the pick, Space plays it,
-				// Esc backs out (mouse / touch: click the buttons).
+				// Replays list open: Space plays the newest, Esc backs out
+				// (mouse / touch: click the buttons).
 				if (_replayList.Visible)
 				{
 					if (Input.IsActionJustPressed("to_menu"))
 					{
 						CloseReplayList();
-					}
-					else if (Input.IsActionJustPressed("move_up"))
-					{
-						_replayList.SelectUp();
-					}
-					else if (Input.IsActionJustPressed("move_down"))
-					{
-						_replayList.SelectDown();
 					}
 					else if (Input.IsActionJustPressed("pass_p1"))
 					{
