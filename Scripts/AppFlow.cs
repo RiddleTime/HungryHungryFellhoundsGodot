@@ -216,6 +216,7 @@ public sealed class AppFlow
 	private void HideMenu()
 	{
 		_menu.Visible = false;
+		_replayList.Visible = false; // the replays list rides on top of the menu
 		_menuAttract.Visible = false;
 		SetMatchEntitiesVisible(true);
 		_arenaView.Visible = true;
