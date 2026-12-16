@@ -1,0 +1,102 @@
+# Plan — Replay System (save a match, watch it again from the menu)
+
+Let a finished match be saved as a replay file and re-watched from the menu,
+**including future multiplayer matches**. Built on the existing seams, not new
+machinery: the command queue, the seeded sim, and the game-over stats table.
+
+## Decisions (locked, 2026-12-16, user-confirmed)
+
+| Topic | Decision | Notes |
+|---|---|---|
+| Approach | **Input-log replay** — record HUMAN `PlayerCommand`s only; replay re-runs the real `MatchSimulation` | The sim is pure-C#, fixed-step, seeded-RNG → deterministic re-run. AI re-decides identically, so AI commands are NOT recorded. Files stay tiny (a few KB solo, tens of KB multiplayer). All beats/SFX/stats work for free because the replay runs the real sim. |
+| Rejected alternative | Snapshot-stream recording (`SimSnapshot` ~30 Hz) | Bigger files, needs a separate playback path and snapshot extension (charge/flash/echo state). Fallback ONLY if the determinism check fails. |
+| Seam | Record human commands at the command seam: enqueue (solo human router) + `MatchSimulation.ApplyInput` (every remote human command in Phase 5 multiplayer) | Multiplayer-ready for free — the host's log is just commands + config; playback is local, no netcode. |
+| Save mode | **"Auto-save replays" setting, ON by default** → saves automatically at game over. When OFF, the game-over screen asks "Save replay?" (Space = save). | Setting persisted like the other options (SettingsScreen). |
+| Storage | `user://replays/<timestamp>.bin`; keep last **20**, oldest evicted | Tiny files; listing needs date/players/winner/duration. |
+| Playback | New `GameState.Replay` — feed recorded commands per tick, live input ignored except exit; stats table at the end, then back to menu | Reuses the GameOver overlay + stats rows. |
+| Verification | `--replay=PATH` headless mode + a determinism check: record a short match, replay it in a fresh sim instance, assert final stats match | Guards determinism in CI; if it ever fails, fall back to snapshot recording. |
+
+## Replay file format (`user://replays/<timestamp>.bin`)
+
+- Header: format version; `MatchConfig` essentials (player count, names/colors,
+  difficulty index, lives, seed, arena variant, flags such as instant-pass);
+  recorded final per-player stats (verification + menu listing).
+- Body: tick-stamped human commands — reuse `PlayerCommand.WriteTo` (already
+  binary-serializable). Dedupe no-ops (unchanged move vector + no pass/blink
+  request) so files stay small.
+
+## Phases
+
+### Phase 1 — Recording  (Complete)
+- [x] `ReplayRecorder` attached to `MatchSimulation`: capture human commands
+      only (enqueue for the solo human; `ApplyInput` for remote humans).
+- [x] Dedupe no-op commands (unchanged move + no pass/blink) — files stay tiny.
+- [x] Record continuously in memory during any live match; write the file at
+      game over (auto-save ON, or on the game-over confirm when OFF).
+- [x] "Auto-save replays" toggle in SettingsScreen, ON by default, persisted.
+
+### Phase 2 — Playback + menu UI  (Complete)
+- [x] `--replay=PATH` CLI flag → headless replay mode (also used by the check).
+- [x] New `GameState.Replay`: rebuild the match from the header config, feed
+      recorded commands per tick; ignore live input except exit. Countdown,
+      bite-message beat, victory beat, SFX and the stats table all work via
+      the real sim; stats at game over → Esc back to menu.
+- [x] Menu "Replays" entry (new input action) → list screen (date, players,
+      winner, duration per file) → pick → plays. Keep last 20, evict oldest.
+- [x] New input actions bound on keyboard, mouse AND touch paths (repo rule).
+
+### Phase 3 — Verification  (in progress — live playtest pending)
+- [x] Determinism check: a gameplay-check run records its own match, replays
+      it in a fresh sim instance, asserts identical final stats.
+- [x] Standard baseline before every commit/push (run after the batch).
+- [ ] Live playtest: play a match, watch it replayed from the menu (console
+      launch, no auto-kill); confirm the replay matches what was played.
+
+### Phase 4 — Docs  (Complete)
+- [x] README: replay section (how to save/watch, the auto-save setting).
+- [ ] PLAN.md status line when the batch ships.
+
+### Phase 5 — Ship (ALWAYS ask before releasing)
+- [ ] Commit small steps as they land; batch into ONE PR dev→main, one CI run.
+- [ ] ASK the user before cutting the release; small bump for this batch size.
+- [ ] Bump BOTH version fields (csproj `<Version>` + project.godot
+      `config/version`) before the PR; tag on main via API after green CI.
+- [ ] Confirm release publishes both zips (prerelease=False).
+
+## Phase summaries
+
+**Phase 1 (recording).** `Scripts/Replay/ReplayRecorder.cs` hooks
+`MatchSimulation.EnqueueCommand` + `ApplyInput` (the command seam), filtering
+`IsHuman` — AI commands are never recorded (the re-run re-decides them from
+the seeded RNG). Unchanged pure-move commands are dropped; the playback holds
+the last steer. Recorded matches are seeded BY CONSTRUCTION (StartGame assigns
+a fresh seed + fresh RNG per recorded match). `ReplayOptions` persists
+auto-save (ON default) in `user://replay.json`; SettingsScreen gained a Replays
+category.
+
+**Phase 2 (playback + UI).** `GameState.Replay` + `ReplayFeeder` (synthesizes
+the held move per tick — dedup-safe). `AppFlow.StartReplay` rebuilds the match
+from the header (seeded RNG, recorded profile/flags/players) and feeds recorded
+commands at the human-router's feed point. Menu REPLAYS button (`R`) →
+`ReplayListScreen` (date/players/winner/duration; click, or arrows + Space).
+`--replay=PATH` headless re-run. Beats (countdown / bite message / victory)
+moved to PHYSICS TICKS (`AppFlow.ProcessBeat`) so the re-run aligns at any
+headless pacing — identical to frame timing at 60 fps live.
+
+**Phase 3 (verification, partial).** The gameplay check now re-runs its own
+recorded match in a fresh sim (`ReplayHarness.Verify`) and asserts identical
+final stats — gated in CI (3 consecutive runs PASS). Unit tests cover dedupe,
+held-move synthesis and an end-to-end record→replay determinism round-trip
+(7/7 PASS). Baseline: physics / gameplay / catch / demo checks all PASS.
+REMAINING: the live playtest (play a match, watch its replay from the menu).
+
+**Phase 4 (docs).** README gained the Replays section, the menu/CLI entries
+and the structure listing. PLAN.md status line lands with the ship.
+
+## For Future Agents
+
+Mark `- [x]` as items land; write a phase summary when done. The replay format
+is versioned in its header — never break old-format files silently; bump the
+format version if the command layout changes. Multiplayer (Phase 5 of the
+3D-multiplayer roadmap) needs NO replay changes: human commands already arrive
+via `ApplyInput`, which the recorder hooks.

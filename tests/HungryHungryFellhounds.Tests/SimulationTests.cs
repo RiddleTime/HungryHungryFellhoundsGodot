@@ -137,4 +137,139 @@ public sealed class SimulationTests
 		sim.Brain.Steer(carrier, 1f / 60f);
 		Assert.Equal(1, passes);
 	}
+
+	// ---------- Replay system (input-log replay) ----------
+
+	/// The recorder drops unchanged pure-move commands (the playback holds the
+	/// last steer) but ALWAYS records pass / blink requests, and stamps ticks
+	/// relative to match start.
+	[Fact]
+	public void RecorderDropsUnchangedMovesAndKeepsRequests()
+	{
+		var config = new MatchConfig { PlayerCount = 2, Rng = new Random(1), Seed = 1 };
+		var sim = new MatchSimulation(config, new MatchStats());
+		sim.AddPlayer(new SimPlayer { Index = 0, IsHuman = true });
+		sim.AddPlayer(new SimPlayer { Index = 1 });
+		var recorder = new ReplayRecorder(sim, config);
+
+		Vector2 a = new Vector2(1f, 0f);
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, Move = a, Tick = 0 });
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, Move = a, Tick = 1 }); // unchanged -> dropped
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, PassRequested = true, Tick = 2 }); // kept
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, Move = a, Tick = 3 }); // unchanged after a pass -> dropped
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, Move = new Vector2(0f, 1f), Tick = 4 }); // changed -> kept
+
+		var data = recorder.Build();
+		Assert.Equal(3, data.Commands.Count);
+		Assert.Equal(0, data.Commands[0].Tick); // relative to match start
+		Assert.Equal(2, data.Commands[1].Tick);
+		Assert.Equal(4, data.Commands[2].Tick);
+		Assert.True(data.Commands[1].PassRequested);
+	}
+
+	/// The feeder synthesizes the HELD move for ticks without a recorded move
+	/// command — the dedup-safe re-run keeps the contestant running.
+	[Fact]
+	public void FeederHoldsTheLastMoveForTicksWithoutARecord()
+	{
+		var config = new MatchConfig { PlayerCount = 2, Rng = new Random(1), Seed = 1 };
+		var sim = new MatchSimulation(config, new MatchStats());
+		sim.AddPlayer(new SimPlayer { Index = 0, IsHuman = true });
+		sim.AddPlayer(new SimPlayer { Index = 1 });
+		sim.HoundSpawn = sim.Arena.Center;
+		sim.StartRound();
+
+		var recorder = new ReplayRecorder(sim, config);
+		Vector2 a = new Vector2(1f, 0f);
+		recorder.Record(new PlayerCommand { PlayerIndex = 0, Move = a, Tick = 0 });
+		// Ticks 1-2: unchanged move -> the recorder drops them; the feeder must
+		// hold the steer (otherwise the contestant decelerates to a stop).
+		var feeder = new ReplayFeeder(recorder.Build().Commands, [0], 0, 2);
+		feeder.Feed(sim);
+		sim.Tick(1f / 60f);
+		feeder.Feed(sim);
+		sim.Tick(1f / 60f);
+		feeder.Feed(sim);
+		sim.Tick(1f / 60f);
+
+		Assert.True(sim.Players[0].Velocity.X > 0f,
+			$"the held steer did not persist (velocity {sim.Players[0].Velocity})");
+	}
+
+	/// End-to-end determinism: a match with a scripted human contestant is
+	/// recorded, re-run in a fresh sim through the harness, and the final stats
+	/// must match EXACTLY (the input-log replay's foundation, gated in CI).
+	[Fact]
+	public void RecordedMatchReplaysDeterministically()
+	{
+		var config = new MatchConfig
+		{
+			Mode = RuntimeMode.HeadlessCheck,
+			Rng = new Random(99),
+			Seed = 99,
+			Difficulty = AiProfile.Normal,
+			PlayerCount = 2,
+			RoundTimeLimit = 8f,
+			OgFidelity = true,
+		};
+		var sim = new MatchSimulation(config, new MatchStats());
+		sim.TeleportEnabled = false;
+		sim.AddPlayer(new SimPlayer { Index = 0, Name = "You", IsHuman = true, Profile = AiProfile.Normal });
+		sim.AddPlayer(new SimPlayer { Index = 1, Name = "Rival", Profile = AiProfile.Normal });
+		sim.HoundSpawn = sim.Arena.Center;
+
+		var recorder = new ReplayRecorder(sim, config);
+		sim.Recorder = recorder;
+		sim.ResetMatch();
+		sim.StartRound();
+		sim.Hound.Mode = sim.ResolveHoundMode();
+
+		// Mirror the headless flow's beats exactly (the harness does the same).
+		float intro = config.RoundIntroDuration;
+		float victory = 0f;
+		const float dt = 1f / 60f;
+		sim.Bitten += (_, _) =>
+		{
+			int survivors = sim.Players.Count(p => !p.Eliminated);
+			if (survivors <= 1)
+			{
+				sim.BitesEnabled = false;
+				victory = Balance.VictoryBeatSeconds;
+			}
+			else
+			{
+				sim.StartRound();
+				sim.Hound.Mode = sim.ResolveHoundMode();
+				intro = config.RoundIntroDuration;
+			}
+		};
+
+		for (int t = 0; t < 400; t++)
+		{
+			if (victory > 0f)
+			{
+				victory -= dt;
+				if (victory <= 0f) break;
+			}
+			else if (intro > 0f)
+			{
+				intro -= dt;
+				if (intro <= 0f) sim.BeginPlay();
+			}
+			// Scripted human: run right; request a pass every 30 ticks.
+			var cmd = new PlayerCommand
+			{
+				PlayerIndex = 0,
+				Move = new Vector2(1f, 0f),
+				PassRequested = t % 30 == 0,
+				Tick = sim.TickIndex,
+			};
+			sim.EnqueueCommand(cmd);
+			sim.Tick(dt);
+		}
+		sim.FinalizeStats();
+
+		ReplayData data = recorder.Build();
+		Assert.Empty(ReplayHarness.Verify(data));
+	}
 }

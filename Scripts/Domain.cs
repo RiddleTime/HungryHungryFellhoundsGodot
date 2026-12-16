@@ -10,6 +10,9 @@ public enum GameState
 	Menu,
 	Playing,
 	Demo,
+	/// Watching a recorded replay: the real sim re-runs the recorded human
+	/// commands (live input ignored except exit). See Scripts/Replay/.
+	Replay,
 	GameOver,
 }
 
