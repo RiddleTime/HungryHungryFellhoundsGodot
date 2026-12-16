@@ -171,7 +171,7 @@ public partial class Main : Node3D
 		menu.PlayersRequested += _flow.CyclePlayers;
 		menu.SettingsRequested += _flow.OpenSettings;
 		menu.ReplaysRequested += _flow.OpenReplayList;
-		menu.QuitRequested += () => GetTree().Quit();
+		menu.QuitRequested += () => QuitClean();
 		menu.SetHint(InputOptions.ControlsText(InputOptions.Mode));
 		_flow.SyncMenuLabels();
 
@@ -293,12 +293,25 @@ public partial class Main : Node3D
 		int? exitCode = _checks.TryFinish(_checkElapsed);
 		if (exitCode.HasValue)
 		{
-			_flushTelemetry();
-			GetTree().Quit(exitCode.Value);
+			QuitClean(exitCode.Value);
 			return;
 		}
 
 		_flow.Process(dt);
+	}
+
+	/// Clean exit: force a collection so the C# finalizers free their native
+	/// references WHILE the engine is still alive. Without this, a finalizer can
+	/// run after the engine tears down and hit a dead binding — the intermittent
+	/// "Leaked unsafe reference" flood + the mono `script_bindings.is_empty()`
+	/// FATAL that crashes the process with a non-zero exit (a CI flake). Forcing
+	/// collection before Quit drains those finalizers up front.
+	private void QuitClean(int code = 0)
+	{
+		_flushTelemetry();
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GetTree().Quit(code);
 	}
 
 	/// Mouse input: a left click PASSES and a right click TELEPORTS during play.
