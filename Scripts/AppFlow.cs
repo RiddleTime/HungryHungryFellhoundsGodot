@@ -390,6 +390,15 @@ public sealed class AppFlow
 		// Rebuild the contestants with the recorded names/colors.
 		RebuildContestants(data.PlayerTable());
 
+		// The re-run steers EXACTLY the recorded humans: headless replay mode
+		// would otherwise make player 0 AI — its AI rolls consume the RNG stream
+		// (diverging every later RNG site) AND double-steer over the recorded
+		// commands. Demo recordings have no humans: pure seeded re-run.
+		for (int i = 0; i < _sim.Players.Count; i++)
+		{
+			_sim.Players[i].IsHuman = data.HumanIndices.Contains(i);
+		}
+
 		_state = GameState.Replay;
 		HideMenu();
 		_gameOverOverlay.HideOverlay();
