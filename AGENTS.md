@@ -142,9 +142,12 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.8`
-(released 2026-12-16 via PR dev→main -> tag `v0.7.2.8`; release published:
-2 zips, prerelease=False). Batch: replay playback controls — pause (Space),
+**Current state snapshot (update when it changes):** version `0.7.2.9`
+(released 2026-12-16 via PR dev→main -> tag `v0.7.2.9`; release published:
+2 zips, prerelease=False). Batch: replays list per-row X delete +
+scrollable row area; re-run steers exactly the recorded humans (IsHuman
+from HumanIndices — no AI double-steer divergence). Earlier: replay playback
+controls — pause (Space),
 seek +/-10s (A/D), speed 1x/2x/4x (F), restart (R) + on-screen button bar
 (mouse/touch); fixes: FastForward advances the beat (seeks land mid-match),
 per-frame HUD update restored in the replay state (GO! auto-clear +
