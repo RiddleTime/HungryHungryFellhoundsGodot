@@ -142,12 +142,15 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.4`
-(released 2026-12-16 via PR dev→main -> tag `v0.7.2.4`; release published:
-2 zips, prerelease=False). Batch: demo matches record replays too (seeded
-all-AI re-runs) + fresh seed per match unless `--seed` pinned it; replays
-list dropped the ▶ marker/W-S pick (click/tap to play, Space = newest,
-Esc back). Earlier still: replay-viewer polish — min menu players 2
+**Current state snapshot (update when it changes):** version `0.7.2.5`
+(released 2026-12-16 via PR #52 dev→main -> tag `v0.7.2.5`, release run
+49697979791; 2 zips, prerelease=False). Batch: CI actions upgraded to
+node24-targeting majors (checkout v7, setup-dotnet v6, cache v6,
+upload-artifact v7, download-artifact v8) — clears the Node 20 deprecation
+warnings in both workflows; don't revert pins to v4. Earlier still: demo
+matches record replays too (seeded all-AI re-runs) + fresh seed per match
+unless `--seed` pinned it; replays list dropped the ▶ marker/W-S pick
+(click/tap to play, Space = newest, Esc back). Earlier: replay-viewer polish — min menu players 2
 (cycle wraps 8→2), fix replays list lingering when a replay is picked
 (`HideMenu` hides the list layer), replay duration bar (top-centre plate,
 elapsed/total m:ss per tick). Earlier: input-log replay system (`plans/replay-system.plan`,
@@ -274,7 +277,10 @@ check budgets are settled at 6 s / 30 s / 20 s / 40 s game time, counted in
 PHYSICS TICKS (true game time — settled 2026-12-11 during the 4.8 migration;
 don't revert to wall-clock budgets or the old 3/22/30 numbers); export template
 paths (`4.8.stable.mono`); mono binary discovery; release-notes generation (all
-working since v0.0.0.0/v0.0.0.1). Patching release bodies: send ASCII-only (the ×
+working since v0.0.0.0/v0.0.0.1); CI action pins are node24 majors (checkout v7,
+setup-dotnet v6, cache v6, upload-artifact v7, download-artifact v8 — verified
+`runs.using: node24` on 2026-12-16); don't revert to v4 pins. Patching release
+bodies: send ASCII-only (the ×
 character breaks the PS request encoding → 400). Don't push tags from `dev`; don't
 open a PR whose head isn't CI-verified; don't run more than one full CI round per batch.
 
