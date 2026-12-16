@@ -142,9 +142,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.5`
-(released 2026-12-16 via PR #52 dev→main -> tag `v0.7.2.5`, release run
-49697979791; 2 zips, prerelease=False). Batch: CI actions upgraded to
+**Current state snapshot (update when it changes):** version `0.7.2.6`
+(released 2026-12-16 via PR #53 dev→main -> tag `v0.7.2.6`, release run
+49700899546; 2 zips, prerelease=False). Batch: docs + release-notes sync
+(menu `P` cycles 2-8 players, default 4; demo entry ENTER/WATCH DEMO — the
+25 s idle auto-demo was removed in v0.6.6.1). Earlier: CI actions upgraded to
 node24-targeting majors (checkout v7, setup-dotnet v6, cache v6,
 upload-artifact v7, download-artifact v8) — clears the Node 20 deprecation
 warnings in both workflows; don't revert pins to v4. Earlier still: demo
