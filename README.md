@@ -20,7 +20,7 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 
 ## How to play
 
-- Up to **8 contestants** (4 by default — cycle in the menu with `P`, or
+- Up to **8 contestants** (4 by default — menu `P` cycles 2–8, CLI
   `--players 1..8`) in a true-circle arena with a hound-only band beyond the
   wall.
 - Each round opens with a **3-2-1 countdown**: everyone picks a position while
@@ -293,14 +293,11 @@ To export desktop builds, the repo ships `export_presets.cfg` for
 - Every PR targeting `main` runs `.github/workflows/build.yml`: physics +
   gameplay + catch self-checks, then Windows + Linux exports uploaded as artifacts
   (no release is cut from PRs).
-- A proper release is cut by pushing a version tag:
-
-  ```powershell
-  git tag v0.1.0.0 <commit-on-main>
-  git push origin v0.1.0.0
-  ```
-
-  `.github/workflows/release.yml` re-runs the same gated pipeline and creates
+- A proper release is cut by tagging a commit on `main` (after merging a green
+  `dev` PR). The playbook in `AGENTS.md` creates the lightweight tag on main's
+  head through the GitHub API — no local tag push needed, and it keeps the
+  no-direct-push-to-main convention.
+- `.github/workflows/release.yml` re-runs the same gated pipeline and creates
   a real (non-prerelease) GitHub Release on the tag, with release notes
   generated from the commits since the previous tag. Release titles are the
   tag itself.
