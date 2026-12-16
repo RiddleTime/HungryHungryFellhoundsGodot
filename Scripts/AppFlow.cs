@@ -422,6 +422,11 @@ public sealed class AppFlow
 
 	// ---------- Replay playback controls ----------
 
+	/// Replay controls live while the re-run plays AND on its score screen
+	/// (restart / seek-back re-enter playback from the stats table).
+	private bool ReplayActive =>
+		_state == GameState.Replay || (_state == GameState.GameOver && _inReplay);
+
 	/// Pause / resume the re-run (Space or the PAUSE button).
 	public void ToggleReplayPause()
 	{
@@ -446,10 +451,12 @@ public sealed class AppFlow
 
 	/// Seek +/- ReplaySeekSeconds (A/D, arrows, or the buttons). Backward
 	/// seeks restart from tick 0 and fast-forward to the target (the sim is
-	/// fast and deterministic — a few hundred ticks are instant).
+	/// fast and deterministic — a few hundred ticks are instant). From the
+	/// score screen, backward re-enters playback; forward is a no-op (the
+	/// match is over).
 	public void SeekReplay(float seconds)
 	{
-		if (_state != GameState.Replay || _replayData is null || _replayFeed is null)
+		if (!ReplayActive || _replayData is null || _replayFeed is null)
 		{
 			return;
 		}
@@ -470,10 +477,11 @@ public sealed class AppFlow
 		UpdateReplayUi();
 	}
 
-	/// Restart the watched replay from tick 0 (R or the RESTART button).
+	/// Restart the watched replay from tick 0 (R or the RESTART button) —
+	/// works from playback AND the replay score screen.
 	public void RestartReplay()
 	{
-		if (_state == GameState.Replay && _replayData is not null)
+		if (ReplayActive && _replayData is not null)
 		{
 			StartReplay(_replayData);
 		}
@@ -787,7 +795,7 @@ public sealed class AppFlow
 		}
 
 		string subtitle = _inReplay
-			? $"{message}\nPress SPACE or Esc to return to the menu"
+			? $"{message}\nPress SPACE or Esc for the menu · R to watch again"
 			: _awaitReplaySave
 				? $"{message}\nSave replay?  SPACE = save · Esc = menu (no save)"
 				: $"{message}\nPress SPACE or tap to play again";
@@ -999,10 +1007,16 @@ public sealed class AppFlow
 						_gameOverRows);
 					break;
 				}
-				// A replay playback: the stats table has shown — any input
-				// returns to the menu (no play-again, no re-save).
+				// A replay playback: the stats table has shown — R re-watches
+				// it, any other input returns to the menu (no play-again, no
+				// re-save).
 				if (_inReplay)
 				{
+					if (Input.IsActionJustPressed("replay_restart"))
+					{
+						RestartReplay();
+						break;
+					}
 					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("to_menu"))
 					{
 						ExitToMenu();
