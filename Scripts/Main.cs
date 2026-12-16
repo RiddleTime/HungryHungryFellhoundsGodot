@@ -129,6 +129,9 @@ public partial class Main : Node3D
 		var replayList = new ReplayListScreen();
 		AddChild(replayList);
 
+		var replayControls = new ReplayControls();
+		AddChild(replayControls);
+
 		var gameOverOverlay = new Overlay();
 		AddChild(gameOverOverlay);
 		gameOverOverlay.HideOverlay();
@@ -146,7 +149,7 @@ public partial class Main : Node3D
 		_input = new InputRouter(_sim, touchStick,
 			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
 		_flow = new AppFlow(_sim, _config, _stats, _input, hud, menu, settings,
-			replayList, gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
+			replayList, replayControls, gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
 			menuAttract, _cli.DifficultyIndex);
 		_flow.CreateContestants();
 
@@ -269,6 +272,14 @@ public partial class Main : Node3D
 		// Replays list (menu entry): R key — the menu button covers mouse/touch.
 		InputMap.AddAction("replays");
 		InputMap.ActionAddEvent("replays", new InputEventKey { PhysicalKeycode = Key.R });
+
+		// Replay playback controls: F cycles speed, R restarts (the on-screen
+		// ReplayControls buttons cover mouse/touch; Space/A/D/Esc reuse the
+		// pass/move/exit actions — AppFlow branches on the replay state).
+		InputMap.AddAction("replay_speed");
+		InputMap.ActionAddEvent("replay_speed", new InputEventKey { PhysicalKeycode = Key.F });
+		InputMap.AddAction("replay_restart");
+		InputMap.ActionAddEvent("replay_restart", new InputEventKey { PhysicalKeycode = Key.R });
 	}
 
 	private static void AddMoveAction(string action, Key primary, Key alternative)
@@ -363,11 +374,19 @@ public partial class Main : Node3D
 		}
 		else if (_flow.State == GameState.Replay)
 		{
-			_flow.ProcessBeat((float)delta);
-			_flow.FeedReplayCommands();
-			_sim.Tick((float)delta);
-			_flow.SyncViews();
-			_checks.SamplePhysicsQuality();
+			// Playback: paused freezes everything; speed runs N sim ticks per
+			// frame (beats scale with it — they are physics-tick based).
+			if (!_flow.ReplayPaused)
+			{
+				_flow.ProcessBeat((float)(delta * _flow.ReplaySpeed));
+				for (int i = 0; i < _flow.ReplaySpeed; i++)
+				{
+					_flow.FeedReplayCommands();
+					_sim.Tick((float)delta);
+				}
+				_flow.SyncViews();
+				_checks.SamplePhysicsQuality();
+			}
 		}
 	}
 }
