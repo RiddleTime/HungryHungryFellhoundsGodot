@@ -142,9 +142,12 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.9`
-(released 2026-12-16 via PR dev→main -> tag `v0.7.2.9`; release published:
-2 zips, prerelease=False). Batch: replays list per-row X delete +
+**Current state snapshot (update when it changes):** version `0.7.2.10`
+(released 2026-12-16 via PR dev→main -> tag `v0.7.2.10`; release published:
+2 zips, prerelease=False). Batch: replay check finishes at the TRUE end
+(ReplayMatchEnded) + end-vs-recorded tick telemetry (faithful re-runs print
+a verdict; retest confirmed exact reproduction, no timer overrun). Earlier:
+replays list per-row X delete +
 scrollable row area; re-run steers exactly the recorded humans (IsHuman
 from HumanIndices — no AI double-steer divergence). Earlier: replay playback
 controls — pause (Space),
