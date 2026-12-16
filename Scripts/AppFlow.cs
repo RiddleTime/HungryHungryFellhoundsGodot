@@ -279,7 +279,7 @@ public sealed class AppFlow
 		_selection = _selection with
 		{
 			PlayerCount = _selection.PlayerCount >= MatchConfig.MaxPlayers
-				? 4
+				? 2
 				: _selection.PlayerCount + 1,
 		};
 		_config.PlayerCount = _selection.PlayerCount;
