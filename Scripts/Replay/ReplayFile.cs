@@ -77,6 +77,23 @@ public static class ReplayFile
 		}
 	}
 
+	/// Delete one saved replay (the list's X button). Missing files are a
+	/// no-op; the list rebuilds after a delete.
+	public static void Delete(string path)
+	{
+		try
+		{
+			if (File.Exists(path))
+			{
+				File.Delete(path);
+			}
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] delete failed ({path}): {e.Message}");
+		}
+	}
+
 	/// The saved replays, newest first — one listing line each (date / players /
 	/// winner / duration).
 	public static List<ReplayEntry> List()

@@ -10,7 +10,8 @@ namespace HungryHungryFellhounds;
 /// code like MenuScreen / SettingsScreen (no assets).
 ///
 /// Input paths (repo rule — keyboard, mouse AND touch):
-///   - mouse / touch: click a replay's button to play it; "Back" returns.
+///   - mouse / touch: click a replay's button to play it; the X beside it
+///     deletes that replay from disk; "Back" returns.
 ///   - keyboard: Space plays the newest replay, Esc backs out (AppFlow drives).
 public partial class ReplayListScreen : CanvasLayer
 {
@@ -67,13 +68,16 @@ public partial class ReplayListScreen : CanvasLayer
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		_panel.AddChild(backdrop);
 
-		var center = new CenterContainer();
-		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-		_panel.AddChild(center);
-
-		var box = new VBoxContainer { CustomMinimumSize = new Vector2(640f, 0f) };
-		box.AddThemeConstantOverride("separation", 10);
-		center.AddChild(box);
+		// Root column inset from the screen edges; the rows live in a scroll
+		// area so a long list never overflows (Auto vertical scrollbar).
+		var root = new VBoxContainer();
+		root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		root.OffsetLeft = 60f; // FullRect anchors + offsets = the inset margins
+		root.OffsetTop = 40f;
+		root.OffsetRight = -60f;
+		root.OffsetBottom = -40f;
+		root.AddThemeConstantOverride("separation", 10);
+		_panel.AddChild(root);
 
 		var title = new Label
 		{
@@ -82,7 +86,20 @@ public partial class ReplayListScreen : CanvasLayer
 		};
 		title.AddThemeFontSizeOverride("font_size", 40);
 		title.AddThemeColorOverride("font_color", new Color(1f, 0.62f, 0.22f));
-		box.AddChild(title);
+		root.AddChild(title);
+
+		var scroll = new ScrollContainer
+		{
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+			VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+		};
+		root.AddChild(scroll);
+
+		var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		rows.AddThemeConstantOverride("separation", 8);
+		scroll.AddChild(rows);
 
 		if (_entries.Count == 0)
 		{
@@ -93,15 +110,31 @@ public partial class ReplayListScreen : CanvasLayer
 			};
 			empty.AddThemeFontSizeOverride("font_size", 20);
 			empty.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.6f));
-			box.AddChild(empty);
+			rows.AddChild(empty);
 		}
 		foreach (ReplayEntry entry in _entries)
 		{
-			box.AddChild(MakeButton(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path)));
+			var row = new HBoxContainer();
+			row.AddThemeConstantOverride("separation", 8);
+
+			var play = MakeButton(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path));
+			play.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+			row.AddChild(play);
+
+			// X: delete this replay from disk, then refresh the list.
+			var del = MakeButton("X", () =>
+			{
+				ReplayFile.Delete(entry.Path);
+				Open(ReplayFile.List());
+			});
+			del.CustomMinimumSize = new Vector2(56f, 46f);
+			row.AddChild(del);
+
+			rows.AddChild(row);
 		}
 
-		box.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f) });
-		box.AddChild(MakeButton("Back  (Esc)", Close));
+		root.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f) });
+		root.AddChild(MakeButton("Back  (Esc)", Close));
 	}
 
 	private static string EntryLabel(ReplayEntry entry) =>
