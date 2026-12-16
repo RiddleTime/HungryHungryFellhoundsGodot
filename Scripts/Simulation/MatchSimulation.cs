@@ -268,6 +268,13 @@ public sealed class MatchSimulation
 		// The stone stays hidden until GO, and there is no carrier yet.
 		Stone.Visible = false;
 		Hound.TargetIndex = -1;
+		// A fresh round carries no stone: clear any stale holder/target from
+		// the previous match/round — TickStone reads them EVERY tick (even
+		// during the countdown), so a stale index from a bigger roster would
+		// crash the first tick of a smaller one (replay -> smaller demo).
+		Stone.State = FelStoneState.Held;
+		Stone.HolderIndex = -1;
+		Stone.FlyTargetIndex = -1;
 	}
 
 	private void ResetHoundForRound()
