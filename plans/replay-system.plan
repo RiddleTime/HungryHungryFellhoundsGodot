@@ -54,14 +54,13 @@ machinery: the command queue, the seeded sim, and the game-over stats table.
 
 ### Phase 4 — Docs  (Complete)
 - [x] README: replay section (how to save/watch, the auto-save setting).
-- [ ] PLAN.md status line when the batch ships.
+- [x] PLAN.md status line when the batch ships.
 
-### Phase 5 — Ship (ALWAYS ask before releasing)
-- [ ] Commit small steps as they land; batch into ONE PR dev→main, one CI run.
-- [ ] ASK the user before cutting the release; small bump for this batch size.
-- [ ] Bump BOTH version fields (csproj `<Version>` + project.godot
-      `config/version`) before the PR; tag on main via API after green CI.
-- [ ] Confirm release publishes both zips (prerelease=False).
+### Phase 5 — Ship  (user approved: +0.0.0.1 patch bump)
+- [x] Commit small steps as they land; batch into ONE PR dev→main (#49), one CI run (green).
+- [x] ASK the user before cutting the release — approved (+0.0.0.1 → v0.7.1.3).
+- [x] Bump BOTH version fields (csproj + project.godot) to 0.7.1.3 before the PR; merged PR #49, tagged v0.7.1.3 on main (5e06207).
+- [x] Release published: both zips (windows + linux), prerelease=False.
 
 ## Phase summaries
 

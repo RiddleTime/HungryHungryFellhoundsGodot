@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,6 +34,9 @@ public partial class Hud : CanvasLayer
 	private Label _cardLabel = null!;
 	private Label _countdownLabel = null!;
 	private Label _biteMessageLabel = null!;
+	private Plate _replayBar = null!;
+	private ColorRect _replayFill = null!;
+	private Label _replayTimeLabel = null!;
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 
 	/// Rebuild the scoreboard for a new player set (menu count cycling):
@@ -58,7 +62,7 @@ public partial class Hud : CanvasLayer
 	/// its child). Rebuild calls this before Setup recreates them.
 	private void FreeAuxLabels()
 	{
-		foreach (Control node in new Control[] { _roundPlate, _demoLabel, _cardLabel, _countdownLabel, _biteMessageLabel })
+		foreach (Control node in new Control[] { _roundPlate, _demoLabel, _cardLabel, _countdownLabel, _biteMessageLabel, _replayBar })
 		{
 			if (GodotObject.IsInstanceValid(node))
 			{
@@ -174,12 +178,54 @@ public partial class Hud : CanvasLayer
 		_biteMessageLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
 		_biteMessageLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		AddChild(_biteMessageLabel);
+
+		// Replay duration bar (top-centre, where the DEMO badge would sit —
+		// the two never show together): dark plate + orange progress fill +
+		// "REPLAY m:ss / m:ss" text. Driven by AppFlow per tick while watching.
+		_replayBar = new Plate { Size = new Vector2(560f, 28f), Visible = false };
+		AddChild(_replayBar);
+		_replayFill = new ColorRect
+		{
+			Color = new Color(0.95f, 0.55f, 0.15f),
+			Position = new Vector2(4f, 9f),
+			Size = new Vector2(0f, 10f),
+		};
+		_replayBar.AddChild(_replayFill);
+		_replayTimeLabel = new Label { Size = new Vector2(560f, 28f) };
+		_replayTimeLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		_replayTimeLabel.VerticalAlignment = VerticalAlignment.Center;
+		_replayTimeLabel.AddThemeFontSizeOverride("font_size", 16);
+		_replayTimeLabel.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.95f));
+		_replayTimeLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.8f));
+		_replayBar.AddChild(_replayTimeLabel);
 	}
 
 	/// Show/hide the DEMO badge (all-AI training mode).
 	public void SetDemo(bool demo)
 	{
 		_demoLabel.Visible = demo;
+	}
+
+	/// Replay duration bar (top-centre): orange fill = elapsed fraction of the
+	/// recorded match, text = "REPLAY m:ss / m:ss" (physics ticks at 60/s).
+	public void SetReplayProgress(long elapsedTicks, long totalTicks)
+	{
+		Vector2 size = GetViewport().GetVisibleRect().Size;
+		_replayBar.Position = new Vector2(size.X / 2f - 280f, 60f);
+		double frac = totalTicks > 0 ? Mathf.Clamp(elapsedTicks / (double)totalTicks, 0d, 1d) : 0d;
+		_replayFill.Size = new Vector2((float)frac * 552f, 10f);
+		_replayTimeLabel.Text =
+			$"REPLAY  {FormatElapsed(elapsedTicks)} / {FormatElapsed(totalTicks)}";
+		_replayBar.Visible = true;
+	}
+
+	/// Hide the replay duration bar (left replay / start any other mode).
+	public void HideReplayBar() => _replayBar.Visible = false;
+
+	private static string FormatElapsed(long ticks)
+	{
+		long seconds = Math.Max(0L, ticks) / 60L; // physics ticks at 60/s
+		return $"{seconds / 60}:{seconds % 60:00}";
 	}
 
 	/// The big centred countdown (user): "3"/"2"/"1" during the round

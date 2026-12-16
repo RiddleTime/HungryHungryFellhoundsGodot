@@ -91,6 +91,8 @@ public sealed class AppFlow
 	private ReplayData? _replayData;
 	/// The playback feeder during a replay re-run.
 	private ReplayFeeder? _replayFeed;
+	/// Total recorded ticks of the watched replay (duration-bar denominator).
+	private long _replayTotalTicks;
 	/// True while watching a recorded replay.
 	private bool _inReplay;
 	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
@@ -216,7 +218,9 @@ public sealed class AppFlow
 	private void HideMenu()
 	{
 		_menu.Visible = false;
+		_replayList.Visible = false; // the replays list rides on top of the menu
 		_menuAttract.Visible = false;
+		_hud.HideReplayBar(); // no stale duration bar over a fresh match
 		SetMatchEntitiesVisible(true);
 		_arenaView.Visible = true;
 		_hud.Visible = true;
@@ -279,7 +283,7 @@ public sealed class AppFlow
 		_selection = _selection with
 		{
 			PlayerCount = _selection.PlayerCount >= MatchConfig.MaxPlayers
-				? 4
+				? 2
 				: _selection.PlayerCount + 1,
 		};
 		_config.PlayerCount = _selection.PlayerCount;
@@ -373,6 +377,7 @@ public sealed class AppFlow
 		_hud.SetDemo(false);
 		_houndView.ShowArc = false;
 		_replayFeed = new ReplayFeeder(data.Commands, data.HumanIndices, _sim.TickIndex, data.PlayerCount);
+		_replayTotalTicks = data.RecordedTicks;
 		StartRound();
 		ApplyTouchUi();
 		GD.Print($"[replay] watching: {data.PlayerCount} players, seed {data.Seed}, " +
@@ -383,7 +388,14 @@ public sealed class AppFlow
 	/// Called from Main._PhysicsProcess BEFORE the sim tick — the exact point
 	/// the human router feeds, so the consumption ordering matches the
 	/// recorded match.
-	public void FeedReplayCommands() => _replayFeed?.Feed(_sim);
+	public void FeedReplayCommands()
+	{
+		_replayFeed?.Feed(_sim);
+		if (_replayFeed is not null)
+		{
+			_hud.SetReplayProgress(_replayFeed.Elapsed(_sim.TickIndex), _replayTotalTicks);
+		}
+	}
 
 	/// Open the replays list screen (menu REPLAYS entry / R key).
 	public void OpenReplayList()
