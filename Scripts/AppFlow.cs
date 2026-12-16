@@ -928,6 +928,9 @@ public sealed class AppFlow
 					RestartReplay();
 					break;
 				}
+				// Per-frame HUD refresh (scoreboard rows + the "GO!"/countdown
+				// auto-clear) — the live-input path owns it for Playing/Demo.
+				_hud.Update(_sim.Round, RoundLabel());
 				break;
 
 			case GameState.Playing:
