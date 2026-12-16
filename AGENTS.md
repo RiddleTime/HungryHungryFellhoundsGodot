@@ -142,9 +142,12 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.3`
-(released 2026-12-16 via PR dev→main -> tag `v0.7.2.3`; release published:
-2 zips, prerelease=False). Batch: replay-viewer polish — min menu players 2
+**Current state snapshot (update when it changes):** version `0.7.2.4`
+(released 2026-12-16 via PR dev→main -> tag `v0.7.2.4`; release published:
+2 zips, prerelease=False). Batch: demo matches record replays too (seeded
+all-AI re-runs) + fresh seed per match unless `--seed` pinned it; replays
+list dropped the ▶ marker/W-S pick (click/tap to play, Space = newest,
+Esc back). Earlier still: replay-viewer polish — min menu players 2
 (cycle wraps 8→2), fix replays list lingering when a replay is picked
 (`HideMenu` hides the list layer), replay duration bar (top-centre plate,
 elapsed/total m:ss per tick). Earlier: input-log replay system (`plans/replay-system.plan`,
