@@ -479,8 +479,10 @@ public sealed class AppFlow
 		}
 	}
 
-	/// Run the sim forward `ticks` ticks with the recorded feed (no rendering
-	/// per tick); stops early if the match ends mid-seek.
+	/// Run the sim forward `ticks` ticks with the recorded feed AND the beat
+	/// (countdown / bite message / victory advance too — without ProcessBeat
+	/// the intro never ends and the sim stays frozen at the round start);
+	/// stops early if the match ends mid-seek.
 	private void FastForward(int ticks)
 	{
 		for (int i = 0; i < ticks; i++)
@@ -489,6 +491,7 @@ public sealed class AppFlow
 			{
 				break;
 			}
+			ProcessBeat(1f / 60f);
 			_replayFeed?.Feed(_sim);
 			_sim.Tick(1f / 60f);
 		}
