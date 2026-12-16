@@ -142,9 +142,18 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.6.7.0`
-(released 2026-12-14 via PR dev→main -> tag `v0.6.7.0`; release published:
-2 zips, prerelease=False). Batch: per-match player stats + victory beat — every
+**Current state snapshot (update when it changes):** version `0.7.1.3`
+(released 2026-12-16 via PR #49 dev→main -> tag `v0.7.1.3`; release published:
+2 zips, prerelease=False). Batch: input-log replay system (`plans/replay-system.plan`,
+all phases done except the live playtest) — finished matches record HUMAN commands
+at the command seam (`ReplayRecorder` on `EnqueueCommand`/`ApplyInput`, IsHuman only),
+seeded BY CONSTRUCTION, auto-save ON default (`user://replays/`, last 20), re-watch
+from the menu REPLAYS list (`R`) or `--replay=PATH`; re-run = real seeded sim so
+beats/SFX/stats work free. Determinism gate in the gameplay check (in-memory AND
+file round-trip, fresh sim, identical stats) + 7 unit tests. Also fixed an
+intermittent mono-shutdown crash (exit -1073741795, ~1/6 of exits): force
+`GC.Collect()` before `Quit` (`Main.QuitClean`). Beats moved to physics-tick
+timing (`AppFlow.ProcessBeat`). Earlier batches still in effect: every
 contestant has per-match stats (passes / catches / longest+total stone hold /
 survival time / blinks / sling kills) shown as a table on the game-over screen
 (winner lit on top, the rest sorted by survival time = the order they fell);
