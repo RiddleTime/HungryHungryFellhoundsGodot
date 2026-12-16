@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using Godot;
@@ -33,6 +34,10 @@ public sealed class ReplayFeeder
 		_lastMove = new Vector2[playerCount];
 		_moveFed = new bool[playerCount];
 	}
+
+	/// Ticks elapsed since the replay started (for the HUD duration bar;
+	/// clamped at 0 — the sim tick never runs before the recorded start).
+	public long Elapsed(long simTick) => Math.Max(0L, simTick - _startTick);
 
 	/// Feed the tick about to run: recorded commands stamped for this tick (or
 	/// older — defensive catch-up), then the synthesized held move for every
