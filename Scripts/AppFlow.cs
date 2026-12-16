@@ -738,21 +738,13 @@ public sealed class AppFlow
 					}
 					break;
 				}
-				// Replays list open: arrows move the pick, Space plays it,
-				// Esc backs out (mouse / touch: click the buttons).
+				// Replays list open: Space plays the newest, Esc backs out
+				// (mouse / touch: click the buttons).
 				if (_replayList.Visible)
 				{
 					if (Input.IsActionJustPressed("to_menu"))
 					{
 						CloseReplayList();
-					}
-					else if (Input.IsActionJustPressed("move_up"))
-					{
-						_replayList.SelectUp();
-					}
-					else if (Input.IsActionJustPressed("move_down"))
-					{
-						_replayList.SelectDown();
 					}
 					else if (Input.IsActionJustPressed("pass_p1"))
 					{

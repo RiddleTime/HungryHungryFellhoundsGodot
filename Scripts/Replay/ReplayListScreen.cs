@@ -11,8 +11,7 @@ namespace HungryHungryFellhounds;
 ///
 /// Input paths (repo rule — keyboard, mouse AND touch):
 ///   - mouse / touch: click a replay's button to play it; "Back" returns.
-///   - keyboard: arrows move the selection (▶ marker), Space plays it,
-///     Esc backs out (AppFlow drives the actions).
+///   - keyboard: Space plays the newest replay, Esc backs out (AppFlow drives).
 public partial class ReplayListScreen : CanvasLayer
 {
 	/// Play the replay at the given path.
@@ -21,8 +20,6 @@ public partial class ReplayListScreen : CanvasLayer
 	public event Action? Closed;
 
 	private readonly List<ReplayEntry> _entries = [];
-	private int _selected;
-	private readonly List<Button> _buttons = [];
 	private Control _panel = null!;
 
 	public override void _Ready()
@@ -39,7 +36,6 @@ public partial class ReplayListScreen : CanvasLayer
 	{
 		_entries.Clear();
 		_entries.AddRange(entries);
-		_selected = 0;
 		Rebuild();
 		Visible = true;
 	}
@@ -51,30 +47,12 @@ public partial class ReplayListScreen : CanvasLayer
 		Closed?.Invoke();
 	}
 
-	public void SelectUp()
-	{
-		if (_selected > 0)
-		{
-			_selected--;
-			RefreshMarkers();
-		}
-	}
-
-	public void SelectDown()
-	{
-		if (_selected < _entries.Count - 1)
-		{
-			_selected++;
-			RefreshMarkers();
-		}
-	}
-
-	/// Play the selected replay (no-op when the list is empty).
+	/// Play the newest replay (no-op when the list is empty).
 	public void Confirm()
 	{
 		if (_entries.Count > 0)
 		{
-			PlayRequested?.Invoke(_entries[_selected].Path);
+			PlayRequested?.Invoke(_entries[0].Path);
 		}
 	}
 
@@ -84,7 +62,6 @@ public partial class ReplayListScreen : CanvasLayer
 		{
 			child.QueueFree();
 		}
-		_buttons.Clear();
 
 		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.94f) };
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -120,25 +97,11 @@ public partial class ReplayListScreen : CanvasLayer
 		}
 		foreach (ReplayEntry entry in _entries)
 		{
-			var button = MakeButton(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path));
-			_buttons.Add(button);
-			box.AddChild(button);
+			box.AddChild(MakeButton(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path)));
 		}
-		RefreshMarkers();
 
 		box.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f) });
 		box.AddChild(MakeButton("Back  (Esc)", Close));
-	}
-
-	private void RefreshMarkers()
-	{
-		for (int i = 0; i < _buttons.Count; i++)
-		{
-			if (GodotObject.IsInstanceValid(_buttons[i]))
-			{
-				_buttons[i].Text = (i == _selected ? "▶ " : "   ") + EntryLabel(_entries[i]);
-			}
-		}
 	}
 
 	private static string EntryLabel(ReplayEntry entry) =>
