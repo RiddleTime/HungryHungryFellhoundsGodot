@@ -58,14 +58,32 @@ devices and Chromebooks, and plays with both **keyboard and touch** input.
 ### Main menu
 
 The game opens on a proper **main menu** with big buttons for mouse *and*
-touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, live **Difficulty**
-and **Players** cycle buttons, **SETTINGS** and **QUIT**. Each button also
-has a keyboard alias (shown on its label); `Esc` bails back to the menu from
-anywhere.
+touch: **PLAY**, **WATCH DEMO** (all-AI), **CAMPAIGN**, **REPLAYS**, live
+**Difficulty** and **Players** cycle buttons, **SETTINGS** and **QUIT**. Each
+button also has a keyboard alias (shown on its label); `Esc` bails back to the
+menu from anywhere.
 
-**SETTINGS** opens a sub-menu with two categories: **Controls** (cycle the
-input scheme — see below) and **Graphics** (the smooth-edges toggle). Both
-choices persist across restarts.
+**SETTINGS** opens a sub-menu with three categories: **Controls** (cycle the
+input scheme — see below), **Graphics** (the smooth-edges toggle) and
+**Replays** (the auto-save toggle). All choices persist across restarts.
+
+### Replays
+
+Every finished match is **saved as a replay** (auto-save ON by default —
+toggle it in Settings > Replays; when OFF the game-over screen asks
+"Save replay?" and `Space` saves it). The last **20** are kept, oldest evicted.
+
+A replay is an **input-log replay**: only the human's commands are recorded
+(a few KB); the re-run re-runs the real seeded simulation, so the AI
+re-decides identically and every beat, sound effect and stat works for free.
+The match is **seeded by construction**, and the gameplay self-check carries a
+**determinism gate** — it re-runs its own recorded match in a fresh sim and
+asserts identical final stats, so a replay that ever diverges reds the build.
+
+Watch one from the menu's **REPLAYS** entry (or `R`): the list shows date /
+players / winner / duration per saved match — pick one (click, or arrows +
+`Space`) and it re-plays; `Esc` returns to the menu. Headless:
+`--replay=PATH` re-runs a saved file and prints `REPLAY CHECK: PASS/FAIL`.
 
 **CAMPAIGN** is the seeded procedural ladder: one seed per level defines its
 challenge (a rolled difficulty profile, fewer lives and shorter rounds on
@@ -88,8 +106,8 @@ mode is forceable on any device — the stick and pads appear even on a desktop.
 | **Touch** | drag the **stick** (bottom-left) — analog: deflection = speed | tap the **PASS** pad (bottom-right) | tap the **BLINK** pad (beside PASS) — along your facing | along your facing |
 
 Menu keys: `Tab` cycles AI difficulty (Easy → Normal → Hard → Procedural),
-`P` cycles contestant count (4 → 8), `C` starts the campaign, `Enter` watches
-the all-AI demo, `S` opens Settings,
+`P` cycles contestant count (4 → 8), `C` starts the campaign, `R` opens the
+replays list, `Enter` watches the all-AI demo, `S` opens Settings,
 `Esc` bails back to the menu — any time, including mid-match and from the
 game-over screen.
 
@@ -100,6 +118,7 @@ Run `--cli-help` for the full list. The headline flags:
 | Flag | Effect |
 |---|---|
 | `--demo` | Launch **straight into the all-AI demo** (attract) mode, skipping the menu |
+| `--replay=PATH` | Headless re-run of a saved replay file — prints `REPLAY CHECK: PASS/FAIL` (the determinism-gate tool) |
 | `--difficulty easy\|normal\|hard\|procedural` | AI difficulty (default `normal`) |
 | `--players 1..8` | Contestant count (default `4`) |
 | `--round-time SECS` | Round time limit — default `0` = **last-man-standing** (no timer); the headless checks set it to resolve rounds fast |
@@ -246,7 +265,9 @@ net kills the app before the check ever completes:
 # nobody NaNs, the stone tracks its carrier, speed caps respected
 ... --headless --path . --check-physics --quit-after 5000                  # -> PHYSICS CHECK: PASS
 
-# Gameplay (30 s budget): all-AI autoplay — passes happen, rounds resolve, lives are lost
+# Gameplay (30 s budget): all-AI autoplay — passes happen, rounds resolve, lives are lost;
+# also re-runs its own recorded match in a fresh sim and asserts identical stats
+# (the replay determinism gate)
 ... --headless --path . --check-gameplay --round-time 8 --quit-after 60000   # -> GAMEPLAY CHECK: PASS
 
 # Catch (20 s budget): forces a carrier to HOLD + kite — asserts the hound
@@ -304,8 +325,9 @@ Scripts/
   FelStoneView.cs       Felstone view: pulse visuals + the luminous violet comet trail while flying
   FelhoundView.cs       Felhound view: elastic squash & stretch, ball-facing gaze, charge label, demo arc preview
   Hud.cs                Life chips, carrier marker, round/difficulty, 3-2-1 countdown, status card
-  MenuScreen.cs         Main menu: Play/Demo/Campaign/Difficulty/Players/Settings/Quit buttons
-  SettingsScreen.cs     Settings sub-menu: Controls (input mode cycle) + Graphics (smooth edges)
+  MenuScreen.cs         Main menu: Play/Demo/Campaign/Replays/Difficulty/Players/Settings/Quit buttons
+  SettingsScreen.cs     Settings sub-menu: Controls (input mode) + Graphics (smooth edges) + Replays (auto-save)
+  ReplayListScreen.cs   Replays list: date/players/winner/duration per saved match, pick to watch
   Campaign.cs           Seeded procedural campaign levels + saved progress (groundwork)
   CircleBlob.cs         Runtime-drawn circles (optional edge anti-aliasing)
   Sfx.cs                Procedural sound effects — all synthesized at runtime, no audio assets
@@ -322,6 +344,13 @@ Scripts/
     PlayerStats.cs      Per-contestant match stats (passes/catches/holds/survival time/blinks/sling kills)
   Telemetry/
     MotionTelemetry.cs  Motion telemetry ring buffer + event log, CSV/JSONL export (--telemetry, off by default)
+  Replay/
+    ReplayData.cs       One saved replay: config essentials + recorded commands + recorded final stats
+    ReplayRecorder.cs   Records the HUMAN commands at the command seam (dedupe unchanged moves)
+    ReplayFile.cs       user://replays/<timestamp>.bin format (versioned header), keep last 20
+    ReplayFeeder.cs     Feeds recorded commands per tick (synthesizes the held move — dedup-safe)
+    ReplayHarness.cs    Determinism gate: re-run a recorded match in a fresh sim, assert identical stats
+    ReplayOptions.cs    Auto-save preference, persisted to user://replay.json
 .github/workflows/
   build.yml             PR CI: checks + Win/Linux export artifacts
   release.yml           Tag-triggered proper release with commit-based notes

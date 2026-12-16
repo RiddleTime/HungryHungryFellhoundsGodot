@@ -44,6 +44,14 @@ public static class ReplayFile
 		}
 	}
 
+	/// Write a replay to an explicit path (no eviction, no folder housekeeping)
+	/// — used by the determinism gate's file round-trip check.
+	public static void SaveTo(ReplayData data, string path)
+	{
+		using var w = new BinaryWriter(File.Create(path));
+		Write(w, data);
+	}
+
 	/// Load a replay file (null when missing / corrupt / wrong format version).
 	public static ReplayData? Load(string path)
 	{

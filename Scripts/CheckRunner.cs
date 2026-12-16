@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace HungryHungryFellhounds;
@@ -348,7 +349,8 @@ public sealed class CheckRunner(
 		// commands in a FRESH sim instance and assert identical final stats — the
 		// foundation of input-log replay (and the future netcode). If this ever
 		// fails, the fallback is snapshot-stream recording (the plan's rejected
-		// alternative).
+		// alternative). The FILE round-trip is verified too (save -> load ->
+		// re-run), so the binary format is gated in CI, not just in memory.
 		if (_sim.Recorder is not null)
 		{
 			_sim.FinalizeStats();
@@ -356,6 +358,27 @@ public sealed class CheckRunner(
 			foreach (string error in ReplayHarness.Verify(data))
 			{
 				errors.Add($"replay determinism: {error}");
+			}
+			string temp = Path.Combine(Path.GetTempPath(), $"hhf-replay-check-{Guid.NewGuid():N}.bin");
+			try
+			{
+				ReplayFile.SaveTo(data, temp);
+				ReplayData? loaded = ReplayFile.Load(temp);
+				if (loaded is null)
+				{
+					errors.Add("replay file round-trip: load failed");
+				}
+				else
+				{
+					foreach (string error in ReplayHarness.Verify(loaded))
+					{
+						errors.Add($"replay file round-trip: {error}");
+					}
+				}
+			}
+			finally
+			{
+				File.Delete(temp);
 			}
 		}
 
