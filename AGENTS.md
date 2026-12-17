@@ -154,9 +154,13 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.3.0`
-(released 2026-12-17 via PR dev→main -> tag `v0.7.3.0`; release published:
-2 zips, prerelease=False). Batch: fleet review fixes plan Phase 3 tasks 1-5 —
+**Current state snapshot (update when it changes):** version `0.7.3.1`
+(released 2026-12-17 via PR dev→main -> tag `v0.7.3.1`; release published:
+2 zips, prerelease=False). Batch: versioning digit/carry rule — every part
+stays 0-9, overflow carries left (0.7.2.9 +1 -> 0.7.3.0); guarded three ways:
+pre-commit hook (tools/hooks/pre-commit; wire per clone via
+`git config core.hooksPath tools/hooks`), VersionGuardTests (`dotnet test`)
+and the CI gate. Earlier: fleet review fixes plan Phase 3 tasks 1-5 —
 replay rebuild + beat driver consolidated (ReplayMatchBuilder + ReplayBeatDriver;
 harness/tests share one contract), replay config snapshot (format v2 — every
 MatchConfig knob recorded incl. RoundIntroDuration; v1 saves stay playable via
