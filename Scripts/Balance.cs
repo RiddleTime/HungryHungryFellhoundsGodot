@@ -67,6 +67,10 @@ public static class Balance
 	public const float TouchBlinkDistance = 300f;      // blink distance on touch/steer-only devices
 	public const float AiBlinkDistance = 320f;         // AI blink distance away from the hound
 	public const float TeleportBiteMargin = 0.5f;      // s of time-to-bite that forces an AI blink
+	// The bite range: the radius pair the hound must close to bite. Single
+	// source for the AI's time-to-bite estimates (PlayerBrain.TimeToBite — the
+	// blink reflex and the release window share it, task 1c537b).
+	public const float BiteRange = MatchSimulation.HoundRadius + MatchSimulation.PlayerRadius;
 	// A pass launched while the hound is within this distance of the thrower counts
 	// as a SLING KILL (the stat): the pass redirects the hound, so its pursuit is
 	// "killed". ~2.6x the bite range (HoundRadius + PlayerRadius = 35 px).

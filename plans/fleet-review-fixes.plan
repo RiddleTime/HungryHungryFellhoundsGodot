@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: Not started
+Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -216,10 +216,14 @@ Status: Not started
       drain, oldest first, newer queued moves still win last-wins) + `ForeignCommandsStashed`
       counter + `Debug.Assert`/WriteLine tripwire. Verified: build + tests 8/8 + all four
       headless checks PASS (determinism gate 0 mismatches — ordering preserved).
-- [ ] `1c537b` `TimeToBite` duplication: identical math in `TryTeleportAi` (Scripts/Simulation/
+- [x] `1c537b` `TimeToBite` duplication: identical math in `TryTeleportAi` (Scripts/Simulation/
       PlayerBrain.cs:127-129) and `TryPass` (:185-187) with magic `60f` floor. Extract
       `private float TimeToBite(SimPlayer p)` + a shared `BiteRange` constant (Balance.cs next
       to `SlingKillRange`, which already documents the 35 px pair).
+      Done — `Balance.BiteRange` (computed from HoundRadius + PlayerRadius — no literal drift) +
+      `PlayerBrain.TimeToBite(p)` (the `60f` floor named `MinClosingSpeed`); both call sites use
+      it, identical op order. Verified: build + tests 8/8 + all four headless checks PASS
+      (determinism gate 0 mismatches).
 - [ ] `8c922d` Demo arc preview divergence: `FelhoundView.UpdateArcPreview`
       (Scripts/FelhoundView.cs:168) applies `KiteOffsetDegrees` unconditionally while the sim
       zeroes the kite under `OgFidelity` (default true, MatchSimulation.cs:787) — the preview
