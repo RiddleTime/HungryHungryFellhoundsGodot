@@ -23,7 +23,7 @@ Rules that apply to every task (from AGENTS.md):
 ## Phase 1: Determinism & data integrity (highest risk)
 Status: Not started
 
-- [ ] `c67bbb` Revive the CI determinism gate. `AppFlow.StartGame` (Scripts/AppFlow.cs:583-590)
+- [x] `c67bbb` Revive the CI determinism gate. `AppFlow.StartGame` (Scripts/AppFlow.cs:583-590)
       attaches `ReplayRecorder` only when `Mode != RuntimeMode.HeadlessCheck`, so
       `CheckRunner.RunGameplay`'s gate (Scripts/CheckRunner.cs:361, `if (_sim.Recorder is not
       null)`) never runs in CI (regressed in commit `6debef4`). Attach the recorder in headless

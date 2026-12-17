@@ -571,8 +571,13 @@ public sealed class AppFlow
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
 		_sim.Players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
 
-		// Replay recording (Phase 1): every match records its HUMAN commands
-		// (headless checks excluded — the determinism runs stay file-clean).
+		// Replay recording (Phase 1): every match records its HUMAN commands —
+		// INCLUDING headless checks: the CI determinism gate (CheckRunner.
+		// RunGameplay) re-runs the recorded match in a fresh sim, so the
+		// recorder must be attached there too (commit 6debef4 skipped headless
+		// and silently killed the gate). Headless stays file-clean: EndGame
+		// skips the auto-save write — the gate uses the in-memory Build() +
+		// SaveTo(temp) round-trip only.
 		// Demo matches record too: an all-AI match re-runs from its seed with
 		// zero recorded commands, so its replay reproduces exactly.
 		// Recorded matches are seeded BY CONSTRUCTION: assign a seed
@@ -580,14 +585,11 @@ public sealed class AppFlow
 		// RNG, so the re-run (fresh Random(seed)) reproduces every RNG site.
 		_recorder = null;
 		_sim.Recorder = null;
-		if (_config.Mode != RuntimeMode.HeadlessCheck)
-		{
-			int seed = _seedFromCli ? _config.Seed ?? 0 : Random.Shared.Next();
-			_config.Seed = seed;
-			_config.Rng = new Random(seed);
-			_recorder = new ReplayRecorder(_sim, _config);
-			_sim.Recorder = _recorder;
-		}
+		int seed = _seedFromCli ? _config.Seed ?? 0 : Random.Shared.Next();
+		_config.Seed = seed;
+		_config.Rng = new Random(seed);
+		_recorder = new ReplayRecorder(_sim, _config);
+		_sim.Recorder = _recorder;
 
 		_sim.ResetMatch();
 
@@ -788,18 +790,23 @@ public sealed class AppFlow
 		// Replay capture (Phase 1): the live match's recorder builds the replay
 		// at match end — auto-save ON writes it now; OFF asks at the screen.
 		// A replay playback is NOT re-recorded (it was itself a re-run).
+		// Headless checks stay file-clean: no write, no save prompt — the
+		// determinism gate uses the in-memory capture + SaveTo(temp) only.
 		if (_recorder is not null)
 		{
 			_replayData = _recorder.Build();
 			_recorder = null;
 			_sim.Recorder = null;
-			if (ReplayOptions.AutoSave)
+			if (_config.Mode != RuntimeMode.HeadlessCheck)
 			{
-				SaveReplay();
-			}
-			else
-			{
-				_awaitReplaySave = true;
+				if (ReplayOptions.AutoSave)
+				{
+					SaveReplay();
+				}
+				else
+				{
+					_awaitReplaySave = true;
+				}
 			}
 		}
 

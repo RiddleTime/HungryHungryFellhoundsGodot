@@ -358,13 +358,20 @@ public sealed class CheckRunner(
 		// fails, the fallback is snapshot-stream recording (the plan's rejected
 		// alternative). The FILE round-trip is verified too (save -> load ->
 		// re-run), so the binary format is gated in CI, not just in memory.
+		// The gate prints when it RUNS (start + result): CI greps for it —
+		// silence means the recorder was never attached (regression 6debef4).
 		if (_sim.Recorder is not null)
 		{
 			_sim.FinalizeStats();
 			ReplayData data = _sim.Recorder.Build();
+			GD.Print($"[determinism] gate running: players={data.PlayerCount}, seed={data.Seed}, " +
+				$"ticks={data.RecordedTicks}, commands={data.Commands.Count} " +
+				"(in-memory re-run + file round-trip)");
+			int gateErrors = 0;
 			foreach (string error in ReplayHarness.Verify(data))
 			{
 				errors.Add($"replay determinism: {error}");
+				gateErrors++;
 			}
 			string temp = Path.Combine(Path.GetTempPath(), $"hhf-replay-check-{Guid.NewGuid():N}.bin");
 			try
@@ -374,12 +381,14 @@ public sealed class CheckRunner(
 				if (loaded is null)
 				{
 					errors.Add("replay file round-trip: load failed");
+					gateErrors++;
 				}
 				else
 				{
 					foreach (string error in ReplayHarness.Verify(loaded))
 					{
 						errors.Add($"replay file round-trip: {error}");
+						gateErrors++;
 					}
 				}
 			}
@@ -387,6 +396,7 @@ public sealed class CheckRunner(
 			{
 				File.Delete(temp);
 			}
+			GD.Print($"[determinism] gate: {(gateErrors == 0 ? "PASS" : "FAIL")} ({gateErrors} mismatches)");
 		}
 
 		bool passed = errors.Count == 0;
