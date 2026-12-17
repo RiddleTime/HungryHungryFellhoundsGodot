@@ -173,7 +173,7 @@ USER-verified in the demo (hum + blast both confirmed).
 ## Phase 3: Refactor duplication & dead code
 Status: Not started
 
-- [ ] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
+- [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
       `ProcessBeat` (:1065-1117) vs `ReplayHarness.Verify` (Scripts/Replay/ReplayHarness.cs:25-108)
       vs tests/SimulationTests.cs:228-268 (they already differ: harness sets `Seed`, StartReplay
@@ -181,6 +181,14 @@ Status: Not started
       `ReplayData`, and (2) one headless beat driver (intro/victory/bite → StartRound,
       tick-aligned) used by AppFlow's headless branch, the harness, and the test. AppFlow keeps
       its live-loop wiring (HUD/SFX) but delegates the ordering contract.
+      Done — `Scripts/Replay/ReplayMatchBuilder.cs` (BuildConfig: mode-parameterized, seed
+      recorded — the harness/StartReplay divergence resolved at the source; BuildPlayers:
+      headless sim-only table) + `Scripts/Replay/ReplayBeatDriver.cs` (intro → GO, bite →
+      straight-to-next-round + hound-mode re-resolve, victory beat → stop; tick-aligned, beats
+      before feed+tick). `ReplayHarness.Verify` rewired to both; both determinism tests rewired
+      to the driver; `AppFlow.StartReplay` derives its config from the builder (Mode/Seed stay
+      session-owned; live HUD/bite-message/EndGame wiring kept per the task). Verified: build +
+      tests 8/8 + all four headless checks PASS (determinism gate 0 mismatches).
 - [ ] `42ee2a` Config snapshot in replays. One knob touches 8 files (CliOptions → MatchConfig →
       ReplayData → binary → recorder → StartReplay → harness; `RoundIntroDuration` is already NOT
       recorded). Give `MatchConfig` `WriteTo`/`ReadFrom` like `PlayerCommand`

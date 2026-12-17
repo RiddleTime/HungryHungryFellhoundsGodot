@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-
-using Godot;
-
-using static HungryHungryFellhounds.Balance;
 
 namespace HungryHungryFellhounds;
 
@@ -15,91 +10,36 @@ namespace HungryHungryFellhounds;
 /// stat exactly. If this ever fails, the fallback is snapshot-stream recording
 /// (the rejected alternative in the plan).
 ///
-/// The beat logic mirrors the headless check flow EXACTLY (countdown -> GO,
-/// straight-to-next-round bites, the victory beat) and runs on PHYSICS TICKS
-/// (like AppFlow.ProcessBeat) so the re-run aligns tick-for-tick with the
-/// recorded match at any headless pacing.
+/// The rebuild comes from ReplayMatchBuilder and the beats from
+/// ReplayBeatDriver — the SAME single sources the tests use (task a579c0), so
+/// the gate can't drift from what it verifies.
 public static class ReplayHarness
 {
 	/// Re-run + compare; returns the mismatch list (empty = deterministic).
 	public static List<string> Verify(ReplayData data)
 	{
-		var config = new MatchConfig
-		{
-			Mode = RuntimeMode.HeadlessCheck,
-			Rng = new Random(data.Seed),
-			Difficulty = data.RebuildProfile(),
-			PlayerCount = data.PlayerCount,
-			RoundTimeLimit = data.RoundTimeLimit,
-			OgFidelity = data.OgFidelity,
-			InstantPass = data.InstantPass,
-			StartingLives = data.StartingLives,
-			HoundModeChoice = data.HoundModeChoice,
-			Seed = data.Seed,
-		};
+		var config = ReplayMatchBuilder.BuildConfig(data, RuntimeMode.HeadlessCheck);
 		var stats = new MatchStats();
 		var sim = new MatchSimulation(config, stats);
 		sim.TeleportEnabled = data.TeleportEnabled;
-		for (int i = 0; i < data.PlayerCount; i++)
+		foreach (SimPlayer player in ReplayMatchBuilder.BuildPlayers(data, config.Difficulty))
 		{
-			bool human = data.HumanIndices.Contains(i);
-			sim.AddPlayer(new SimPlayer
-			{
-				Index = i,
-				Name = data.Names[i],
-				Color = Color.FromString(data.Colors[i], Colors.White),
-				IsHuman = human,
-				// The recorded match's convention: the human contestant runs the
-				// Normal profile; every AI runs the recorded difficulty profile.
-				Profile = human ? AiProfile.Normal : config.Difficulty,
-			});
+			sim.AddPlayer(player);
 		}
 		sim.HoundSpawn = sim.Arena.Center;
 		sim.ResetMatch();
 		sim.StartRound();
 		sim.Hound.Mode = sim.ResolveHoundMode();
 
+		var driver = new ReplayBeatDriver(sim, config.RoundIntroDuration);
 		var feeder = new ReplayFeeder(data.Commands, data.HumanIndices, 0, data.PlayerCount);
-		float intro = config.RoundIntroDuration;
-		float victory = 0f;
-		sim.Bitten += (_, _) =>
-		{
-			int survivors = sim.Players.Count(p => !p.Eliminated);
-			if (survivors <= 1)
-			{
-				sim.BitesEnabled = false; // victory beat: bites suppressed
-				victory = VictoryBeatSeconds;
-			}
-			else
-			{
-				sim.StartRound(); // headless: straight to the next round
-				sim.Hound.Mode = sim.ResolveHoundMode();
-				intro = config.RoundIntroDuration;
-			}
-		};
 
 		const float dt = 1f / 60f;
 		int ticks = Math.Max(0, data.RecordedTicks);
-		for (int t = 0; t < ticks; t++)
+		for (int t = 0; t < ticks && driver.Step(dt); t++)
 		{
 			// Beat transitions FIRST (tick-aligned, like ProcessBeat), then feed
 			// + tick — the exact per-tick ordering of the live flow.
-			if (victory > 0f)
-			{
-				victory -= dt;
-				if (victory <= 0f)
-				{
-					break; // match decided: the recorded run stopped here too
-				}
-			}
-			else if (intro > 0f)
-			{
-				intro -= dt;
-				if (intro <= 0f)
-				{
-					sim.BeginPlay();
-				}
-			}
 			feeder.Feed(sim);
 			sim.Tick(dt);
 		}

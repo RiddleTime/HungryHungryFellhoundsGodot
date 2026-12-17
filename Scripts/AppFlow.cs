@@ -397,17 +397,21 @@ public sealed class AppFlow
 			};
 		}
 
-		// Rebuild the match config from the header. The seed drives the RNG
-		// (fresh — the re-run reproduces every RNG site); _config.Seed stays
-		// untouched so a later normal match picks its own fresh seed.
-		_config.PlayerCount = data.PlayerCount;
-		_config.Difficulty = data.RebuildProfile();
-		_config.StartingLives = data.StartingLives;
-		_config.HoundModeChoice = data.HoundModeChoice;
-		_config.OgFidelity = data.OgFidelity;
-		_config.InstantPass = data.InstantPass;
-		_config.RoundTimeLimit = data.RoundTimeLimit;
-		_config.Rng = new Random(data.Seed);
+		// Rebuild the match config from the header — ONE source with the
+		// harness (ReplayMatchBuilder, task a579c0). Mode + Seed stay
+		// session-owned: live playback keeps the session mode, and
+		// _config.Seed stays untouched so a later normal match picks its own
+		// fresh seed. The seed drives the re-run's RNG (fresh — it reproduces
+		// every RNG site).
+		MatchConfig replayConfig = ReplayMatchBuilder.BuildConfig(data, _config.Mode);
+		_config.PlayerCount = replayConfig.PlayerCount;
+		_config.Difficulty = replayConfig.Difficulty;
+		_config.StartingLives = replayConfig.StartingLives;
+		_config.HoundModeChoice = replayConfig.HoundModeChoice;
+		_config.OgFidelity = replayConfig.OgFidelity;
+		_config.InstantPass = replayConfig.InstantPass;
+		_config.RoundTimeLimit = replayConfig.RoundTimeLimit;
+		_config.Rng = replayConfig.Rng;
 
 		_sim.TeleportEnabled = data.TeleportEnabled;
 		_sim.ResetMatch();
