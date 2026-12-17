@@ -64,7 +64,19 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
 - Version lives in TWO places, always kept in sync:
   `HungryHungryFellhounds.csproj` (`<Version>`) and `project.godot`
   (`application/config/version`).
-- Four-part `0.0.0.0` scheme; each part is an Int32 (max 2,147,483,647).
+- Four-part `0.0.0.0` scheme; **each part is a single digit 0-9 — never go
+  over 9** (user rule 2026-12-17). Incrementing a part that would exceed 9
+  CARRIES left: reset that part to 0 and increment the neighbour to its left;
+  the carry propagates through every part if needed. Examples:
+  `0.7.2.9` +1 -> `0.7.3.0`; `0.7.9.9.9` +1 -> `0.8.0.0.0`;
+  `0.9.9.9.9` +1 -> `1.0.0.0.0`. Legacy tags predate the rule
+  (`v0.7.2.10`/`v0.7.2.11`) — do not imitate them; every NEW version follows
+  the digit rule. **Guarded**: `VersionGuardTests.EveryVersionPartIsASingleDigit`
+  asserts every part is 0-9 AND the two version sources stay in sync — it runs
+  in CI (`dotnet test`), so a violating bump fails the build. **Pre-commit
+  hook** (denies even earlier, at the commit keystroke): `tools/hooks/pre-commit`
+  applies the same rule — wire once per clone: `git config core.hooksPath
+  tools/hooks`.
 - Tag format: `v<version>` (e.g. `v0.0.0.1`). Lightweight tags preferred.
 
 ## Verify before every commit/push
@@ -142,9 +154,13 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.3.0`
-(released 2026-12-17 via PR dev→main -> tag `v0.7.3.0`; release published:
-2 zips, prerelease=False). Batch: fleet review fixes plan Phase 3 tasks 1-5 —
+**Current state snapshot (update when it changes):** version `0.7.3.1`
+(released 2026-12-17 via PR dev→main -> tag `v0.7.3.1`; release published:
+2 zips, prerelease=False). Batch: versioning digit/carry rule — every part
+stays 0-9, overflow carries left (0.7.2.9 +1 -> 0.7.3.0); guarded three ways:
+pre-commit hook (tools/hooks/pre-commit; wire per clone via
+`git config core.hooksPath tools/hooks`), VersionGuardTests (`dotnet test`)
+and the CI gate. Earlier: fleet review fixes plan Phase 3 tasks 1-5 —
 replay rebuild + beat driver consolidated (ReplayMatchBuilder + ReplayBeatDriver;
 harness/tests share one contract), replay config snapshot (format v2 — every
 MatchConfig knob recorded incl. RoundIntroDuration; v1 saves stay playable via
