@@ -176,7 +176,13 @@ public sealed class CliOptions
             }
             if (arg.StartsWith("--telemetry=", StringComparison.Ordinal))
             {
-                options.TelemetryPath = arg.Substring("--telemetry=".Length);
+                // Empty/whitespace path = invalid: leave telemetry OFF (a flush
+                // to "" throws on every exit — task 68340b).
+                string path = arg.Substring("--telemetry=".Length);
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    options.TelemetryPath = path;
+                }
                 break;
             }
             if (arg.StartsWith("--replay=", StringComparison.Ordinal))

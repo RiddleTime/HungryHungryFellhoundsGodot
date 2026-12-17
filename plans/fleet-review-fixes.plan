@@ -73,7 +73,7 @@ Status: Not started
       roster (the replay replaces the contestant cast too) + `SyncMenuLabels`; called from
       `ExitToMenu` and `StartGame`. Verified: build clean, tests 8/8, all four headless checks
       PASS (gameplay determinism gate incl.).
-- [ ] `68340b` Telemetry flush hardening. `MotionTelemetry.Flush` (Scripts/Telemetry/
+- [x] `68340b` Telemetry flush hardening. `MotionTelemetry.Flush` (Scripts/Telemetry/
       MotionTelemetry.cs:128-140) has unguarded `File.WriteAllText` and sets `_flushed=true`
       before writing; a bad `--telemetry` path throws inside `Main.QuitClean` (Scripts/Main.cs:329)
       → `GC.Collect`/`Quit` skipped and `_Process` re-enters `TryFinish` → infinite
@@ -81,6 +81,10 @@ Status: Not started
       regardless; validate empty/whitespace paths in `CliOptions.Parse` (CliOptions.cs:179);
       append a "buffer FULL — oldest samples dropped" note to the flush log when the ring wrapped
       (`_tickCount == TickCapacity`, MotionTelemetry.cs:139).
+      Done — `Flush` never throws (try/catch + `[telemetry] flush failed`); ring-wrap note appended
+      to the log line; `--telemetry=` with empty/whitespace value leaves telemetry OFF. Verified:
+      bad path (`Z:\nope\x.csv`) → graceful error + PASS + exit 0 (no hang); empty flag → no
+      telemetry, PASS; tests 8/8 + all four headless checks PASS.
 - [ ] `ef5709` ReplayFile housekeeping robustness. `Evict` runs inside `Save`'s try block
       (Scripts/Replay/ReplayFile.cs:246-255) — a locked `.bin` makes a successful save report as
       failed: give `Evict` its own try/catch with a distinct `[replay] eviction failed` warning.
