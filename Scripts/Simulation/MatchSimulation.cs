@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 
 using Godot;
@@ -570,7 +571,43 @@ public sealed class MatchSimulation
 
 	// ---------- Command consumption ----------
 
-	/// Drain everything queued before the tick. Pass / blink requests execute
+	/// ONE dispatch point (task 8b5b4b): a command's pass / blink requests
+	/// execute immediately (the sim validates them — holder / cooldown gates).
+	/// The THREE drains below keep their exact ordering (tick-start / inside
+	/// Steer / per-AI-iteration) — do NOT collapse them into one point (the
+	/// seeded numbers drift; Phase 1 note).
+	private void Dispatch(PlayerCommand cmd)
+	{
+		if (cmd.PassRequested)
+		{
+			ExecutePassRequest(cmd);
+		}
+		if (cmd.BlinkRequested)
+		{
+			ExecuteBlinkRequest(cmd);
+		}
+	}
+
+	/// Foreign commands a filtered drain could not consume (task 8b5b4b):
+	/// NON-destructive staging — re-processed at the NEXT tick's start drain,
+	/// oldest first. Never happens by construction today (each drain point
+	/// consumes its own player's commands); the counter + assert make a future
+	/// ordering bug (e.g. netcode enqueueing mid-tick) loud, not silent.
+	private readonly List<PlayerCommand> _stashedForeign = [];
+
+	/// How many foreign commands were staged (0 = the ordering contract holds).
+	public int ForeignCommandsStashed { get; private set; }
+
+	private void StashForeign(PlayerCommand cmd)
+	{
+		ForeignCommandsStashed++;
+		Debug.WriteLine($"[sim] foreign command stashed (player {cmd.PlayerIndex}, tick {cmd.Tick})");
+		Debug.Assert(false, "foreign command met mid-drain — command ordering bug");
+		_stashedForeign.Add(cmd);
+	}
+
+	/// Drain everything queued before the tick (plus anything staged foreign by
+	/// a previous tick's filtered drain). Pass / blink requests execute
 	/// immediately (the old Main's between-frame application point); move
 	/// vectors are collected as this tick's steering intents (last wins).
 	private Vector2[] ConsumeQueuedCommands()
@@ -583,24 +620,28 @@ public sealed class MatchSimulation
 		{
 			_moveIntents[i] = Vector2.Zero;
 		}
+		// Stashed commands first (older than this tick's queue; a newer queued
+		// move for the same player wins the last-wins intent).
+		for (int i = 0; i < _stashedForeign.Count; i++)
+		{
+			ProcessQueued(_stashedForeign[i]);
+		}
+		_stashedForeign.Clear();
 		while (_commands.Count > 0)
 		{
-			PlayerCommand cmd = _commands.Dequeue();
-			if (cmd.PlayerIndex < 0 || cmd.PlayerIndex >= Players.Count)
-			{
-				continue; // stale / unknown player: drop
-			}
-			if (cmd.PassRequested)
-			{
-				ExecutePassRequest(cmd);
-			}
-			if (cmd.BlinkRequested)
-			{
-				ExecuteBlinkRequest(cmd);
-			}
-			_moveIntents[cmd.PlayerIndex] = cmd.Move;
+			ProcessQueued(_commands.Dequeue());
 		}
 		return _moveIntents;
+	}
+
+	private void ProcessQueued(PlayerCommand cmd)
+	{
+		if (cmd.PlayerIndex < 0 || cmd.PlayerIndex >= Players.Count)
+		{
+			return; // stale / unknown player: drop (last-resort — Load validates)
+		}
+		Dispatch(cmd);
+		_moveIntents[cmd.PlayerIndex] = cmd.Move;
 	}
 
 	/// Execute this contestant's queued pass / blink requests. Called from
@@ -614,16 +655,10 @@ public sealed class MatchSimulation
 			PlayerCommand cmd = _commands.Dequeue();
 			if (cmd.PlayerIndex != index)
 			{
-				continue; // foreign commands never coexist mid-loop
+				StashForeign(cmd); // non-destructive: next tick re-processes it
+				continue;
 			}
-			if (cmd.PassRequested)
-			{
-				ExecutePassRequest(cmd);
-			}
-			if (cmd.BlinkRequested)
-			{
-				ExecuteBlinkRequest(cmd);
-			}
+			Dispatch(cmd);
 		}
 	}
 
@@ -637,16 +672,10 @@ public sealed class MatchSimulation
 			PlayerCommand cmd = _commands.Dequeue();
 			if (cmd.PlayerIndex != index)
 			{
+				StashForeign(cmd); // non-destructive: next tick re-processes it
 				continue;
 			}
-			if (cmd.PassRequested)
-			{
-				ExecutePassRequest(cmd);
-			}
-			if (cmd.BlinkRequested)
-			{
-				ExecuteBlinkRequest(cmd);
-			}
+			Dispatch(cmd);
 			move = cmd.Move;
 			found = true;
 		}

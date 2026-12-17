@@ -204,12 +204,18 @@ Status: Not started
       StartReplay rebuild from the snapshot (StartReplay now copies RoundIntroDuration too;
       `_preReplayConfig` snapshot/restore covers it). Verified: build + tests 8/8 + all four
       headless checks PASS (v2 round-trip gate 0 mismatches) + crafted v1 load.
-- [ ] `8b5b4b` Command dispatch. Three near-identical drain loops in Scripts/Simulation/
+- [x] `8b5b4b` Command dispatch. Three near-identical drain loops in Scripts/Simulation/
       MatchSimulation.cs:554-632 (`ConsumeQueuedCommands`, `ConsumeSkillCommands`,
       `ConsumeMoveCommand`); foreign commands are silently dropped (`continue`) — a trap once
       netcode enqueues mid-tick. Extract one `Dispatch(PlayerCommand)` helper; make
       foreign-command handling non-destructive (re-enqueue or per-player staging) and log/assert
       loudly if one is ever seen.
+      Done — `Dispatch` (pass/blink execution) is the ONE effects point the three drains call;
+      the drain POINTS stay separate (Phase 1 ordering note — collapsing them drifts the seeded
+      numbers). Foreign commands: `StashForeign` staging (re-processed at the next tick's start
+      drain, oldest first, newer queued moves still win last-wins) + `ForeignCommandsStashed`
+      counter + `Debug.Assert`/WriteLine tripwire. Verified: build + tests 8/8 + all four
+      headless checks PASS (determinism gate 0 mismatches — ordering preserved).
 - [ ] `1c537b` `TimeToBite` duplication: identical math in `TryTeleportAi` (Scripts/Simulation/
       PlayerBrain.cs:127-129) and `TryPass` (:185-187) with magic `60f` floor. Extract
       `private float TimeToBite(SimPlayer p)` + a shared `BiteRange` constant (Balance.cs next
