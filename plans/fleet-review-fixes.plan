@@ -30,7 +30,7 @@ Status: Not started
       mode too and suppress the auto-save file write when `Mode == HeadlessCheck` (the gate uses
       in-memory `Build()` + `SaveTo(temp)` only). Make the gate print a line when it runs so
       silence is visible.
-- [ ] `d7eda6` `MatchSimulation.ResetMatch()` (Scripts/Simulation/MatchSimulation.cs:159-179)
+- [x] `d7eda6` `MatchSimulation.ResetMatch()` (Scripts/Simulation/MatchSimulation.cs:159-179)
       does not reset AI carry-over state; contestants persist across matches, so match #2+
       starts dirty and its recorded replay can diverge from the re-run. Reset per player:
       `AiThink=0`, `LastDir=Vector2.Right`, `SeenHound=false`, `SeenHoundPos/SeenHoundVel`
