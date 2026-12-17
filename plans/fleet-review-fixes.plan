@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
+Status: In progress (2026-12-17) — 6/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -235,7 +235,7 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       straight committed chase under default OgFidelity instead of a kite arc it never runs.
       Verified: build + tests 8/8 + all four headless checks PASS (determinism gate 0 mismatches —
       sim math untouched).
-- [ ] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
+- [x] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
       124-137, SettingsScreen.cs:210-221, Replay/ReplayControls.cs:62-73,
       Replay/ReplayListScreen.cs:143-154 — already drifted: three heights/fonts) + repeated
       backdrop `new Color(0.05f,0.06f,0.11f,...)` (MenuScreen.cs:35, SettingsScreen.cs:50,
@@ -243,6 +243,16 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       + backdrop constant; also drop the redundant `() => onClick()` lambdas. Three runtime-drawn
       disc textures (TouchPads.cs:93-120, TouchStick.cs:163-184,187-208) → one
       `MakeDiscTexture(color, radius, rimPx, featherPx)`.
+      Done — new `Scripts/Ui.cs`: `Ui.Button(text, onClick, height=50, fontSize=22, width=0)` (the
+      ONE factory — all four copies deleted, redundant `() => onClick()` wrappers replaced by
+      `Pressed += onClick`; ReplayControls' 110×40/18 and the list X's 56×46/20 pass their sizes
+      through the optional height/fontSize/width params) + `Ui.Backdrop` tint constant (all four
+      sites — MenuScreen `with { A = 0.82f }`, Settings/Replays `0.94f`, CameraRig opaque) +
+      `Ui.MakeDiscTexture(color, radius, rimPx, featherPx)` replacing the three copies (pads:
+      rim 5 / feather 2 as before; stick ring/knob: rim 5/4, feather 0 — their fixed white rim
+      alphas 0.5/0.85 unified onto the pads' derived rule `min(1, fill.A + 0.15)` = 0.43/0.75,
+      imperceptible on translucent rims). Verified: build 0/0, tests 9/9, all four headless checks
+      PASS (determinism gate 0 mismatches).
 - [ ] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
       cases) → split into `ProcessMenu/ProcessReplay/ProcessPlaying/ProcessGameOver`. Delete
       write-only `_difficultyIndex` (:60, set at :160/:295, never read — use

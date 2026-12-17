@@ -64,7 +64,7 @@ public partial class ReplayListScreen : CanvasLayer
 			child.QueueFree();
 		}
 
-		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.94f) };
+		var backdrop = new ColorRect { Color = Ui.Backdrop with { A = 0.94f } };
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		_panel.AddChild(backdrop);
 
@@ -117,39 +117,25 @@ public partial class ReplayListScreen : CanvasLayer
 			var row = new HBoxContainer();
 			row.AddThemeConstantOverride("separation", 8);
 
-			var play = MakeButton(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path));
+			var play = Ui.Button(EntryLabel(entry), () => PlayRequested?.Invoke(entry.Path));
 			play.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 			row.AddChild(play);
 
 			// X: delete this replay from disk, then refresh the list.
-			var del = MakeButton("X", () =>
+			var del = Ui.Button("X", () =>
 			{
 				ReplayFile.Delete(entry.Path);
 				Open(ReplayFile.List());
-			});
-			del.CustomMinimumSize = new Vector2(56f, 46f);
+			}, 46f, 20, 56f);
 			row.AddChild(del);
 
 			rows.AddChild(row);
 		}
 
 		root.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f) });
-		root.AddChild(MakeButton("Back  (Esc)", Close));
+		root.AddChild(Ui.Button("Back  (Esc)", Close));
 	}
 
 	private static string EntryLabel(ReplayEntry entry) =>
 		$"{entry.DateLabel} · {entry.PlayerCount} players · winner {entry.WinnerName} · {entry.DurationSeconds:F0}s";
-
-	private static Button MakeButton(string text, Action onClick)
-	{
-		var button = new Button
-		{
-			Text = text,
-			FocusMode = Control.FocusModeEnum.None,
-			CustomMinimumSize = new Vector2(0f, 46f),
-		};
-		button.AddThemeFontSizeOverride("font_size", 20);
-		button.Pressed += () => onClick();
-		return button;
-	}
 }

@@ -47,7 +47,7 @@ public partial class SettingsScreen : CanvasLayer
 	{
 		Layer = 11; // above the main menu (layer 10)
 
-		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.94f) };
+		var backdrop = new ColorRect { Color = Ui.Backdrop with { A = 0.94f } };
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(backdrop);
 
@@ -141,37 +141,37 @@ public partial class SettingsScreen : CanvasLayer
 		{
 			case View.Categories:
 				box.AddChild(Header("SETTINGS"));
-				box.AddChild(MakeButton("Controls", () => Navigate(View.Controls)));
-				box.AddChild(MakeButton("Graphics", () => Navigate(View.Graphics)));
-				box.AddChild(MakeButton("Replays", () => Navigate(View.Replays)));
-				box.AddChild(MakeButton("Back  (Esc)", Close));
+				box.AddChild(Ui.Button("Controls", () => Navigate(View.Controls)));
+				box.AddChild(Ui.Button("Graphics", () => Navigate(View.Graphics)));
+				box.AddChild(Ui.Button("Replays", () => Navigate(View.Replays)));
+				box.AddChild(Ui.Button("Back  (Esc)", Close));
 				break;
 
 			case View.Controls:
 				box.AddChild(Header("CONTROLS"));
-				_inputButton = MakeButton($"Input: {ModeName(_inputMode)}  (cycle)", () => InputModeRequested?.Invoke());
+				_inputButton = Ui.Button($"Input: {ModeName(_inputMode)}  (cycle)", () => InputModeRequested?.Invoke());
 				box.AddChild(_inputButton);
 				_descriptionLabel = MakeDescription(InputOptions.ControlsText(_inputMode));
 				box.AddChild(_descriptionLabel);
-				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
+				box.AddChild(Ui.Button("Back  (Esc)", () => Navigate(View.Categories)));
 				break;
 
 			case View.Graphics:
 				box.AddChild(Header("GRAPHICS"));
-				_smoothButton = MakeButton($"Smooth edges: {(_smoothEdges ? "ON" : "OFF")}", () => SmoothEdgesRequested?.Invoke());
+				_smoothButton = Ui.Button($"Smooth edges: {(_smoothEdges ? "ON" : "OFF")}", () => SmoothEdgesRequested?.Invoke());
 				box.AddChild(_smoothButton);
-				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
+				box.AddChild(Ui.Button("Back  (Esc)", () => Navigate(View.Categories)));
 				break;
 
 			case View.Replays:
 				box.AddChild(Header("REPLAYS"));
-				_autoSaveButton = MakeButton($"Auto-save replays: {(_autoSave ? "ON" : "OFF")}", () => AutoSaveRequested?.Invoke());
+				_autoSaveButton = Ui.Button($"Auto-save replays: {(_autoSave ? "ON" : "OFF")}", () => AutoSaveRequested?.Invoke());
 				box.AddChild(_autoSaveButton);
 				_descriptionLabel = MakeDescription(
 					"ON: every finished match saves itself (the last 20 kept). " +
 					"OFF: the game-over screen asks before saving.");
 				box.AddChild(_descriptionLabel);
-				box.AddChild(MakeButton("Back  (Esc)", () => Navigate(View.Categories)));
+				box.AddChild(Ui.Button("Back  (Esc)", () => Navigate(View.Categories)));
 				break;
 		}
 	}
@@ -205,18 +205,5 @@ public partial class SettingsScreen : CanvasLayer
 		label.AddThemeFontSizeOverride("font_size", 16);
 		label.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.6f));
 		return label;
-	}
-
-	private static Button MakeButton(string text, Action onClick)
-	{
-		var button = new Button
-		{
-			Text = text,
-			FocusMode = Control.FocusModeEnum.None,
-			CustomMinimumSize = new Vector2(0f, 50f),
-		};
-		button.AddThemeFontSizeOverride("font_size", 22);
-		button.Pressed += () => onClick();
-		return button;
 	}
 }
