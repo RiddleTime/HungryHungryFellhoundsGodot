@@ -48,13 +48,20 @@ Status: Not started
       test's scripted human passes at t=0, which trips the feeder's held-steer-zero edge
       (pass requests don't record a move) — it passes only by seed luck; the new test
       avoids it (`t > 0` guard). Candidate follow-up: fix the base test's script too.
-- [ ] `4cf9c7` Replay file validation choke point. Scripts/Replay/ReplayFile.cs `Read`/`Load`
+- [x] `4cf9c7` Replay file validation choke point. Scripts/Replay/ReplayFile.cs `Read`/`Load`
       (:56-78) validates only the format version; corrupt-but-parseable files crash playback
       (Scripts/Replay/ReplayFeeder.cs:58-59, Scripts/Replay/ReplayData.cs:62-66,
       Scripts/AppFlow.cs:391). In `Load`, return null when: `PlayerCount` not in
       `1..MatchConfig.MaxPlayers`; `Names.Count != Colors.Count != Stats.Count != PlayerCount`;
       any `HumanIndices` entry or command `PlayerIndex` outside `[0, PlayerCount)`;
       `RecordedTicks < 0`; file size > 16 MB (real replays are tiny).
+      Done — `Validate` runs at the end of `Read` (throws → `Load`'s catch → null + one line);
+      the 16 MB ceiling is checked in `Load` before opening. Also fixed the adjacent crash the
+      verification exposed: a failed `--replay` load left `_flow` null and BOTH frame loops NRE'd
+      every frame until the quit landed — `_Process`/`_PhysicsProcess` now guard `_flow is null`
+      (same pattern as `_quitForHelp`). Verified: crafted bad file (row-count mismatch) →
+      "[replay] load failed ... cannot load", exit 1, no crash; gameplay file round-trip gate
+      still PASS (valid files load).
 - [ ] `71788e` Replay config leak. `AppFlow.StartReplay` (Scripts/AppFlow.cs:378-385) overwrites
       `_config` with the replay's values and nothing restores them — the next match silently
       inherits the replay's player count/difficulty, and menu labels stay stale. Snapshot the

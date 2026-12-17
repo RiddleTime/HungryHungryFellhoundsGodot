@@ -293,7 +293,9 @@ public partial class Main : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (_quitForHelp)
+		// Help, or an early-exit path (e.g. --replay load failure): the flow
+		// was never built — stay quiet until the engine processes the quit.
+		if (_quitForHelp || _flow is null)
 		{
 			return;
 		}
@@ -360,7 +362,9 @@ public partial class Main : Node3D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_quitForHelp)
+		// Help, or an early-exit path (e.g. --replay load failure): the flow
+		// was never built — stay quiet until the engine processes the quit.
+		if (_quitForHelp || _flow is null)
 		{
 			return;
 		}
