@@ -832,10 +832,10 @@ public sealed class MatchSimulation
 			if (to.LengthSquared() > 1f)
 			{
 				// Rate-limited carve: the heading turns toward the ball (a few
-				// degrees off it, KiteOffsetDegrees) so circling contestants can
+				// degrees off it, the effective kite) so circling contestants can
 				// kite it. Turn rate scales with speed to cap the turn radius.
 				// OG-fidelity profile: no kite offset (straight committed chase).
-				float kite = _config.OgFidelity ? 0f : KiteOffsetDegrees;
+				float kite = EffectiveKiteDegrees;
 				float desired = to.Angle() + Mathf.DegToRad(kite);
 				if (!Hound.HasHeading)
 				{
@@ -1035,6 +1035,12 @@ public sealed class MatchSimulation
 
 	public float HoundCurrentSpeed() =>
 		(Hound.BaseRoundSpeed + Hound.RoundTime * HoundInRoundRamp) * Hound.ChargeMultiplier;
+
+	/// The effective kite offset (task 8c922d): OG-fidelity runs a straight
+	/// committed chase (no kite); the legacy drifting carve kites by
+	/// KiteOffsetDegrees. The hound tick AND the demo arc preview read this ONE
+	/// source — the preview can't lie about the carve it shows.
+	public float EffectiveKiteDegrees => _config.OgFidelity ? 0f : KiteOffsetDegrees;
 
 	/// Per-round hound pursuit mode. Fixed choice from the CLI/config wins; Mix
 	/// rolls per round with weights by difficulty. Lives HERE (not in AppFlow)

@@ -224,12 +224,17 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       `PlayerBrain.TimeToBite(p)` (the `60f` floor named `MinClosingSpeed`); both call sites use
       it, identical op order. Verified: build + tests 8/8 + all four headless checks PASS
       (determinism gate 0 mismatches).
-- [ ] `8c922d` Demo arc preview divergence: `FelhoundView.UpdateArcPreview`
+- [x] `8c922d` Demo arc preview divergence: `FelhoundView.UpdateArcPreview`
       (Scripts/FelhoundView.cs:168) applies `KiteOffsetDegrees` unconditionally while the sim
       zeroes the kite under `OgFidelity` (default true, MatchSimulation.cs:787) — the preview
       lies in demo mode. Expose the effective kite from the sim (e.g. `public float
       EffectiveKiteDegrees`) and have the preview read it; ideally share one "advance carve
       heading" helper so preview and `TickHound` can't drift.
+      Done — `MatchSimulation.EffectiveKiteDegrees` (ONE source; TickHound AND the preview read
+      it — CarveHeading was already shared). Visible effect (intended): the demo arc previews a
+      straight committed chase under default OgFidelity instead of a kite arc it never runs.
+      Verified: build + tests 8/8 + all four headless checks PASS (determinism gate 0 mismatches —
+      sim math untouched).
 - [ ] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
       124-137, SettingsScreen.cs:210-221, Replay/ReplayControls.cs:62-73,
       Replay/ReplayListScreen.cs:143-154 — already drifted: three heights/fonts) + repeated
