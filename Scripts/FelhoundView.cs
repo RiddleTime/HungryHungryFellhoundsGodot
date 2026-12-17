@@ -181,7 +181,9 @@ public partial class FelhoundView : Node3D
 			Vector2 to = ball - pos;
 			if (to.LengthSquared() > 1f)
 			{
-				float desired = to.Angle() + Mathf.DegToRad(KiteOffsetDegrees);
+				// The SAME effective kite the tick uses (task 8c922d): OG-fidelity
+				// previews a straight committed chase, not the legacy kite arc.
+				float desired = to.Angle() + Mathf.DegToRad(_sim.EffectiveKiteDegrees);
 				heading = MatchSimulation.CarveHeading(heading, desired, speed, ArcStep);
 			}
 			pos += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading)) * (speed * ArcStep);

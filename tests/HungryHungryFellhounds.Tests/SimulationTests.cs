@@ -224,37 +224,16 @@ public sealed class SimulationTests
 		sim.StartRound();
 		sim.Hound.Mode = sim.ResolveHoundMode();
 
-		// Mirror the headless flow's beats exactly (the harness does the same).
-		float intro = config.RoundIntroDuration;
-		float victory = 0f;
+		// The headless beat contract — the SAME driver the harness re-runs with
+		// (task a579c0): intro -> GO, bites straight to the next round, victory
+		// beat then stop.
+		var driver = new ReplayBeatDriver(sim, config.RoundIntroDuration);
 		const float dt = 1f / 60f;
-		sim.Bitten += (_, _) =>
-		{
-			int survivors = sim.Players.Count(p => !p.Eliminated);
-			if (survivors <= 1)
-			{
-				sim.BitesEnabled = false;
-				victory = Balance.VictoryBeatSeconds;
-			}
-			else
-			{
-				sim.StartRound();
-				sim.Hound.Mode = sim.ResolveHoundMode();
-				intro = config.RoundIntroDuration;
-			}
-		};
-
 		for (int t = 0; t < 400; t++)
 		{
-			if (victory > 0f)
+			if (!driver.Step(dt))
 			{
-				victory -= dt;
-				if (victory <= 0f) break;
-			}
-			else if (intro > 0f)
-			{
-				intro -= dt;
-				if (intro <= 0f) sim.BeginPlay();
+				break;
 			}
 			// Scripted human: run right; request a pass every 30 ticks.
 			var cmd = new PlayerCommand
@@ -359,36 +338,14 @@ public sealed class SimulationTests
 		sim.StartRound();
 		sim.Hound.Mode = sim.ResolveHoundMode();
 
-		// Mirror the headless flow's beats exactly (the harness does the same).
-		float intro = config.RoundIntroDuration;
-		float victory = 0f;
-		sim.Bitten += (_, _) =>
-		{
-			int survivors = sim.Players.Count(p => !p.Eliminated);
-			if (survivors <= 1)
-			{
-				sim.BitesEnabled = false;
-				victory = Balance.VictoryBeatSeconds;
-			}
-			else
-			{
-				sim.StartRound();
-				sim.Hound.Mode = sim.ResolveHoundMode();
-				intro = config.RoundIntroDuration;
-			}
-		};
-
+		// The headless beat contract — the SAME driver the harness re-runs with
+		// (task a579c0).
+		var driver = new ReplayBeatDriver(sim, config.RoundIntroDuration);
 		for (int t = 0; t < 400; t++)
 		{
-			if (victory > 0f)
+			if (!driver.Step(dt))
 			{
-				victory -= dt;
-				if (victory <= 0f) break;
-			}
-			else if (intro > 0f)
-			{
-				intro -= dt;
-				if (intro <= 0f) sim.BeginPlay();
+				break;
 			}
 			// Scripted human: run right; pass every 30 ticks — but NOT at
 			// tick 0: a pass request as the FIRST recorded command leaves the

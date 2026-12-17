@@ -114,6 +114,20 @@ public sealed class PlayerBrain
 		}
 	}
 
+	/// The AI's shared time-to-bite estimate (task 1c537b): distance to the
+	/// hound minus the bite range, over the closing speed (hound speed minus
+	/// this contestant's run speed, floored — a standing hound still closes,
+	/// and the floor keeps the estimate finite). ONE source: the emergency
+	/// blink and the carrier's release window used identical inline copies.
+	private const float MinClosingSpeed = 60f;
+
+	private float TimeToBite(SimPlayer p)
+	{
+		float closing = Mathf.Max(MinClosingSpeed,
+			_sim.HoundCurrentSpeed() - PlayerSpeed * p.Profile.SpeedMult);
+		return (p.Position.DistanceTo(Hound.Position) - BiteRange) / closing;
+	}
+
 	/// The AI blink: an emergency escape — when the estimated time-to-bite drops
 	/// to TeleportBiteMargin, blink away from the hound's PROJECTED spot
 	/// (position + velocity lead) a fixed distance, clamped inside the arena.
@@ -124,9 +138,7 @@ public sealed class PlayerBrain
 		{
 			return;
 		}
-		float biteRange = MatchSimulation.HoundRadius + MatchSimulation.PlayerRadius;
-		float closing = Mathf.Max(60f, _sim.HoundCurrentSpeed() - PlayerSpeed * p.Profile.SpeedMult);
-		float timeToBite = (p.Position.DistanceTo(Hound.Position) - biteRange) / closing;
+		float timeToBite = TimeToBite(p);
 		if (timeToBite > TeleportBiteMargin)
 		{
 			return;
@@ -181,10 +193,8 @@ public sealed class PlayerBrain
 		bool chargeReady = Hound.ChargeMultiplier >= ReleaseCharge;
 
 		// Calculated release: how long until the hound reaches us at its
-		// CURRENT (charged) closing speed?
-		float biteRange = MatchSimulation.HoundRadius + MatchSimulation.PlayerRadius;
-		float closing = Mathf.Max(60f, _sim.HoundCurrentSpeed() - PlayerSpeed * p.Profile.SpeedMult);
-		float timeToBite = (p.Position.DistanceTo(Hound.Position) - biteRange) / closing;
+		// CURRENT (charged) closing speed? (Shared estimate — task 1c537b.)
+		float timeToBite = TimeToBite(p);
 		bool danger = timeToBite <= ReleaseMargin;
 
 		if (!chargeReady && !danger)
