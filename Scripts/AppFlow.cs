@@ -104,6 +104,13 @@ public sealed class AppFlow
 	private readonly bool _seedFromCli;
 	/// True while watching a recorded replay.
 	private bool _inReplay;
+	/// Menu-pick config snapshot taken when a replay session begins (task
+	/// 71788e): StartReplay overwrites _config with the replay's knobs; the
+	/// snapshot is restored by RestoreMenuConfig (ExitToMenu / StartGame) so
+	/// the next match and the menu labels never inherit them. Null outside a
+	/// replay session — in-session restarts keep the FIRST snapshot (a second
+	/// StartReplay would otherwise snapshot the replay's own values).
+	private MatchConfig? _preReplayConfig;
 	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
 	private bool _awaitReplaySave;
 	// Game-over screen contents (rebuilt after a save-pick).
@@ -372,6 +379,24 @@ public sealed class AppFlow
 		_recorder = null;
 		_sim.Recorder = null;
 
+		// Snapshot the menu-pick config ONCE per replay session (in-session
+		// restarts re-call this with the replay's values already in _config —
+		// a second snapshot would bake the leak in). Restored by
+		// RestoreMenuConfig in ExitToMenu / StartGame (task 71788e).
+		if (_preReplayConfig is null)
+		{
+			_preReplayConfig = new MatchConfig
+			{
+				PlayerCount = _config.PlayerCount,
+				Difficulty = _config.Difficulty,
+				StartingLives = _config.StartingLives,
+				HoundModeChoice = _config.HoundModeChoice,
+				OgFidelity = _config.OgFidelity,
+				InstantPass = _config.InstantPass,
+				RoundTimeLimit = _config.RoundTimeLimit,
+			};
+		}
+
 		// Rebuild the match config from the header. The seed drives the RNG
 		// (fresh — the re-run reproduces every RNG site); _config.Seed stays
 		// untouched so a later normal match picks its own fresh seed.
@@ -414,6 +439,32 @@ public sealed class AppFlow
 		ApplyTouchUi();
 		GD.Print($"[replay] watching: {data.PlayerCount} players, seed {data.Seed}, " +
 			$"{data.Commands.Count} recorded commands over {data.RecordedTicks} ticks");
+	}
+
+	/// Put the menu-pick config back after a replay session (task 71788e): the
+	/// replay's knobs must not leak into the next match, and the menu labels
+	/// must not stay stale. No-op outside a replay session.
+	private void RestoreMenuConfig()
+	{
+		if (_preReplayConfig is null)
+		{
+			return;
+		}
+		_config.PlayerCount = _preReplayConfig.PlayerCount;
+		_config.Difficulty = _preReplayConfig.Difficulty;
+		_config.StartingLives = _preReplayConfig.StartingLives;
+		_config.HoundModeChoice = _preReplayConfig.HoundModeChoice;
+		_config.OgFidelity = _preReplayConfig.OgFidelity;
+		_config.InstantPass = _preReplayConfig.InstantPass;
+		_config.RoundTimeLimit = _preReplayConfig.RoundTimeLimit;
+		_preReplayConfig = null;
+		// StartReplay forced the recording's teleport flag; back to the session
+		// default (same rule Main applies at construction).
+		_sim.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
+		// The replay rebuilt the roster with its own names/colors/count — put
+		// the menu-pick cast back so the next match isn't the replay's.
+		RebuildContestants();
+		SyncMenuLabels();
 	}
 
 	/// Feed the recorded commands for the tick about to run (replay playback).
@@ -566,6 +617,7 @@ public sealed class AppFlow
 
 	public void StartGame(bool demo = false)
 	{
+		RestoreMenuConfig(); // safety: never start a match on replay-inherited knobs
 		_demo = demo;
 		_houndView.ShowArc = demo;
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
@@ -751,6 +803,7 @@ public sealed class AppFlow
 		_awaitReplaySave = false;
 		_recorder = null;
 		_sim.Recorder = null;
+		RestoreMenuConfig(); // the replay's knobs must not outlive the session
 
 		ShowMenu();
 		_hud.SetDemo(false);

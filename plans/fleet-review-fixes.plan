@@ -62,11 +62,17 @@ Status: Not started
       (same pattern as `_quitForHelp`). Verified: crafted bad file (row-count mismatch) →
       "[replay] load failed ... cannot load", exit 1, no crash; gameplay file round-trip gate
       still PASS (valid files load).
-- [ ] `71788e` Replay config leak. `AppFlow.StartReplay` (Scripts/AppFlow.cs:378-385) overwrites
+- [x] `71788e` Replay config leak. `AppFlow.StartReplay` (Scripts/AppFlow.cs:378-385) overwrites
       `_config` with the replay's values and nothing restores them — the next match silently
       inherits the replay's player count/difficulty, and menu labels stay stale. Snapshot the
       menu-pick config before `StartReplay` and restore it in `ExitToMenu` (AppFlow.cs:737-758)
       and `StartGame`; refresh `SyncMenuLabels`.
+      Done — `_preReplayConfig` snapshot (ONCE per session: in-session restarts re-call
+      StartReplay, a second snapshot would bake the leak in); `RestoreMenuConfig` restores the
+      seven overwritten knobs + `_sim.TeleportEnabled` (session default) + rebuilds the menu
+      roster (the replay replaces the contestant cast too) + `SyncMenuLabels`; called from
+      `ExitToMenu` and `StartGame`. Verified: build clean, tests 8/8, all four headless checks
+      PASS (gameplay determinism gate incl.).
 - [ ] `68340b` Telemetry flush hardening. `MotionTelemetry.Flush` (Scripts/Telemetry/
       MotionTelemetry.cs:128-140) has unguarded `File.WriteAllText` and sets `_flushed=true`
       before writing; a bad `--telemetry` path throws inside `Main.QuitClean` (Scripts/Main.cs:329)
