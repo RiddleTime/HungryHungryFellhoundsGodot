@@ -1,0 +1,32 @@
+#!/bin/sh
+# Version digit guard (user rule 2026-12-17): every part of the four-part
+# version must be a single digit 0-9 (never over 9 — overflow carries left,
+# e.g. 0.7.2.9 +1 -> 0.7.3.0) and the TWO version sources (csproj <Version> +
+# project.godot config/version) must agree. Denies the commit otherwise.
+# Wire once per clone:  git config core.hooksPath tools/hooks
+# (The CI-side guard is VersionGuardTests — this hook just denies EARLIER,
+# before the commit keystroke.)
+
+v_godot=$(sed -n 's/^config\/version="\([0-9.]*\)"/\1/p' project.godot)
+v_csproj=$(sed -n 's:.*<Version>\([0-9.]*\)</Version>.*:\1:p' HungryHungryFellhounds.csproj)
+
+if [ -z "$v_godot" ] || [ -z "$v_csproj" ]; then
+	echo "pre-commit: could not read the version from project.godot / csproj" >&2
+	exit 1
+fi
+if [ "$v_godot" != "$v_csproj" ]; then
+	echo "pre-commit: version sources disagree (project.godot=$v_godot csproj=$v_csproj)" >&2
+	exit 1
+fi
+
+for part in $(echo "$v_godot" | tr '.' ' '); do
+	case "$part" in
+		[0-9]) ;;
+		*)
+			echo "pre-commit: version part '$part' is not a single digit 0-9 — carry rule: 0.7.2.9 +1 -> 0.7.3.0" >&2
+			exit 1
+			;;
+	esac
+done
+
+exit 0

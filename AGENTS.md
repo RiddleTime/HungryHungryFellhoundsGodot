@@ -73,7 +73,10 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
   (`v0.7.2.10`/`v0.7.2.11`) — do not imitate them; every NEW version follows
   the digit rule. **Guarded**: `VersionGuardTests.EveryVersionPartIsASingleDigit`
   asserts every part is 0-9 AND the two version sources stay in sync — it runs
-  in CI (`dotnet test`), so a violating bump fails the build.
+  in CI (`dotnet test`), so a violating bump fails the build. **Pre-commit
+  hook** (denies even earlier, at the commit keystroke): `tools/hooks/pre-commit`
+  applies the same rule — wire once per clone: `git config core.hooksPath
+  tools/hooks`.
 - Tag format: `v<version>` (e.g. `v0.0.0.1`). Lightweight tags preferred.
 
 ## Verify before every commit/push
