@@ -138,9 +138,9 @@ Key notes for continuing:
   (bad replay, bad telemetry path) are the phase's regression gate.
 
 ## Phase 2: Wire up the dead KAMEHAME charge audio
-Status: Not started
+Status: Complete (2026-12-17)
 
-- [ ] `f9c74a` Wire `Sfx.ChargeFeedback`/`Sfx.KameBlast` (Scripts/Sfx.cs:114,129 — zero callers
+- [x] `f9c74a` Wire `Sfx.ChargeFeedback`/`Sfx.KameBlast` (Scripts/Sfx.cs:114,129 — zero callers
       since commit `9905c80`; README.md:219,398 document them as shipped). Drive `ChargeFeedback`
       from `FelhoundView._Process` (it already reads `Hound.ChargeProgress`/`ChargeMultiplier`,
       FelhoundView.cs:115-130 — inject `Sfx` there) and fire `KameBlast` on the pass event. Fix
@@ -148,16 +148,27 @@ Status: Not started
       accurate after wiring. Also: skip `BakeAll` when `_audioEnabled == false` (headless CI
       startup cost, Sfx.cs:58-60) and allocate the hum buffer once instead of per frame
       (`PushHumFrames`, Sfx.cs:211).
+      Done — `FelhoundView(sim, sfx)` drives `ChargeFeedback(active, ChargeProgress, Hound.Position)`
+      every frame (`active = SimEnabled && (ChargeBonus > 0 || UnleashTimer > 0)` — hum rides the
+      build AND the burst decay, quiet in frozen beats); `KameBlast` fires at the hound in
+      `AppFlow.OnSimPassed`; `ChargeFeedback` early-returns on the dummy driver (null baked
+      streams never touched); `BakeAll` skipped headless; hum buffer reused (grow-on-demand);
+      comment updated to "FelhoundView … every frame".
 
 ### Verification Plan
-- `dotnet build` + all four headless checks pass (no audio in headless — checks exercise the
-  skip path).
-- USER verification (non-autonomous): run the demo (`Start-Process $godot -ArgumentList
-  '--path','.','--demo'`), confirm the rising hum during charge and the "HAAA" blast on the
-  pass. Record the outcome in the Phase Summary.
+- [x] `dotnet build` + all four headless checks pass (no audio in headless — checks exercise the
+      skip path). — build clean, tests 8/8, physics/gameplay/catch/demo PASS + determinism gate.
+- [x] USER verification (non-autonomous): run the demo (`Start-Process $godot -ArgumentList
+      '--path','.','--demo'`), confirm the rising hum during charge and the "HAAA" blast on the
+      pass. Record the outcome in the Phase Summary. — USER CONFIRMED: both sound (2026-12-17).
 
 ### Phase Summary
-_(write when phase completes)_
+Complete 2026-12-17. The KAMEHAME charge audio (documented in README since long ago, dead since
+`9905c80`) is wired: rising hum + chant ride the hound's charge build and burst decay
+(`FelhoundView` → `Sfx.ChargeFeedback` every frame, gated on `SimEnabled` so frozen beats go
+quiet), and the "HAAA" blast fires at the hound on every pass (`AppFlow.OnSimPassed`). Headless
+startup skips sound baking entirely; the hum push buffer is reused (no per-frame allocation).
+USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
 Status: Not started
