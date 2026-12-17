@@ -142,9 +142,16 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.2.10`
-(released 2026-12-16 via PR dev→main -> tag `v0.7.2.10`; release published:
-2 zips, prerelease=False). Batch: replay check finishes at the TRUE end
+**Current state snapshot (update when it changes):** version `0.7.2.11`
+(released 2026-12-17 via PR dev→main -> tag `v0.7.2.11`; release published:
+2 zips, prerelease=False). Batch: fleet review fixes plan (plans/fleet-review-
+fixes.plan) Phases 1+2 — determinism/data integrity: CI determinism gate revived,
+AI + stone carry-over holes closed (ResetMatch + AttachStone) with a dirty-state
+regression test, replay file validation choke point (+ null-_flow frame-loop crash
+fix), replay config/roster leak closed (snapshot/restore), telemetry flush hardened
+(never throws; empty-path validation), ReplayFile housekeeping guards; KAMEHAME
+charge audio wired (hum/chant from FelhoundView, HAAA blast on pass, headless bake
+skipped) — user-verified in the demo. Earlier: replay check finishes at the TRUE end
 (ReplayMatchEnded) + end-vs-recorded tick telemetry (faithful re-runs print
 a verdict; retest confirmed exact reproduction, no timer overrun). Earlier:
 replays list per-row X delete +
