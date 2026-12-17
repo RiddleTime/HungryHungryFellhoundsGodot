@@ -104,6 +104,13 @@ public sealed class AppFlow
 	private readonly bool _seedFromCli;
 	/// True while watching a recorded replay.
 	private bool _inReplay;
+	/// Menu-pick config snapshot taken when a replay session begins (task
+	/// 71788e): StartReplay overwrites _config with the replay's knobs; the
+	/// snapshot is restored by RestoreMenuConfig (ExitToMenu / StartGame) so
+	/// the next match and the menu labels never inherit them. Null outside a
+	/// replay session — in-session restarts keep the FIRST snapshot (a second
+	/// StartReplay would otherwise snapshot the replay's own values).
+	private MatchConfig? _preReplayConfig;
 	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
 	private bool _awaitReplaySave;
 	// Game-over screen contents (rebuilt after a save-pick).
@@ -372,6 +379,24 @@ public sealed class AppFlow
 		_recorder = null;
 		_sim.Recorder = null;
 
+		// Snapshot the menu-pick config ONCE per replay session (in-session
+		// restarts re-call this with the replay's values already in _config —
+		// a second snapshot would bake the leak in). Restored by
+		// RestoreMenuConfig in ExitToMenu / StartGame (task 71788e).
+		if (_preReplayConfig is null)
+		{
+			_preReplayConfig = new MatchConfig
+			{
+				PlayerCount = _config.PlayerCount,
+				Difficulty = _config.Difficulty,
+				StartingLives = _config.StartingLives,
+				HoundModeChoice = _config.HoundModeChoice,
+				OgFidelity = _config.OgFidelity,
+				InstantPass = _config.InstantPass,
+				RoundTimeLimit = _config.RoundTimeLimit,
+			};
+		}
+
 		// Rebuild the match config from the header. The seed drives the RNG
 		// (fresh — the re-run reproduces every RNG site); _config.Seed stays
 		// untouched so a later normal match picks its own fresh seed.
@@ -414,6 +439,32 @@ public sealed class AppFlow
 		ApplyTouchUi();
 		GD.Print($"[replay] watching: {data.PlayerCount} players, seed {data.Seed}, " +
 			$"{data.Commands.Count} recorded commands over {data.RecordedTicks} ticks");
+	}
+
+	/// Put the menu-pick config back after a replay session (task 71788e): the
+	/// replay's knobs must not leak into the next match, and the menu labels
+	/// must not stay stale. No-op outside a replay session.
+	private void RestoreMenuConfig()
+	{
+		if (_preReplayConfig is null)
+		{
+			return;
+		}
+		_config.PlayerCount = _preReplayConfig.PlayerCount;
+		_config.Difficulty = _preReplayConfig.Difficulty;
+		_config.StartingLives = _preReplayConfig.StartingLives;
+		_config.HoundModeChoice = _preReplayConfig.HoundModeChoice;
+		_config.OgFidelity = _preReplayConfig.OgFidelity;
+		_config.InstantPass = _preReplayConfig.InstantPass;
+		_config.RoundTimeLimit = _preReplayConfig.RoundTimeLimit;
+		_preReplayConfig = null;
+		// StartReplay forced the recording's teleport flag; back to the session
+		// default (same rule Main applies at construction).
+		_sim.TeleportEnabled = _config.Mode != RuntimeMode.HeadlessCheck;
+		// The replay rebuilt the roster with its own names/colors/count — put
+		// the menu-pick cast back so the next match isn't the replay's.
+		RebuildContestants();
+		SyncMenuLabels();
 	}
 
 	/// Feed the recorded commands for the tick about to run (replay playback).
@@ -566,13 +617,19 @@ public sealed class AppFlow
 
 	public void StartGame(bool demo = false)
 	{
+		RestoreMenuConfig(); // safety: never start a match on replay-inherited knobs
 		_demo = demo;
 		_houndView.ShowArc = demo;
 		// Demo mode is all-AI: P1 is never human there (and never in headless checks).
 		_sim.Players[0].IsHuman = !demo && _config.Mode != RuntimeMode.HeadlessCheck;
 
-		// Replay recording (Phase 1): every match records its HUMAN commands
-		// (headless checks excluded — the determinism runs stay file-clean).
+		// Replay recording (Phase 1): every match records its HUMAN commands —
+		// INCLUDING headless checks: the CI determinism gate (CheckRunner.
+		// RunGameplay) re-runs the recorded match in a fresh sim, so the
+		// recorder must be attached there too (commit 6debef4 skipped headless
+		// and silently killed the gate). Headless stays file-clean: EndGame
+		// skips the auto-save write — the gate uses the in-memory Build() +
+		// SaveTo(temp) round-trip only.
 		// Demo matches record too: an all-AI match re-runs from its seed with
 		// zero recorded commands, so its replay reproduces exactly.
 		// Recorded matches are seeded BY CONSTRUCTION: assign a seed
@@ -580,14 +637,11 @@ public sealed class AppFlow
 		// RNG, so the re-run (fresh Random(seed)) reproduces every RNG site.
 		_recorder = null;
 		_sim.Recorder = null;
-		if (_config.Mode != RuntimeMode.HeadlessCheck)
-		{
-			int seed = _seedFromCli ? _config.Seed ?? 0 : Random.Shared.Next();
-			_config.Seed = seed;
-			_config.Rng = new Random(seed);
-			_recorder = new ReplayRecorder(_sim, _config);
-			_sim.Recorder = _recorder;
-		}
+		int seed = _seedFromCli ? _config.Seed ?? 0 : Random.Shared.Next();
+		_config.Seed = seed;
+		_config.Rng = new Random(seed);
+		_recorder = new ReplayRecorder(_sim, _config);
+		_sim.Recorder = _recorder;
 
 		_sim.ResetMatch();
 
@@ -635,6 +689,9 @@ public sealed class AppFlow
 	public void OnSimPassed(int from, int to)
 	{
 		_sfx.Throw(_sim.Players[from].Position);
+		// The charge peak: the hound's "HAAA" blast fires at the pass (the
+		// ×2.00 spike rides the redirect toward the new carrier).
+		_sfx.KameBlast(_sim.Hound.Position);
 		Checks.LogPass(from, to);
 	}
 
@@ -749,6 +806,7 @@ public sealed class AppFlow
 		_awaitReplaySave = false;
 		_recorder = null;
 		_sim.Recorder = null;
+		RestoreMenuConfig(); // the replay's knobs must not outlive the session
 
 		ShowMenu();
 		_hud.SetDemo(false);
@@ -788,18 +846,23 @@ public sealed class AppFlow
 		// Replay capture (Phase 1): the live match's recorder builds the replay
 		// at match end — auto-save ON writes it now; OFF asks at the screen.
 		// A replay playback is NOT re-recorded (it was itself a re-run).
+		// Headless checks stay file-clean: no write, no save prompt — the
+		// determinism gate uses the in-memory capture + SaveTo(temp) only.
 		if (_recorder is not null)
 		{
 			_replayData = _recorder.Build();
 			_recorder = null;
 			_sim.Recorder = null;
-			if (ReplayOptions.AutoSave)
+			if (_config.Mode != RuntimeMode.HeadlessCheck)
 			{
-				SaveReplay();
-			}
-			else
-			{
-				_awaitReplaySave = true;
+				if (ReplayOptions.AutoSave)
+				{
+					SaveReplay();
+				}
+				else
+				{
+					_awaitReplaySave = true;
+				}
 			}
 		}
 

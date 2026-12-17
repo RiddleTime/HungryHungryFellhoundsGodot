@@ -20,10 +20,15 @@ public partial class FelhoundView : Node3D
 	public const float Radius = MatchSimulation.HoundRadius;
 
 	private readonly MatchSimulation _sim;
+	/// Charge hum/chant driver (task f9c74a): the view reads the charge state
+	/// every frame and feeds Sfx.ChargeFeedback; headless (dummy driver) is a
+	/// silent no-op inside Sfx.
+	private readonly Sfx _sfx;
 
-	public FelhoundView(MatchSimulation sim)
+	public FelhoundView(MatchSimulation sim, Sfx sfx)
 	{
 		_sim = sim;
+		_sfx = sfx;
 	}
 
 	private SimHound Hound => _sim.Hound;
@@ -106,7 +111,18 @@ public partial class FelhoundView : Node3D
 		_body.Update(ViewSpace.World(Hound.Position), ball, _sim.HoundCurrentSpeed(), dt);
 
 		UpdateChargeLabel();
+		UpdateChargeAudio();
 		UpdateArcPreview();
+	}
+
+	/// The charge hum/chant (task f9c74a): rides the hound while its charge
+	/// builds (ChargeBonus) or the pass-burst decays (UnleashTimer); frozen
+	/// states (SimEnabled=false: intros / bite message / victory) go quiet.
+	/// Sfx auto-stops when the feeds stop arriving (round end / game over).
+	private void UpdateChargeAudio()
+	{
+		bool active = Hound.SimEnabled && (Hound.ChargeBonus > 0f || Hound.UnleashTimer > 0f);
+		_sfx.ChargeFeedback(active, Hound.ChargeProgress, Hound.Position);
 	}
 
 	/// The live multiplier counter: floats above the hound once the charge

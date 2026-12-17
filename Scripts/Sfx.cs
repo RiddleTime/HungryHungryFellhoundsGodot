@@ -40,11 +40,13 @@ public partial class Sfx : Node
 	private float _humAmp;
 	private float _humPhase;
 	private float _humVib;
+	/// Reused stereo push buffer (task f9c74a: no per-frame allocation).
+	private Vector2[] _humBuf = [];
 
 	// False on the dummy (headless) driver — nothing is audible there.
 	private bool _audioEnabled = true;
 
-	// Charge feedback state (Felhound drives ChargeFeedback every tick).
+	// Charge feedback state (FelhoundView drives ChargeFeedback every frame).
 	private Vector2 _chargePos;
 	private float _chantTimer;
 	private int _chantIndex;
@@ -57,7 +59,14 @@ public partial class Sfx : Node
 		// leak at shutdown, and one-shot players would pile up).
 		_audioEnabled = AudioServer.GetDriverName() != "Dummy";
 		EnsureBus();
-		BakeAll();
+		if (_audioEnabled)
+		{
+			// Headless (dummy driver): nothing is audible, so skip baking the
+			// one-shots entirely (startup cost; task f9c74a). Play2D / hum /
+			// chant are all no-ops when disabled, so the null streams are never
+			// touched.
+			BakeAll();
+		}
 		if (ListenerCenter.LengthSquared() > 0f)
 		{
 			// Godot 4.7: the 2D listener is a node (there is no
@@ -113,6 +122,10 @@ public partial class Sfx : Node
 	/// when the feeds stop arriving (round end / game over safety net).
 	public void ChargeFeedback(bool active, float charge01, Vector2 at)
 	{
+		if (!_audioEnabled)
+		{
+			return; // dummy driver: no hum/chant (baked streams stay unbaked)
+		}
 		if (active && !_humActive)
 		{
 			EnsureHum();
@@ -208,7 +221,13 @@ public partial class Sfx : Node
 		{
 			return;
 		}
-		var buf = new Vector2[frames]; // 4.7: PushBuffer takes stereo Vector2s
+		// 4.7: PushBuffer takes stereo Vector2s — reuse ONE buffer, growing
+		// only if the mixer asks for more frames (task f9c74a).
+		if (_humBuf.Length < frames)
+		{
+			_humBuf = new Vector2[frames];
+		}
+		Vector2[] buf = _humBuf;
 		float rate = (float)AudioServer.GetMixRate();
 		float level = _humLevel;
 		float amp = _humAmp;

@@ -112,7 +112,7 @@ public partial class Main : Node3D
 		AddChild(_sfx);
 
 		_sim.HoundSpawn = _sim.Arena.Center;
-		_houndView = new FelhoundView(_sim) { Name = "Felhound" };
+		_houndView = new FelhoundView(_sim, _sfx) { Name = "Felhound" };
 		arenaView.AddChild(_houndView);
 		_houndView.GlobalPosition = ViewSpace.World(_sim.HoundSpawn);
 
@@ -293,7 +293,9 @@ public partial class Main : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (_quitForHelp)
+		// Help, or an early-exit path (e.g. --replay load failure): the flow
+		// was never built — stay quiet until the engine processes the quit.
+		if (_quitForHelp || _flow is null)
 		{
 			return;
 		}
@@ -360,7 +362,9 @@ public partial class Main : Node3D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_quitForHelp)
+		// Help, or an early-exit path (e.g. --replay load failure): the flow
+		// was never built — stay quiet until the engine processes the quit.
+		if (_quitForHelp || _flow is null)
 		{
 			return;
 		}

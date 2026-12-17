@@ -124,7 +124,9 @@ public sealed class MotionTelemetry
 	private float _lastTickTime;
 
 	/// Write the CSV (or .jsonl by extension). Flush on exit; idempotent —
-	/// repeated calls (check-quit path + tree exit) write once.
+	/// repeated calls (check-quit path + tree exit) write once. NEVER throws:
+	/// QuitClean runs this before GC/Quit — an exception here skips the quit and
+	/// the check loop re-enters TryFinish forever (task 68340b).
 	public void Flush()
 	{
 		if (_flushed)
@@ -132,11 +134,21 @@ public sealed class MotionTelemetry
 			return;
 		}
 		_flushed = true;
-		string text = _path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
-			? BuildJsonl()
-			: BuildCsv();
-		File.WriteAllText(_path, text);
-		GD.Print($"[telemetry] wrote {_path}: {_tickCount} ticks, {_eventCount} events");
+		try
+		{
+			string text = _path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+				? BuildJsonl()
+				: BuildCsv();
+			File.WriteAllText(_path, text);
+			// The ring wrapped = the oldest samples were overwritten before the
+			// flush; say so in the log so the CSV's length is trusted.
+			string note = _tickCount >= TickCapacity ? " — buffer FULL, oldest samples dropped" : "";
+			GD.Print($"[telemetry] wrote {_path}: {_tickCount} ticks, {_eventCount} events{note}");
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[telemetry] flush failed ({_path}): {e.Message}");
+		}
 	}
 
 	private bool _flushed;

@@ -15,6 +15,10 @@ public static class ReplayFile
 	public const int KeepCount = 20;
 	private const string DirPath = "user://replays";
 
+	/// Size ceiling for a replay file — real replays are tiny (header + stats +
+	/// a few thousand commands); anything larger is corrupt or hostile.
+	private const long MaxBytes = 16L * 1024 * 1024;
+
 	/// Save a replay; returns the written path (null on failure). Evicts the
 	/// oldest beyond KeepCount.
 	public static string? Save(ReplayData data)
@@ -53,12 +57,20 @@ public static class ReplayFile
 	}
 
 	/// Load a replay file (null when missing / corrupt / wrong format version).
+	/// The structural validation in `Validate` is the single choke point every
+	/// consumer (playback, harness, determinism gate, listing) trusts.
 	public static ReplayData? Load(string path)
 	{
 		try
 		{
 			if (!File.Exists(path))
 			{
+				return null;
+			}
+			long size = new FileInfo(path).Length;
+			if (size > MaxBytes)
+			{
+				GD.PrintErr($"[replay] {path}: {size} bytes > {MaxBytes} limit — skipping");
 				return null;
 			}
 			using var r = new BinaryReader(File.OpenRead(path));
@@ -238,26 +250,81 @@ public static class ReplayFile
 		{
 			data.Commands.Add(PlayerCommand.ReadFrom(r));
 		}
+		Validate(data);
 		return data;
+	}
+
+	/// Structural validation of a parsed file (task 4cf9c7): every downstream
+	/// consumer — playback, harness, determinism gate, menu listing — trusts
+	/// these invariants, so a corrupt-but-parseable file must never reach them.
+	/// Throws on violation; `Load` turns that into null + one error line.
+	private static void Validate(ReplayData data)
+	{
+		if (data.PlayerCount < 1 || data.PlayerCount > MatchConfig.MaxPlayers)
+		{
+			throw new InvalidDataException(
+				$"PlayerCount {data.PlayerCount} outside 1..{MatchConfig.MaxPlayers}");
+		}
+		if (data.Names.Count != data.PlayerCount || data.Colors.Count != data.PlayerCount
+			|| data.Stats.Count != data.PlayerCount)
+		{
+			throw new InvalidDataException(
+				$"row counts disagree: names={data.Names.Count} colors={data.Colors.Count} " +
+				$"stats={data.Stats.Count} players={data.PlayerCount}");
+		}
+		foreach (int human in data.HumanIndices)
+		{
+			if (human < 0 || human >= data.PlayerCount)
+			{
+				throw new InvalidDataException(
+					$"HumanIndex {human} outside 0..{data.PlayerCount - 1}");
+			}
+		}
+		foreach (PlayerCommand cmd in data.Commands)
+		{
+			if (cmd.PlayerIndex < 0 || cmd.PlayerIndex >= data.PlayerCount)
+			{
+				throw new InvalidDataException(
+					$"command PlayerIndex {cmd.PlayerIndex} outside 0..{data.PlayerCount - 1}");
+			}
+		}
+		if (data.RecordedTicks < 0)
+		{
+			throw new InvalidDataException($"RecordedTicks {data.RecordedTicks} < 0");
+		}
 	}
 
 	// ---------- storage housekeeping ----------
 
 	private static void Evict(string dir)
 	{
-		string[] files = Directory.GetFiles(dir, "*.bin");
-		Array.Sort(files); // chronological (timestamp filenames)
-		int excess = files.Length - KeepCount;
-		for (int i = 0; i < excess; i++)
+		// Own try/catch (task ef5709): a locked .bin must not turn a SUCCESSFUL
+		// save into a reported failure — the save already happened above.
+		try
 		{
-			File.Delete(files[i]); // oldest beyond KeepCount
+			string[] files = Directory.GetFiles(dir, "*.bin");
+			Array.Sort(files); // chronological (timestamp filenames)
+			int excess = files.Length - KeepCount;
+			for (int i = 0; i < excess; i++)
+			{
+				File.Delete(files[i]); // oldest beyond KeepCount
+			}
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] eviction failed: {e.Message}");
 		}
 	}
 
 	private static string DateLabel(string file)
 	{
 		string stem = Path.GetFileNameWithoutExtension(file);
-		if (DateTime.TryParseExact(stem.Split('-')[0] + stem.Split('-')[1],
+		string[] parts = stem.Split('-');
+		// Guard stray filenames (task ef5709): fewer than two segments (or an
+		// unparseable date) falls back to the raw stem — never throws, so one
+		// stray file can't hide the whole listing.
+		if (parts.Length >= 2 &&
+			DateTime.TryParseExact(parts[0] + parts[1],
 				"yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture,
 				System.Globalization.DateTimeStyles.None, out DateTime when))
 		{

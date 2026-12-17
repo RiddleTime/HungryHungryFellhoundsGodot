@@ -1,0 +1,397 @@
+# Fleet Review Fixes — clean-code refactor plan
+
+Source: 10-reviewer fleet audit of the whole codebase (Dec 2026). Goal: fix the correctness/
+determinism holes first, then remove duplication, then polish perf/UX/tests/docs. Each task
+has a short 6-hex ID — feed an agent the ID + this file and it executes exactly that task.
+IDs are unique across the plan.
+
+## For Future Agents
+
+As work proceeds: mark checkboxes `- [x]` as items complete; when a phase is done, set its
+status to `Complete` and write its **Phase Summary**; run the phase's **Verification Plan**
+and record the result before moving on. When all phases are done, fill in **Final Recap**
+and **Deployment Plan**.
+
+Rules that apply to every task (from AGENTS.md):
+- Verify before every commit: `dotnet build` + the four headless checks (physics/gameplay/
+  catch/demo, tick-based budgets, `--quit-after` nets 5000/60000/60000/60000).
+- Commit small steps immediately; do NOT push/tag without the user's go-ahead.
+- Determinism is a hard requirement: never reorder RNG consumption or float ops in the sim
+  without re-running the determinism gate.
+- Check budgets are counted in PHYSICS TICKS (settled) — never revert to wall-clock.
+
+## Phase 1: Determinism & data integrity (highest risk)
+Status: Complete (2026-12-17)
+
+- [x] `c67bbb` Revive the CI determinism gate. `AppFlow.StartGame` (Scripts/AppFlow.cs:583-590)
+      attaches `ReplayRecorder` only when `Mode != RuntimeMode.HeadlessCheck`, so
+      `CheckRunner.RunGameplay`'s gate (Scripts/CheckRunner.cs:361, `if (_sim.Recorder is not
+      null)`) never runs in CI (regressed in commit `6debef4`). Attach the recorder in headless
+      mode too and suppress the auto-save file write when `Mode == HeadlessCheck` (the gate uses
+      in-memory `Build()` + `SaveTo(temp)` only). Make the gate print a line when it runs so
+      silence is visible.
+- [x] `d7eda6` `MatchSimulation.ResetMatch()` (Scripts/Simulation/MatchSimulation.cs:159-179)
+      does not reset AI carry-over state; contestants persist across matches, so match #2+
+      starts dirty and its recorded replay can diverge from the re-run. Reset per player:
+      `AiThink=0`, `LastDir=Vector2.Right`, `SeenHound=false`, `SeenHoundPos/SeenHoundVel`
+      cleared, `WasHolder=false`, `KiteSign=1`, `Fumble=0`, `ReleaseRolled=false`,
+      `ReleasePending=false`, `ReleaseDelay=0` (fields in Scripts/Simulation/PlayerBrain.cs).
+- [x] `9fcc42` Add regression test in tests/HungryHungryFellhounds.Tests/SimulationTests.cs: run
+      match 1, deliberately dirty a player's AI state (e.g. set `AiThink`/`SeenHound`), call
+      `ResetMatch`, run match 2 and record it, then verify the re-run reproduces it exactly
+      (same pattern as `RecordedMatchReplaysDeterministically`, SimulationTests.cs:203-274).
+      Done — the test also caught a SECOND carry-over hole: `Stone.Position`/`FlyReaction`
+      were never reset (StartRound clears holder/target only), so at GO TickHound aimed at
+      the stale stone spot and a GO-tick pass launched `FlyFrom` it — match 2+ could never
+      reproduce in a fresh re-run. Fixed in `AttachStone` (stone sits at the carrier's
+      center from attach, not just from the next TickStone). Note: the base determinism
+      test's scripted human passes at t=0, which trips the feeder's held-steer-zero edge
+      (pass requests don't record a move) — it passes only by seed luck; the new test
+      avoids it (`t > 0` guard). Candidate follow-up: fix the base test's script too.
+- [x] `4cf9c7` Replay file validation choke point. Scripts/Replay/ReplayFile.cs `Read`/`Load`
+      (:56-78) validates only the format version; corrupt-but-parseable files crash playback
+      (Scripts/Replay/ReplayFeeder.cs:58-59, Scripts/Replay/ReplayData.cs:62-66,
+      Scripts/AppFlow.cs:391). In `Load`, return null when: `PlayerCount` not in
+      `1..MatchConfig.MaxPlayers`; `Names.Count != Colors.Count != Stats.Count != PlayerCount`;
+      any `HumanIndices` entry or command `PlayerIndex` outside `[0, PlayerCount)`;
+      `RecordedTicks < 0`; file size > 16 MB (real replays are tiny).
+      Done — `Validate` runs at the end of `Read` (throws → `Load`'s catch → null + one line);
+      the 16 MB ceiling is checked in `Load` before opening. Also fixed the adjacent crash the
+      verification exposed: a failed `--replay` load left `_flow` null and BOTH frame loops NRE'd
+      every frame until the quit landed — `_Process`/`_PhysicsProcess` now guard `_flow is null`
+      (same pattern as `_quitForHelp`). Verified: crafted bad file (row-count mismatch) →
+      "[replay] load failed ... cannot load", exit 1, no crash; gameplay file round-trip gate
+      still PASS (valid files load).
+- [x] `71788e` Replay config leak. `AppFlow.StartReplay` (Scripts/AppFlow.cs:378-385) overwrites
+      `_config` with the replay's values and nothing restores them — the next match silently
+      inherits the replay's player count/difficulty, and menu labels stay stale. Snapshot the
+      menu-pick config before `StartReplay` and restore it in `ExitToMenu` (AppFlow.cs:737-758)
+      and `StartGame`; refresh `SyncMenuLabels`.
+      Done — `_preReplayConfig` snapshot (ONCE per session: in-session restarts re-call
+      StartReplay, a second snapshot would bake the leak in); `RestoreMenuConfig` restores the
+      seven overwritten knobs + `_sim.TeleportEnabled` (session default) + rebuilds the menu
+      roster (the replay replaces the contestant cast too) + `SyncMenuLabels`; called from
+      `ExitToMenu` and `StartGame`. Verified: build clean, tests 8/8, all four headless checks
+      PASS (gameplay determinism gate incl.).
+- [x] `68340b` Telemetry flush hardening. `MotionTelemetry.Flush` (Scripts/Telemetry/
+      MotionTelemetry.cs:128-140) has unguarded `File.WriteAllText` and sets `_flushed=true`
+      before writing; a bad `--telemetry` path throws inside `Main.QuitClean` (Scripts/Main.cs:329)
+      → `GC.Collect`/`Quit` skipped and `_Process` re-enters `TryFinish` → infinite
+      verdict-printing loop. Wrap the write in try/catch + `GD.PrintErr`, ensure shutdown proceeds
+      regardless; validate empty/whitespace paths in `CliOptions.Parse` (CliOptions.cs:179);
+      append a "buffer FULL — oldest samples dropped" note to the flush log when the ring wrapped
+      (`_tickCount == TickCapacity`, MotionTelemetry.cs:139).
+      Done — `Flush` never throws (try/catch + `[telemetry] flush failed`); ring-wrap note appended
+      to the log line; `--telemetry=` with empty/whitespace value leaves telemetry OFF. Verified:
+      bad path (`Z:\nope\x.csv`) → graceful error + PASS + exit 0 (no hang); empty flag → no
+      telemetry, PASS; tests 8/8 + all four headless checks PASS.
+- [x] `ef5709` ReplayFile housekeeping robustness. `Evict` runs inside `Save`'s try block
+      (Scripts/Replay/ReplayFile.cs:246-255) — a locked `.bin` makes a successful save report as
+      failed: give `Evict` its own try/catch with a distinct `[replay] eviction failed` warning.
+      `DateLabel` (:257-267) throws on filenames lacking two `-` segments and the catch is OUTSIDE
+      the list loop (:131) — one stray file hides ALL replays: guard per file (parts-length check
+      or skip unparseable rows).
+      Done — `Evict` has its own try/catch (`[replay] eviction failed`); `DateLabel` checks
+      `parts.Length >= 2` and falls back to the raw stem (never throws, so a stray file can't
+      hide the listing). Verified: build + tests 8/8 + all four headless checks PASS.
+
+### Verification Plan
+- [x] `dotnet build` succeeds. — 0 warnings, 0 errors (analyzer gate clean).
+- [x] `dotnet test tests/HungryHungryFellhounds.Tests` — all tests pass, including the new
+  dirty-state replay regression test. — 8/8 pass (incl. `9fcc42`'s dirty-state match-2+ repro).
+- [x] `$godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000` →
+  `GAMEPLAY CHECK: PASS` AND a visible determinism-gate line (proves `c67bbb` works). — PASS +
+  "[determinism] gate: PASS (0 mismatches)" (in-memory + file round-trip) on every run.
+- [x] Craft/confirm a malformed replay is rejected with the existing "cannot load" path (no
+  exception); valid replays still load. — crafted bad file (row-count mismatch) → "load failed …
+  cannot load", exit 1, no crash (also fixed the null-`_flow` frame-loop NRE); valid files load
+  via the gate's round-trip. Bonus: bad `--telemetry` path → graceful "[telemetry] flush failed"
+  + exit 0 (no hang); empty `--telemetry=` → OFF. Physics/catch/demo checks PASS too.
+
+### Phase Summary
+Complete 2026-12-17 — all 7 tasks landed, behavior-neutral (determinism gate green throughout).
+
+What landed:
+- `c67bbb` CI determinism gate revived: recorder attaches in headless mode too; gate line visible.
+- `d7eda6` + `9fcc42` carry-over holes closed: `ResetMatch` resets the AI brain state, and
+  `AttachStone` seats the stone at the carrier's center (the test caught the second hole —
+  stale `Stone.Position` mis-aimed the GO-tick hound, making match 2+ irreproducible). The new
+  regression test dirties AI state between matches and asserts an exact match-2 re-run.
+- `4cf9c7` `ReplayFile.Validate` choke point: PlayerCount range, names/colors/stats row counts,
+  HumanIndices + command PlayerIndex ranges, RecordedTicks ≥ 0, 16 MB ceiling — all reject to
+  null + one line. Plus the adjacent crash fix: a failed `--replay` load left `_flow` null and
+  both frame loops NRE'd before the quit landed (`_flow is null` guards in Main).
+- `71788e` replay config leak closed: `_preReplayConfig` snapshot ONCE per session (in-session
+  restarts keep the first), `RestoreMenuConfig` in ExitToMenu/StartGame restores the seven
+  knobs + teleport flag + rebuilds the menu roster (the replay swaps the cast) + SyncMenuLabels.
+- `68340b` `Flush` never throws (QuitClean always reaches GC/Quit); ring-wrap note in the log;
+  empty/whitespace `--telemetry=` value → OFF (CliOptions validation is silent — keeps Parse
+  engine-free for task `7e3e10`'s future unit tests).
+- `ef5709` `Evict` own try/catch (`[replay] eviction failed`); `DateLabel` parts-length guard
+  (falls back to the raw stem — one stray file can't hide the listing).
+
+Key notes for continuing:
+- `Validate` throws → `Load`'s catch converts to null; keep that shape (single rejection path).
+- The replay-snapshot lifecycle: snapshot on FIRST StartReplay of a session, restore on
+  ExitToMenu/StartGame, null between sessions — in-session restarts must not re-snapshot.
+- Verification is repeatable: the four checks + `dotnet test` + the two crafted-bad-input runs
+  (bad replay, bad telemetry path) are the phase's regression gate.
+
+## Phase 2: Wire up the dead KAMEHAME charge audio
+Status: Complete (2026-12-17)
+
+- [x] `f9c74a` Wire `Sfx.ChargeFeedback`/`Sfx.KameBlast` (Scripts/Sfx.cs:114,129 — zero callers
+      since commit `9905c80`; README.md:219,398 document them as shipped). Drive `ChargeFeedback`
+      from `FelhoundView._Process` (it already reads `Hound.ChargeProgress`/`ChargeMultiplier`,
+      FelhoundView.cs:115-130 — inject `Sfx` there) and fire `KameBlast` on the pass event. Fix
+      the stale "Felhound drives ChargeFeedback every tick" comment (Sfx.cs:47) only if still
+      accurate after wiring. Also: skip `BakeAll` when `_audioEnabled == false` (headless CI
+      startup cost, Sfx.cs:58-60) and allocate the hum buffer once instead of per frame
+      (`PushHumFrames`, Sfx.cs:211).
+      Done — `FelhoundView(sim, sfx)` drives `ChargeFeedback(active, ChargeProgress, Hound.Position)`
+      every frame (`active = SimEnabled && (ChargeBonus > 0 || UnleashTimer > 0)` — hum rides the
+      build AND the burst decay, quiet in frozen beats); `KameBlast` fires at the hound in
+      `AppFlow.OnSimPassed`; `ChargeFeedback` early-returns on the dummy driver (null baked
+      streams never touched); `BakeAll` skipped headless; hum buffer reused (grow-on-demand);
+      comment updated to "FelhoundView … every frame".
+
+### Verification Plan
+- [x] `dotnet build` + all four headless checks pass (no audio in headless — checks exercise the
+      skip path). — build clean, tests 8/8, physics/gameplay/catch/demo PASS + determinism gate.
+- [x] USER verification (non-autonomous): run the demo (`Start-Process $godot -ArgumentList
+      '--path','.','--demo'`), confirm the rising hum during charge and the "HAAA" blast on the
+      pass. Record the outcome in the Phase Summary. — USER CONFIRMED: both sound (2026-12-17).
+
+### Phase Summary
+Complete 2026-12-17. The KAMEHAME charge audio (documented in README since long ago, dead since
+`9905c80`) is wired: rising hum + chant ride the hound's charge build and burst decay
+(`FelhoundView` → `Sfx.ChargeFeedback` every frame, gated on `SimEnabled` so frozen beats go
+quiet), and the "HAAA" blast fires at the hound on every pass (`AppFlow.OnSimPassed`). Headless
+startup skips sound baking entirely; the hum push buffer is reused (no per-frame allocation).
+USER-verified in the demo (hum + blast both confirmed).
+
+## Phase 3: Refactor duplication & dead code
+Status: Not started
+
+- [ ] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
+      exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
+      `ProcessBeat` (:1065-1117) vs `ReplayHarness.Verify` (Scripts/Replay/ReplayHarness.cs:25-108)
+      vs tests/SimulationTests.cs:228-268 (they already differ: harness sets `Seed`, StartReplay
+      doesn't). Extract (1) a `ReplayMatchBuilder` producing MatchConfig + player table from
+      `ReplayData`, and (2) one headless beat driver (intro/victory/bite → StartRound,
+      tick-aligned) used by AppFlow's headless branch, the harness, and the test. AppFlow keeps
+      its live-loop wiring (HUD/SFX) but delegates the ordering contract.
+- [ ] `42ee2a` Config snapshot in replays. One knob touches 8 files (CliOptions → MatchConfig →
+      ReplayData → binary → recorder → StartReplay → harness; `RoundIntroDuration` is already NOT
+      recorded). Give `MatchConfig` `WriteTo`/`ReadFrom` like `PlayerCommand`
+      (Scripts/Commands.cs:41-64) and embed a serialized config snapshot in `ReplayData`;
+      recorder, file format, `StartReplay` and harness all rebuild from it. Bump the replay
+      format version and keep old files readable (or reject with a clear message).
+- [ ] `8b5b4b` Command dispatch. Three near-identical drain loops in Scripts/Simulation/
+      MatchSimulation.cs:554-632 (`ConsumeQueuedCommands`, `ConsumeSkillCommands`,
+      `ConsumeMoveCommand`); foreign commands are silently dropped (`continue`) — a trap once
+      netcode enqueues mid-tick. Extract one `Dispatch(PlayerCommand)` helper; make
+      foreign-command handling non-destructive (re-enqueue or per-player staging) and log/assert
+      loudly if one is ever seen.
+- [ ] `1c537b` `TimeToBite` duplication: identical math in `TryTeleportAi` (Scripts/Simulation/
+      PlayerBrain.cs:127-129) and `TryPass` (:185-187) with magic `60f` floor. Extract
+      `private float TimeToBite(SimPlayer p)` + a shared `BiteRange` constant (Balance.cs next
+      to `SlingKillRange`, which already documents the 35 px pair).
+- [ ] `8c922d` Demo arc preview divergence: `FelhoundView.UpdateArcPreview`
+      (Scripts/FelhoundView.cs:168) applies `KiteOffsetDegrees` unconditionally while the sim
+      zeroes the kite under `OgFidelity` (default true, MatchSimulation.cs:787) — the preview
+      lies in demo mode. Expose the effective kite from the sim (e.g. `public float
+      EffectiveKiteDegrees`) and have the preview read it; ideally share one "advance carve
+      heading" helper so preview and `TickHound` can't drift.
+- [ ] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
+      124-137, SettingsScreen.cs:210-221, Replay/ReplayControls.cs:62-73,
+      Replay/ReplayListScreen.cs:143-154 — already drifted: three heights/fonts) + repeated
+      backdrop `new Color(0.05f,0.06f,0.11f,...)` (MenuScreen.cs:35, SettingsScreen.cs:50,
+      ReplayListScreen.cs:67, CameraRig.cs:62). One `Ui.Button(text, onClick, height, fontSize)`
+      + backdrop constant; also drop the redundant `() => onClick()` lambdas. Three runtime-drawn
+      disc textures (TouchPads.cs:93-120, TouchStick.cs:163-184,187-208) → one
+      `MakeDiscTexture(color, radius, rimPx, featherPx)`.
+- [ ] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
+      cases) → split into `ProcessMenu/ProcessReplay/ProcessPlaying/ProcessGameOver`. Delete
+      write-only `_difficultyIndex` (:60, set at :160/:295, never read — use
+      `_selection.DifficultyIndex`). Move `StoneView`/`Checks` from post-construction `null!`
+      assignment (AppFlow.cs:52,56) into the constructor so the object graph is complete at
+      construction; shrink the 17-param constructor with a small `AppFlowUi` parameter object if
+      convenient.
+- [ ] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
+      (AppFlow.cs:87-108) + Main's tick loop (Scripts/Main.cs:382-397, violating "Main:
+      construction + wiring only") + `ReplayPaused`/`ReplaySpeed`. Extract a `ReplayPlayback`
+      class owning feed/pause/speed/seek/save-prompt with a `Step(dt)`; Main calls one method,
+      AppFlow delegates.
+- [ ] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
+      (:332-338, gates re-implemented inline at :638-653 — keep the inline version's "not holder"
+      vs "cooldown" distinction); `CheckRunner.IsCatchCheck` (:77) + fix comment
+      MatchSimulation.cs:61; `CheckRunner.TryFinish(float elapsedGameTime)` param (:147, unused —
+      tick budget is settled) + `Main._checkElapsed` accumulation; `MotionTelemetry.Enabled`/`Path`
+      (:55-56, never read); `Overlay.Setup(title, subtitle)` 2-arg overload (Overlay.cs:39, no
+      callers); `ArenaView` pass-through `Bounds/Center/InnerRadius/OuterRadius/Variants` (:30-35)
+      → private; `SimArena.InscribedRadius` (SimState.cs:155, single-use alias) → call
+      `InnerRadius` at AppFlow.cs:177; `--og-fidelity` no-op parse (CliOptions.cs:121 — already
+      default true; simplify to `!HasFlag("--drift-feel")`, keep alias accepted).
+- [ ] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
+      `AimLeadTime=0.09f` — private consts mid-file at MatchSimulation.cs:881-884) + bite-flash
+      duration (`Flash=0.35f`, MatchSimulation.cs:953, duplicated as divisor in PlayerView.cs:142)
+      into Balance.cs; single source for tick rate: `CheckRunner.TicksPerSecond` (derived from
+      ProjectSettings, :126-133) made shared, replacing hardcoded `60` in AppFlow.cs:472,511-513,
+      Hud.cs:228, Replay/ReplayHarness.cs:81, tests (SimulationTests.cs:54,106,189).
+- [ ] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
+      MatchConfig.cs:33-35 (OgFidelity "Default OFF" → ON); Domain.cs:21 (ResolveHoundMode lives
+      in MatchSimulation.cs:993); AiProfile.cs:12 (`Player.TryPass` → `PlayerBrain.TryPass`);
+      Overlay.cs:8 (rows built by AppFlow.BuildStatRows, not Main); TouchPads.cs:7-9 /
+      TouchStick.cs:8-14 ("Main builds it" → AppFlow.ApplyTouchUi, AppFlow.cs:266-280);
+      MenuScreen.cs:12-14 (Main only forwards to AppFlow); CheckRunner.cs:31-33 (rationale argues
+      wall-clock — replace with the settled tick-counting rationale per AGENTS.md);
+      MotionTelemetry.cs:10-13,58-59 ("Enabled" docs → null-property guard); ReplayHarness.cs:18-21
+      ("EXACTLY" claim — align with task `0c6ddb` dt source).
+- [ ] `80db2c` Small cleanups: `Hud.Update(int round, string difficultyName)` (Hud.cs:277,309)
+      actually receives `RoundLabel()` — rename to `infoText`/`detailLabel`; extract duplicated
+      over-cap print block (CheckRunner.cs:173-196) into `ReportOverCap(who, speed, cap)`;
+      InputRouter.cs:128-134 raw int button compares → `MouseButton.Left/Right` enum.
+
+### Verification Plan
+- `dotnet build` + `dotnet test` + all four headless checks pass after EACH task (refactors are
+  behavior-neutral; the determinism gate from Phase 1 now actually runs, so replay drift is
+  caught automatically).
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 4: Performance hot paths
+Status: Not started
+
+- [ ] `beb373` HUD change-gated writes (Scripts/Hud.cs:286-338 + AppFlow call sites :626-627,
+      957,989,1011,1082,1098,1113-1114): every frame rebuilds `RoundLabel`, interpolated lives
+      strings, status card, and writes Text/Modulate on all row labels. Cache last values; assign
+      only on change; build `RoundLabel` only when inputs change; cache replay progress strings
+      (Hud.cs:211-221).
+- [ ] `2e1907` Comet trail (Scripts/FelStoneView.cs:66-118): rebuilds the entire mesh every
+      flight frame — `new ArrayMesh()` (:115) orphaning a native resource per frame, 5 managed
+      arrays, O(n) `_trail.RemoveAt(0)` (:52). Reuse ONE ArrayMesh (rebuild surfaces in place),
+      pre-allocate vertex/index buffers sized to `TrailPoints`, ring-buffer the trail.
+- [ ] `bc0a32` Ghost ticks at 4x replay end (Scripts/Main.cs:386-396): `ProcessBeat` can call
+      `EndGame` mid-loop; the `for (i < ReplaySpeed)` loop keeps feeding + ticking up to 3 extra
+      ticks past the recorded end. `break` when state leaves Replay.
+
+### Verification Plan
+- `dotnet build` + all four headless checks pass; gameplay check timing unchanged.
+- Optional user spot-check: demo runs smoothly, stone trail renders identically.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 5: Input & touch UX
+Status: Not started
+
+- [ ] `82c326` Consolidate input gating into `InputRouter`: currently AppFlow (AppFlow.cs:993-
+      1009, incl. victory/bite beat breaks at :987) and InputRouter (:64-66 state+intro only)
+      each own half the rules — a mouse click passes during the frozen bite message
+      (MatchSimulation.cs:638-662 has no `SimEnabled` gate). Add `ProcessGameplayInput()` in
+      InputRouter owning ALL gates (state + intro + beats); AppFlow just invokes it.
+- [ ] `785711` Touch dead-end at game-over (CRITICAL for the stated Chromebook/Android target):
+      Overlay (Scripts/Overlay.cs) has no buttons; game-over accepts only Space/Esc
+      (AppFlow.cs:1014-1053) while copy promises "Press SPACE or tap to play again" (:806-810).
+      Add real buttons — PLAY AGAIN (= pass_p1 path), MENU (= to_menu), SAVE REPLAY when
+      `_awaitReplaySave`. Make `SaveReplay` return bool and branch the overlay message on
+      success/failure (AppFlow.cs:1017-1024 currently always claims success).
+- [ ] `d5c22e` Replay playback has no on-screen EXIT (touch users cannot leave; only Esc,
+      AppFlow.cs:922-929). Add EXIT/BACK to ReplayControls (Scripts/Replay/ReplayControls.cs:27-38)
+      wired to `ExitToMenu`, shown in Replay AND replay-GameOver states; disable (grey out)
+      PAUSE/SPEED when state is GameOver (they return early at AppFlow.cs:442-456 and look broken).
+- [ ] `621dff` Replay delete confirm: X fires `ReplayFile.Delete` immediately, 8 px from the play
+      button (Scripts/Replay/ReplayListScreen.cs:118,124-131) — mistap destroys data irrecoverably.
+      Add a confirm step (X → "Delete?" second tap or small confirm), widen the gap, make X
+      visually distinct (red).
+- [ ] `57759c` Copy honesty: DEMO badge "SPACE/tap to exit" (Hud.cs:147) is false outside Touch
+      mode (InputRouter.cs:122 gates clicks to Playing) — make mode-aware or accept clicks in
+      Demo; add "Space = play newest · Esc = back" hint to the replays list (ReplayListScreen.cs:
+      51-58, undiscoverable shortcut).
+
+### Verification Plan
+- `dotnet build` + all four headless checks pass.
+- USER verification (non-autonomous): touch-mode run (force touch input) — game-over buttons,
+  replay EXIT, delete confirm all operable by tap; mouse pass blocked during bite message.
+  Record outcome in Phase Summary.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 6: Test & CI coverage
+Status: Not started
+
+- [ ] `3ae418` Add `--check-demo` CI step to .github/workflows/build.yml (runs physics/gameplay/
+      catch only, :90-103) — the only end-to-end containment gate; README calls it a CI gate
+      (wrong today). Grep `DEMO CHECK: PASS`. Workflow-only changes ride the next batch PR
+      (AGENTS.md) — no PR of their own.
+- [ ] `d738e5` Add a CI replay leg: produce a replay file (seeded run that reaches game over with
+      auto-save ON, or a committed fixture) and run `--replay=<file>` with `grep "REPLAY CHECK:
+      PASS"` — the `StartReplay` wiring is regression-prone (3 recent fixes) and ungated.
+- [ ] `7e3e10` `CliOptions.Parse` unit tests (defaults, every flag, malformed values) + make
+      value parsing culture-invariant (`float.TryParse` CliOptions.cs:140, `int.TryParse` :146 —
+      comma-decimal locales silently fall back). Print a warning naming the flag + accepted
+      values on unrecognized values (:125-167 currently silent: `--difficulty typo` → Normal,
+      `--hound-mode typo` → Mix). Avoid `--difficulty procedural` in tests (MakeProcedural →
+      GD.RandRange needs the engine).
+- [ ] `2254bc` Victory-beat invariant: nothing asserts the winner has strictly the max
+      `AliveSeconds` (BuildStatRows ordering depends on it, AppFlow.cs:827-849). Assert in
+      `RunGameplay`/`RunDemo` or `ReplayHarness.Compare` when a winner exists.
+- [ ] `a013d9` InputRouter decisions (state gates, per-mode aim/blink routing, click gating —
+      InputRouter.cs:62-162) are pure logic with zero coverage and untestable as written.
+      Extract static pure functions `(state, roundIntro, mode, inputs)`; unit-test them; keep
+      InputRouter as thin Godot wiring.
+- [ ] `d9af30` ReplayFile housekeeping (Save/Evict/List/Delete, ReplayFile.cs:20-45,82-136)
+      depends on `ProjectSettings.GlobalizePath` — untestable from xUnit. Parameterize with an
+      injectable directory (default `user://replays`); add tests for eviction order, newest-first
+      listing, delete-no-op.
+- [ ] `4f0b36` Cross-platform replay determinism: sim uses transcendentals whose last-ULP results
+      differ across libm/.NET versions — replays are build-local today and nothing says so. Stamp
+      a build/platform id in the replay header (ReplayFile.cs Write/Read) and warn/skip on
+      mismatch, OR document the guarantee in README; pick one, not silence.
+
+### Verification Plan
+- `dotnet test` passes with the new tests.
+- Local CI-script dry run: the new check legs run and print PASS.
+- Workflow changes validated by review + ride the next batch PR (do not push per task).
+
+### Phase Summary
+_(write when phase completes)_
+
+## Phase 7: Docs & DX
+Status: Not started
+
+- [ ] `a76d74` README fixes: add `dotnet test tests/HungryHungryFellhounds.Tests` to the local
+      verify snippet (:241-280 — CI gates it, README omits it); add `tests/` + `tools/` to the
+      structure block (:307-354); add `--seed N` row to the CLI table (:118-131); fix `P` cycle
+      text (:109 "4 → 8" → "2–8, wraps", matches AppFlow.cs:300-311 and README:23); mark
+      `--check-demo` as local/optional unless the CI leg from `3ae418` lands.
+- [ ] `97faa2` PLAN.md fixes: verification block (:283-294) missing `--check-catch` + budget
+      comment says 6/30/40 (should be 6/30/20/40); status log (:296-358) ends at v0.7.2.6 —
+      append rows for v0.7.2.7–0.7.2.10 or state AGENTS.md supersedes it.
+- [ ] `694b63` AGENTS.md "Verify before every commit/push" + Fast-run step 1 blocks list only
+      physics/gameplay — add `--check-catch` (and demo) lines to match the file's own "all
+      headless checks" rule.
+- [ ] `ff9fad` Mark `plans/og-physics-charge-fidelity.plan` SUPERSEDED (:13-21,139-192 locked
+      decisions + Phases 2-4 contradict AGENTS.md settled standards: two-stage hound charge,
+      constant-speed flight, instant-pass default OFF) — a future agent "continuing plans" would
+      re-open settled feel debates.
+- [ ] `d970cf` tools/compare/compare.py (:2-16,178-183): replace stale "Phase 5/7" refs with plan
+      filenames; unknown `--` args silently dropped; `--scale` without value raises bare
+      IndexError → print usage instead.
+
+### Verification Plan
+- Re-read each doc against the code it describes; no contradiction remains.
+- `python tools/compare/compare.py --help` and a bad-arg invocation behave gracefully.
+
+### Phase Summary
+_(write when phase completes)_
+
+## Final Recap
+_(write when all phases complete)_
+
+## Deployment Plan
+_(write when all phases complete: batch → PR dev→main → merge → tag v0.7.3.0 candidate, ONLY
+with the user's explicit go-ahead per AGENTS.md release rules)_

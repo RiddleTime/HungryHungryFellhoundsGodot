@@ -155,7 +155,11 @@ public sealed class MatchSimulation
 		Hound.SimEnabled = enabled;
 	}
 
-	/// Reset for a brand-new match: lives, holder flags, elimination.
+	/// Reset for a brand-new match: lives, holder flags, elimination, and the
+	/// AI carry-over state (contestants persist across matches, so match #2+
+	/// would otherwise start dirty — a stale think cadence / perception sample /
+	/// release window changes the AI's decisions and its recorded replay can
+	/// diverge from the seeded re-run).
 	public void ResetMatch()
 	{
 		foreach (SimPlayer p in Players)
@@ -167,6 +171,17 @@ public sealed class MatchSimulation
 			p.SimEnabled = false;
 			p.Eliminated = false;
 			p.Stats.Reset();
+			p.AiThink = 0f;
+			p.LastDir = Vector2.Right;
+			p.SeenHound = false;
+			p.SeenHoundPos = Vector2.Zero;
+			p.SeenHoundVel = Vector2.Zero;
+			p.WasHolder = false;
+			p.KiteSign = 1f;
+			p.Fumble = 0f;
+			p.ReleaseRolled = false;
+			p.ReleasePending = false;
+			p.ReleaseDelay = 0f;
 		}
 		_stats.Passes = 0;
 		_stats.Bites = 0;
@@ -324,6 +339,13 @@ public sealed class MatchSimulation
 		Stone.HolderIndex = holder.Index;
 		Stone.FlyTargetIndex = -1;
 		Stone.Visible = true;
+		// The held stone sits at the carrier's CENTER — set it HERE, not only
+		// via TickStone's per-tick update: the GO tick reads Stone.Position
+		// BEFORE TickStone runs (TickHound aims at it, and a same-tick pass
+		// launches FlyFrom it), so a stale position (match-1 leftover / the
+		// default origin) would mis-aim the hound for that tick — and a match
+		// re-run in a fresh sim could never reproduce it.
+		Stone.Position = holder.Position;
 	}
 
 	// ---------- The hot potato ----------
