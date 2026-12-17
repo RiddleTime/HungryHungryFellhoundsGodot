@@ -71,7 +71,9 @@ restrained releases: **roughly once every 15-60 minutes of work** — not per fi
   `0.7.2.9` +1 -> `0.7.3.0`; `0.7.9.9.9` +1 -> `0.8.0.0.0`;
   `0.9.9.9.9` +1 -> `1.0.0.0.0`. Legacy tags predate the rule
   (`v0.7.2.10`/`v0.7.2.11`) — do not imitate them; every NEW version follows
-  the digit rule.
+  the digit rule. **Guarded**: `VersionGuardTests.EveryVersionPartIsASingleDigit`
+  asserts every part is 0-9 AND the two version sources stay in sync — it runs
+  in CI (`dotnet test`), so a violating bump fails the build.
 - Tag format: `v<version>` (e.g. `v0.0.0.1`). Lightweight tags preferred.
 
 ## Verify before every commit/push
