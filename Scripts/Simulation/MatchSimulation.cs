@@ -339,6 +339,13 @@ public sealed class MatchSimulation
 		Stone.HolderIndex = holder.Index;
 		Stone.FlyTargetIndex = -1;
 		Stone.Visible = true;
+		// The held stone sits at the carrier's CENTER — set it HERE, not only
+		// via TickStone's per-tick update: the GO tick reads Stone.Position
+		// BEFORE TickStone runs (TickHound aims at it, and a same-tick pass
+		// launches FlyFrom it), so a stale position (match-1 leftover / the
+		// default origin) would mis-aim the hound for that tick — and a match
+		// re-run in a fresh sim could never reproduce it.
+		Stone.Position = holder.Position;
 	}
 
 	// ---------- The hot potato ----------
