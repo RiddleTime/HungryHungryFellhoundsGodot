@@ -272,4 +272,143 @@ public sealed class SimulationTests
 		ReplayData data = recorder.Build();
 		Assert.Empty(ReplayHarness.Verify(data));
 	}
+
+	/// Regression gate for the AI carry-over reset (plan task `d7eda6`):
+	/// contestants persist across matches, so a stale think cadence / perception
+	/// sample / release window would make match #2 diverge from its seeded
+	/// re-run. Run match 1, deliberately dirty every AI carry-over field, call
+	/// ResetMatch (asserting it clears them all), then record match 2 and
+	/// require the harness re-run to reproduce it exactly.
+	[Fact]
+	public void DirtyAiStateBetweenMatchesDoesNotBreakReplayDeterminism()
+	{
+		var config = new MatchConfig
+		{
+			Mode = RuntimeMode.HeadlessCheck,
+			Rng = new Random(1234),
+			Seed = 1234,
+			Difficulty = AiProfile.Normal,
+			PlayerCount = 2,
+			RoundTimeLimit = 8f,
+			OgFidelity = true,
+		};
+		var sim = new MatchSimulation(config, new MatchStats());
+		sim.TeleportEnabled = false;
+		sim.AddPlayer(new SimPlayer { Index = 0, Name = "You", IsHuman = true, Profile = AiProfile.Normal });
+		sim.AddPlayer(new SimPlayer { Index = 1, Name = "Rival", Profile = AiProfile.Normal });
+		sim.HoundSpawn = sim.Arena.Center;
+
+		// --- Match 1: run briefly, then dirty every AI carry-over field. ---
+		var recorder1 = new ReplayRecorder(sim, config);
+		sim.Recorder = recorder1;
+		sim.ResetMatch();
+		sim.StartRound();
+		sim.BeginPlay();
+		const float dt = 1f / 60f;
+		for (int t = 0; t < 120; t++)
+		{
+			sim.EnqueueCommand(new PlayerCommand
+			{
+				PlayerIndex = 0,
+				Move = new Vector2(1f, 0f),
+				Tick = sim.TickIndex,
+			});
+			sim.Tick(dt);
+		}
+
+		// Dirty the state match 1 would naturally leave behind (and more).
+		foreach (SimPlayer p in sim.Players)
+		{
+			p.AiThink = 0.37f;
+			p.LastDir = new Vector2(0f, 1f);
+			p.SeenHound = true;
+			p.SeenHoundPos = new Vector2(123f, -45f);
+			p.SeenHoundVel = new Vector2(-60f, 30f);
+			p.WasHolder = true;
+			p.KiteSign = -1f;
+			p.Fumble = 0.4f;
+			p.ReleaseRolled = true;
+			p.ReleasePending = true;
+			p.ReleaseDelay = 0.2f;
+		}
+
+		// --- The fix under test: ResetMatch must clear all of it. ---
+		sim.ResetMatch();
+		foreach (SimPlayer p in sim.Players)
+		{
+			Assert.Equal(0f, p.AiThink);
+			Assert.Equal(Vector2.Right, p.LastDir);
+			Assert.False(p.SeenHound);
+			Assert.Equal(Vector2.Zero, p.SeenHoundPos);
+			Assert.Equal(Vector2.Zero, p.SeenHoundVel);
+			Assert.False(p.WasHolder);
+			Assert.Equal(1f, p.KiteSign);
+			Assert.Equal(0f, p.Fumble);
+			Assert.False(p.ReleaseRolled);
+			Assert.False(p.ReleasePending);
+			Assert.Equal(0f, p.ReleaseDelay);
+		}
+
+		// --- Match 2: StartGame's contract — a fresh seeded RNG + fresh recorder
+		// per recorded match — then record it and require the harness re-run to
+		// reproduce it exactly. (Without the fresh RNG, match 2 would inherit
+		// match 1's RNG stream and diverge from the re-run for the WRONG reason.)
+		config.Rng = new Random(config.Seed ?? 0);
+		var recorder = new ReplayRecorder(sim, config);
+		sim.Recorder = recorder;
+		sim.StartRound();
+		sim.Hound.Mode = sim.ResolveHoundMode();
+
+		// Mirror the headless flow's beats exactly (the harness does the same).
+		float intro = config.RoundIntroDuration;
+		float victory = 0f;
+		sim.Bitten += (_, _) =>
+		{
+			int survivors = sim.Players.Count(p => !p.Eliminated);
+			if (survivors <= 1)
+			{
+				sim.BitesEnabled = false;
+				victory = Balance.VictoryBeatSeconds;
+			}
+			else
+			{
+				sim.StartRound();
+				sim.Hound.Mode = sim.ResolveHoundMode();
+				intro = config.RoundIntroDuration;
+			}
+		};
+
+		for (int t = 0; t < 400; t++)
+		{
+			if (victory > 0f)
+			{
+				victory -= dt;
+				if (victory <= 0f) break;
+			}
+			else if (intro > 0f)
+			{
+				intro -= dt;
+				if (intro <= 0f) sim.BeginPlay();
+			}
+			// Scripted human: run right; pass every 30 ticks — but NOT at
+			// tick 0: a pass request as the FIRST recorded command leaves the
+			// feeder's held steer at Zero (pass commands don't record it), so
+			// the re-run's synthesized held move would override the recorded
+			// steer for tick 0 and the trajectories would diverge for an
+			// unrelated reason. A pure-move first command keeps both runs
+			// bit-identical, so any divergence here is a real carry-over leak.
+			sim.EnqueueCommand(new PlayerCommand
+			{
+				PlayerIndex = 0,
+				Move = new Vector2(1f, 0f),
+				PassRequested = t > 0 && t % 30 == 0,
+				Tick = sim.TickIndex,
+			});
+			sim.Tick(dt);
+		}
+		sim.FinalizeStats();
+
+		ReplayData data = recorder.Build();
+		Assert.Empty(ReplayHarness.Verify(data));
+	}
 }

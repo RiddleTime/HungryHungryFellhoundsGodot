@@ -36,10 +36,18 @@ Status: Not started
       `AiThink=0`, `LastDir=Vector2.Right`, `SeenHound=false`, `SeenHoundPos/SeenHoundVel`
       cleared, `WasHolder=false`, `KiteSign=1`, `Fumble=0`, `ReleaseRolled=false`,
       `ReleasePending=false`, `ReleaseDelay=0` (fields in Scripts/Simulation/PlayerBrain.cs).
-- [ ] `9fcc42` Add regression test in tests/HungryHungryFellhounds.Tests/SimulationTests.cs: run
+- [x] `9fcc42` Add regression test in tests/HungryHungryFellhounds.Tests/SimulationTests.cs: run
       match 1, deliberately dirty a player's AI state (e.g. set `AiThink`/`SeenHound`), call
       `ResetMatch`, run match 2 and record it, then verify the re-run reproduces it exactly
       (same pattern as `RecordedMatchReplaysDeterministically`, SimulationTests.cs:203-274).
+      Done — the test also caught a SECOND carry-over hole: `Stone.Position`/`FlyReaction`
+      were never reset (StartRound clears holder/target only), so at GO TickHound aimed at
+      the stale stone spot and a GO-tick pass launched `FlyFrom` it — match 2+ could never
+      reproduce in a fresh re-run. Fixed in `AttachStone` (stone sits at the carrier's
+      center from attach, not just from the next TickStone). Note: the base determinism
+      test's scripted human passes at t=0, which trips the feeder's held-steer-zero edge
+      (pass requests don't record a move) — it passes only by seed luck; the new test
+      avoids it (`t > 0` guard). Candidate follow-up: fix the base test's script too.
 - [ ] `4cf9c7` Replay file validation choke point. Scripts/Replay/ReplayFile.cs `Read`/`Load`
       (:56-78) validates only the format version; corrupt-but-parseable files crash playback
       (Scripts/Replay/ReplayFeeder.cs:58-59, Scripts/Replay/ReplayData.cs:62-66,
