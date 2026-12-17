@@ -689,6 +689,9 @@ public sealed class AppFlow
 	public void OnSimPassed(int from, int to)
 	{
 		_sfx.Throw(_sim.Players[from].Position);
+		// The charge peak: the hound's "HAAA" blast fires at the pass (the
+		// ×2.00 spike rides the redirect toward the new carrier).
+		_sfx.KameBlast(_sim.Hound.Position);
 		Checks.LogPass(from, to);
 	}
 

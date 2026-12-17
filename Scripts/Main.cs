@@ -112,7 +112,7 @@ public partial class Main : Node3D
 		AddChild(_sfx);
 
 		_sim.HoundSpawn = _sim.Arena.Center;
-		_houndView = new FelhoundView(_sim) { Name = "Felhound" };
+		_houndView = new FelhoundView(_sim, _sfx) { Name = "Felhound" };
 		arenaView.AddChild(_houndView);
 		_houndView.GlobalPosition = ViewSpace.World(_sim.HoundSpawn);
 
