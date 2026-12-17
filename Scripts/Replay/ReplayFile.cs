@@ -298,19 +298,33 @@ public static class ReplayFile
 
 	private static void Evict(string dir)
 	{
-		string[] files = Directory.GetFiles(dir, "*.bin");
-		Array.Sort(files); // chronological (timestamp filenames)
-		int excess = files.Length - KeepCount;
-		for (int i = 0; i < excess; i++)
+		// Own try/catch (task ef5709): a locked .bin must not turn a SUCCESSFUL
+		// save into a reported failure — the save already happened above.
+		try
 		{
-			File.Delete(files[i]); // oldest beyond KeepCount
+			string[] files = Directory.GetFiles(dir, "*.bin");
+			Array.Sort(files); // chronological (timestamp filenames)
+			int excess = files.Length - KeepCount;
+			for (int i = 0; i < excess; i++)
+			{
+				File.Delete(files[i]); // oldest beyond KeepCount
+			}
+		}
+		catch (Exception e)
+		{
+			GD.PrintErr($"[replay] eviction failed: {e.Message}");
 		}
 	}
 
 	private static string DateLabel(string file)
 	{
 		string stem = Path.GetFileNameWithoutExtension(file);
-		if (DateTime.TryParseExact(stem.Split('-')[0] + stem.Split('-')[1],
+		string[] parts = stem.Split('-');
+		// Guard stray filenames (task ef5709): fewer than two segments (or an
+		// unparseable date) falls back to the raw stem — never throws, so one
+		// stray file can't hide the whole listing.
+		if (parts.Length >= 2 &&
+			DateTime.TryParseExact(parts[0] + parts[1],
 				"yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture,
 				System.Globalization.DateTimeStyles.None, out DateTime when))
 		{

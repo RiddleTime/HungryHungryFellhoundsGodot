@@ -21,7 +21,7 @@ Rules that apply to every task (from AGENTS.md):
 - Check budgets are counted in PHYSICS TICKS (settled) — never revert to wall-clock.
 
 ## Phase 1: Determinism & data integrity (highest risk)
-Status: Not started
+Status: Complete (2026-12-17)
 
 - [x] `c67bbb` Revive the CI determinism gate. `AppFlow.StartGame` (Scripts/AppFlow.cs:583-590)
       attaches `ReplayRecorder` only when `Mode != RuntimeMode.HeadlessCheck`, so
@@ -85,24 +85,57 @@ Status: Not started
       to the log line; `--telemetry=` with empty/whitespace value leaves telemetry OFF. Verified:
       bad path (`Z:\nope\x.csv`) → graceful error + PASS + exit 0 (no hang); empty flag → no
       telemetry, PASS; tests 8/8 + all four headless checks PASS.
-- [ ] `ef5709` ReplayFile housekeeping robustness. `Evict` runs inside `Save`'s try block
+- [x] `ef5709` ReplayFile housekeeping robustness. `Evict` runs inside `Save`'s try block
       (Scripts/Replay/ReplayFile.cs:246-255) — a locked `.bin` makes a successful save report as
       failed: give `Evict` its own try/catch with a distinct `[replay] eviction failed` warning.
       `DateLabel` (:257-267) throws on filenames lacking two `-` segments and the catch is OUTSIDE
       the list loop (:131) — one stray file hides ALL replays: guard per file (parts-length check
       or skip unparseable rows).
+      Done — `Evict` has its own try/catch (`[replay] eviction failed`); `DateLabel` checks
+      `parts.Length >= 2` and falls back to the raw stem (never throws, so a stray file can't
+      hide the listing). Verified: build + tests 8/8 + all four headless checks PASS.
 
 ### Verification Plan
-- `dotnet build` succeeds.
-- `dotnet test tests/HungryHungryFellhounds.Tests` — all tests pass, including the new
-  dirty-state replay regression test.
-- `$godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000` →
-  `GAMEPLAY CHECK: PASS` AND a visible determinism-gate line (proves `c67bbb` works).
-- Craft/confirm a malformed replay is rejected with the existing "cannot load" path (no
-  exception); valid replays still load.
+- [x] `dotnet build` succeeds. — 0 warnings, 0 errors (analyzer gate clean).
+- [x] `dotnet test tests/HungryHungryFellhounds.Tests` — all tests pass, including the new
+  dirty-state replay regression test. — 8/8 pass (incl. `9fcc42`'s dirty-state match-2+ repro).
+- [x] `$godot --headless --path . --check-gameplay --round-time 8 --quit-after 60000` →
+  `GAMEPLAY CHECK: PASS` AND a visible determinism-gate line (proves `c67bbb` works). — PASS +
+  "[determinism] gate: PASS (0 mismatches)" (in-memory + file round-trip) on every run.
+- [x] Craft/confirm a malformed replay is rejected with the existing "cannot load" path (no
+  exception); valid replays still load. — crafted bad file (row-count mismatch) → "load failed …
+  cannot load", exit 1, no crash (also fixed the null-`_flow` frame-loop NRE); valid files load
+  via the gate's round-trip. Bonus: bad `--telemetry` path → graceful "[telemetry] flush failed"
+  + exit 0 (no hang); empty `--telemetry=` → OFF. Physics/catch/demo checks PASS too.
 
 ### Phase Summary
-_(write when phase completes)_
+Complete 2026-12-17 — all 7 tasks landed, behavior-neutral (determinism gate green throughout).
+
+What landed:
+- `c67bbb` CI determinism gate revived: recorder attaches in headless mode too; gate line visible.
+- `d7eda6` + `9fcc42` carry-over holes closed: `ResetMatch` resets the AI brain state, and
+  `AttachStone` seats the stone at the carrier's center (the test caught the second hole —
+  stale `Stone.Position` mis-aimed the GO-tick hound, making match 2+ irreproducible). The new
+  regression test dirties AI state between matches and asserts an exact match-2 re-run.
+- `4cf9c7` `ReplayFile.Validate` choke point: PlayerCount range, names/colors/stats row counts,
+  HumanIndices + command PlayerIndex ranges, RecordedTicks ≥ 0, 16 MB ceiling — all reject to
+  null + one line. Plus the adjacent crash fix: a failed `--replay` load left `_flow` null and
+  both frame loops NRE'd before the quit landed (`_flow is null` guards in Main).
+- `71788e` replay config leak closed: `_preReplayConfig` snapshot ONCE per session (in-session
+  restarts keep the first), `RestoreMenuConfig` in ExitToMenu/StartGame restores the seven
+  knobs + teleport flag + rebuilds the menu roster (the replay swaps the cast) + SyncMenuLabels.
+- `68340b` `Flush` never throws (QuitClean always reaches GC/Quit); ring-wrap note in the log;
+  empty/whitespace `--telemetry=` value → OFF (CliOptions validation is silent — keeps Parse
+  engine-free for task `7e3e10`'s future unit tests).
+- `ef5709` `Evict` own try/catch (`[replay] eviction failed`); `DateLabel` parts-length guard
+  (falls back to the raw stem — one stray file can't hide the listing).
+
+Key notes for continuing:
+- `Validate` throws → `Load`'s catch converts to null; keep that shape (single rejection path).
+- The replay-snapshot lifecycle: snapshot on FIRST StartReplay of a session, restore on
+  ExitToMenu/StartGame, null between sessions — in-session restarts must not re-snapshot.
+- Verification is repeatable: the four checks + `dotnet test` + the two crafted-bad-input runs
+  (bad replay, bad telemetry path) are the phase's regression gate.
 
 ## Phase 2: Wire up the dead KAMEHAME charge audio
 Status: Not started
