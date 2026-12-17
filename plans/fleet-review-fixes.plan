@@ -189,12 +189,21 @@ Status: Not started
       to the driver; `AppFlow.StartReplay` derives its config from the builder (Mode/Seed stay
       session-owned; live HUD/bite-message/EndGame wiring kept per the task). Verified: build +
       tests 8/8 + all four headless checks PASS (determinism gate 0 mismatches).
-- [ ] `42ee2a` Config snapshot in replays. One knob touches 8 files (CliOptions → MatchConfig →
+- [x] `42ee2a` Config snapshot in replays. One knob touches 8 files (CliOptions → MatchConfig →
       ReplayData → binary → recorder → StartReplay → harness; `RoundIntroDuration` is already NOT
       recorded). Give `MatchConfig` `WriteTo`/`ReadFrom` like `PlayerCommand`
       (Scripts/Commands.cs:41-64) and embed a serialized config snapshot in `ReplayData`;
       recorder, file format, `StartReplay` and harness all rebuild from it. Bump the replay
       format version and keep old files readable (or reject with a clear message).
+      Done — `MatchConfig.WriteTo/ReadFrom` (every knob incl. RoundIntroDuration — NOW recorded;
+      Rng rebuilt from Seed); `ReplayData.Config` snapshot + stable accessors (PlayerCount/Seed/
+      Difficulty — listing/verify/feeder consumers unchanged); recorder deep-copies the config at
+      Build (binary round-trip — a deferred save can't serialize later mutations); format bumped
+      to 2 with a LEGACY v1 read path (old saves stay playable — verified with a crafted v1 file:
+      "watching: 2 players, seed 777, 0 recorded commands over 0 ticks", no crash); builder +
+      StartReplay rebuild from the snapshot (StartReplay now copies RoundIntroDuration too;
+      `_preReplayConfig` snapshot/restore covers it). Verified: build + tests 8/8 + all four
+      headless checks PASS (v2 round-trip gate 0 mismatches) + crafted v1 load.
 - [ ] `8b5b4b` Command dispatch. Three near-identical drain loops in Scripts/Simulation/
       MatchSimulation.cs:554-632 (`ConsumeQueuedCommands`, `ConsumeSkillCommands`,
       `ConsumeMoveCommand`); foreign commands are silently dropped (`continue`) — a trap once

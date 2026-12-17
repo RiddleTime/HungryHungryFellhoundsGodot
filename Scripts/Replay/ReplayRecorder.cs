@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 
 using Godot;
 
@@ -58,20 +59,18 @@ public sealed class ReplayRecorder
 	{
 		var data = new ReplayData
 		{
-			PlayerCount = _config.PlayerCount,
-			StartingLives = _config.StartingLives,
-			// StartGame assigns a seed whenever a recorder attaches — recorded
-			// matches are seeded by construction, so the re-run reproduces every
-			// RNG site (spawns, carrier pick, hound-mode roll, AI rolls).
-			Seed = _config.Seed ?? 0,
-			HoundModeChoice = _config.HoundModeChoice,
-			OgFidelity = _config.OgFidelity,
-			InstantPass = _config.InstantPass,
-			TeleportEnabled = _sim.TeleportEnabled,
-			RoundTimeLimit = _config.RoundTimeLimit,
+			// Deep-copy the config through the SAME binary format (task 42ee2a):
+			// _config is the LIVE session config — a deferred save must not
+			// serialize later mutations (a replay watched in between would
+			// rewrite it). Recorded matches are seeded BY CONSTRUCTION:
+			// StartGame assigns a seed whenever a recorder attaches, so the
+			// re-run reproduces every RNG site (spawns, carrier pick,
+			// hound-mode roll, AI rolls).
+			Config = SnapshotConfig(_config),
 			RecordedTicks = (int)(_sim.TickIndex - _startTick),
 			DurationSeconds = _sim.SimTime - _startSimTime,
 			WinnerIndex = _sim.Players.FindIndex(p => !p.Eliminated),
+			TeleportEnabled = _sim.TeleportEnabled,
 		};
 		for (int i = 0; i < _sim.Players.Count; i++)
 		{
@@ -94,18 +93,22 @@ public sealed class ReplayRecorder
 				Eliminated = p.Eliminated,
 			});
 		}
-		AiProfile profile = _config.Difficulty;
-		data.Profile = new RecordedProfile
-		{
-			Name = profile.Name,
-			SpeedMult = profile.SpeedMult,
-			ReactionTime = profile.ReactionTime,
-			TargetSmarts = profile.TargetSmarts,
-			Jitter = profile.Jitter,
-			PanicChance = profile.PanicChance,
-			HoundSpeedMult = profile.HoundSpeedMult,
-		};
 		data.Commands = _commands;
 		return data;
+	}
+
+	/// Deep-copy a config through the same binary format it serializes with.
+	private static MatchConfig SnapshotConfig(MatchConfig config)
+	{
+		using var ms = new MemoryStream();
+		// leaveOpen: the writer/reader disposals must NOT close the stream —
+		// the outer using owns it.
+		using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+		{
+			config.WriteTo(w);
+		}
+		ms.Position = 0;
+		using var r = new BinaryReader(ms, System.Text.Encoding.UTF8, true);
+		return MatchConfig.ReadFrom(r);
 	}
 }

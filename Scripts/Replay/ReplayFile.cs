@@ -75,12 +75,15 @@ public static class ReplayFile
 			}
 			using var r = new BinaryReader(File.OpenRead(path));
 			int format = r.ReadInt32();
-			if (format != ReplayData.CurrentFormat)
+			ReplayData data = format switch
 			{
-				GD.PrintErr($"[replay] {path}: format {format} != {ReplayData.CurrentFormat} — skipping");
-				return null;
-			}
-			return Read(r);
+				ReplayData.CurrentFormat => ReadV2(r),
+				ReplayData.LegacyFormat => ReadLegacy(r),
+				_ => throw new InvalidDataException(
+					$"format {format} unsupported (this build records {ReplayData.CurrentFormat})"),
+			};
+			Validate(data);
+			return data;
 		}
 		catch (Exception e)
 		{
@@ -152,26 +155,20 @@ public static class ReplayFile
 	private static void Write(BinaryWriter w, ReplayData data)
 	{
 		w.Write(ReplayData.CurrentFormat);
-		w.Write(data.PlayerCount);
+		// The config snapshot carries every knob (task 42ee2a) — a new
+		// MatchConfig property needs NO change here.
+		data.Config.WriteTo(w);
 		for (int i = 0; i < data.PlayerCount; i++)
 		{
 			w.Write(data.Names[i]);
 			w.Write(data.Colors[i]);
 		}
-		w.Write(data.Profile.Name);
-		w.Write(data.Profile.SpeedMult);
-		w.Write(data.Profile.ReactionTime);
-		w.Write(data.Profile.TargetSmarts);
-		w.Write(data.Profile.Jitter);
-		w.Write(data.Profile.PanicChance);
-		w.Write(data.Profile.HoundSpeedMult);
-		w.Write(data.StartingLives);
-		w.Write(data.Seed);
-		w.Write((int)data.HoundModeChoice);
-		w.Write(data.OgFidelity);
-		w.Write(data.InstantPass);
 		w.Write(data.TeleportEnabled);
-		w.Write(data.RoundTimeLimit);
+		ReadTailWrite(data, w);
+	}
+
+	private static void ReadTailWrite(ReplayData data, BinaryWriter w)
+	{
 		w.Write(data.HumanIndices.Count);
 		foreach (int index in data.HumanIndices)
 		{
@@ -199,29 +196,71 @@ public static class ReplayFile
 		}
 	}
 
-	private static ReplayData Read(BinaryReader r)
+	/// v2: config snapshot + names/colors + the shared tail.
+	private static ReplayData ReadV2(BinaryReader r)
 	{
-		var data = new ReplayData();
-		data.PlayerCount = r.ReadInt32();
+		var data = new ReplayData { Config = MatchConfig.ReadFrom(r) };
 		for (int i = 0; i < data.PlayerCount; i++)
 		{
 			data.Names.Add(r.ReadString());
 			data.Colors.Add(r.ReadString());
 		}
-		data.Profile.Name = r.ReadString();
-		data.Profile.SpeedMult = r.ReadSingle();
-		data.Profile.ReactionTime = r.ReadSingle();
-		data.Profile.TargetSmarts = r.ReadSingle();
-		data.Profile.Jitter = r.ReadSingle();
-		data.Profile.PanicChance = r.ReadSingle();
-		data.Profile.HoundSpeedMult = r.ReadSingle();
-		data.StartingLives = r.ReadInt32();
-		data.Seed = r.ReadInt32();
-		data.HoundModeChoice = (HoundMode)r.ReadInt32();
-		data.OgFidelity = r.ReadBoolean();
-		data.InstantPass = r.ReadBoolean();
 		data.TeleportEnabled = r.ReadBoolean();
-		data.RoundTimeLimit = r.ReadSingle();
+		ReadTail(r, data);
+		return data;
+	}
+
+	/// v1 (legacy): the config essentials recorded field-by-field — no
+	/// RoundIntroDuration, so the default (what v1 re-runs used) stands. Old
+	/// saves stay playable (task 42ee2a). Read order mirrors the old Write
+	/// EXACTLY: players, names/colors, profile x7, lives, seed, hound mode,
+	/// og, instant, teleport, round time, then the shared tail.
+	private static ReplayData ReadLegacy(BinaryReader r)
+	{
+		int playerCount = r.ReadInt32();
+		var data = new ReplayData();
+		for (int i = 0; i < playerCount; i++)
+		{
+			data.Names.Add(r.ReadString());
+			data.Colors.Add(r.ReadString());
+		}
+		var profile = new AiProfile
+		{
+			Name = r.ReadString(),
+			SpeedMult = r.ReadSingle(),
+			ReactionTime = r.ReadSingle(),
+			TargetSmarts = r.ReadSingle(),
+			Jitter = r.ReadSingle(),
+			PanicChance = r.ReadSingle(),
+			HoundSpeedMult = r.ReadSingle(),
+		};
+		int startingLives = r.ReadInt32();
+		int seed = r.ReadInt32();
+		var houndMode = (HoundMode)r.ReadInt32();
+		bool ogFidelity = r.ReadBoolean();
+		bool instantPass = r.ReadBoolean();
+		data.TeleportEnabled = r.ReadBoolean();
+		float roundTimeLimit = r.ReadSingle();
+		data.Config = new MatchConfig
+		{
+			Difficulty = profile,
+			HoundModeChoice = houndMode,
+			RoundTimeLimit = roundTimeLimit,
+			PlayerCount = playerCount,
+			OgFidelity = ogFidelity,
+			InstantPass = instantPass,
+			StartingLives = startingLives,
+			Seed = seed,
+			Rng = new Random(seed),
+		};
+		ReadTail(r, data);
+		return data;
+	}
+
+	/// The shared tail (identical in v1 and v2): human indices, recorded ticks,
+	/// duration, winner, stats, commands.
+	private static void ReadTail(BinaryReader r, ReplayData data)
+	{
 		int humans = r.ReadInt32();
 		for (int i = 0; i < humans; i++)
 		{
@@ -250,8 +289,6 @@ public static class ReplayFile
 		{
 			data.Commands.Add(PlayerCommand.ReadFrom(r));
 		}
-		Validate(data);
-		return data;
 	}
 
 	/// Structural validation of a parsed file (task 4cf9c7): every downstream

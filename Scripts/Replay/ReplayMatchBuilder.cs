@@ -11,23 +11,19 @@ namespace HungryHungryFellhounds;
 /// config field-by-field without one — every consumer now derives from here.
 public static class ReplayMatchBuilder
 {
-	/// The MatchConfig for a re-run. Mode belongs to the caller (HeadlessCheck
-	/// for the gate / tests, the session's mode for live playback); the seed IS
-	/// recorded — re-runs are seeded by construction, so every RNG site
-	/// (spawn sampling, carrier pick, hound-mode roll, AI rolls) reproduces.
-	public static MatchConfig BuildConfig(ReplayData data, RuntimeMode mode) => new()
+	/// The MatchConfig for a re-run. The recorded snapshot IS the source (task
+	/// 42ee2a) — every knob flows, no per-knob plumbing. Mode is the caller's
+	/// (HeadlessCheck for the gate / tests, the session's for live playback);
+	/// the Rng is rebuilt from the recorded seed. Mutating the snapshot's
+	/// Mode/Rng is safe: ReplayData instances are per-load / per-record (the
+	/// recorder deep-copies the config at Build).
+	public static MatchConfig BuildConfig(ReplayData data, RuntimeMode mode)
 	{
-		Mode = mode,
-		Rng = new Random(data.Seed),
-		Seed = data.Seed,
-		Difficulty = data.RebuildProfile(),
-		PlayerCount = data.PlayerCount,
-		RoundTimeLimit = data.RoundTimeLimit,
-		OgFidelity = data.OgFidelity,
-		InstantPass = data.InstantPass,
-		StartingLives = data.StartingLives,
-		HoundModeChoice = data.HoundModeChoice,
-	};
+		MatchConfig config = data.Config;
+		config.Mode = mode;
+		config.Rng = new Random(config.Seed ?? 0);
+		return config;
+	}
 
 	/// The headless (sim-only) contestant table: recorded names/colors; the
 	/// human contestant(s) run the Normal profile, every AI the recorded

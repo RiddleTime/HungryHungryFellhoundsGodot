@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace HungryHungryFellhounds;
 
@@ -70,4 +71,70 @@ public sealed class MatchConfig
         Rng = cli.Seed is int seed ? new Random(seed) : new Random(),
         Seed = cli.Seed,
     };
+
+    // ---------- Binary snapshot (replay config embedding — task 42ee2a) ----------
+    // Same pattern as PlayerCommand: every knob flows into the replay file
+    // automatically — adding a knob here needs NO recorder/file/builder change.
+    // The Rng is NOT serialized: it is rebuilt from Seed on read.
+
+    public void WriteTo(BinaryWriter w)
+    {
+        w.Write((int)Mode);
+        w.Write(Difficulty.Name);
+        w.Write(Difficulty.SpeedMult);
+        w.Write(Difficulty.ReactionTime);
+        w.Write(Difficulty.TargetSmarts);
+        w.Write(Difficulty.Jitter);
+        w.Write(Difficulty.PanicChance);
+        w.Write(Difficulty.HoundSpeedMult);
+        w.Write((int)HoundModeChoice);
+        w.Write(RoundTimeLimit);
+        w.Write(PlayerCount);
+        w.Write(OgFidelity);
+        w.Write(InstantPass);
+        w.Write(StartingLives);
+        w.Write(RoundIntroDuration);
+        w.Write(Authority);
+        if (Seed.HasValue)
+        {
+            w.Write(true);
+            w.Write(Seed.Value);
+        }
+        else
+        {
+            w.Write(false);
+        }
+    }
+
+    public static MatchConfig ReadFrom(BinaryReader r)
+    {
+        var config = new MatchConfig
+        {
+            Mode = (RuntimeMode)r.ReadInt32(),
+            Difficulty = new AiProfile
+            {
+                Name = r.ReadString(),
+                SpeedMult = r.ReadSingle(),
+                ReactionTime = r.ReadSingle(),
+                TargetSmarts = r.ReadSingle(),
+                Jitter = r.ReadSingle(),
+                PanicChance = r.ReadSingle(),
+                HoundSpeedMult = r.ReadSingle(),
+            },
+            HoundModeChoice = (HoundMode)r.ReadInt32(),
+            RoundTimeLimit = r.ReadSingle(),
+            PlayerCount = r.ReadInt32(),
+            OgFidelity = r.ReadBoolean(),
+            InstantPass = r.ReadBoolean(),
+            StartingLives = r.ReadInt32(),
+            RoundIntroDuration = r.ReadSingle(),
+            Authority = r.ReadBoolean(),
+        };
+        if (r.ReadBoolean())
+        {
+            config.Seed = r.ReadInt32();
+        }
+        config.Rng = new Random(config.Seed ?? 0);
+        return config;
+    }
 }
