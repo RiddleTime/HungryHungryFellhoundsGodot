@@ -556,8 +556,22 @@ public sealed class AppFlow
 		GD.Print($"[round {_sim.Round}] carrier: {holder.Name} (hound base speed {Mathf.RoundToInt(_sim.Hound.BaseRoundSpeed)}, mode {_sim.Hound.Mode})");
 	}
 
-	private string RoundLabel() =>
-		$"{_config.Difficulty.Name} · hound {_sim.Hound.Mode} · {_arenaView.CurrentVariantName}";
+	// Built only when an input changes (task beb373): difficulty / hound mode /
+	// arena variant are the sole sources — the per-frame Update call sites get
+	// the cached string otherwise.
+	private string _roundLabelCache = "";
+	private (string Difficulty, HoundMode Mode, string Variant) _roundLabelKey;
+
+	private string RoundLabel()
+	{
+		var key = (Difficulty: _config.Difficulty.Name, Mode: _sim.Hound.Mode, Variant: _arenaView.CurrentVariantName);
+		if (key != _roundLabelKey)
+		{
+			_roundLabelKey = key;
+			_roundLabelCache = $"{key.Difficulty} · hound {key.Mode} · {key.Variant}";
+		}
+		return _roundLabelCache;
+	}
 
 	/// Per-round hound pursuit mode: the sim's ResolveHoundMode (shared with
 	/// the replay harness — one implementation, one RNG draw).

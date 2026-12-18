@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6, 1ba088, 689afc)
+Status: Complete (2026-12-18) — 12/12 tasks done (added ed17b6, 0c6ddb, 47ae8a, 80db2c)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -359,30 +359,47 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
   caught automatically).
 
 ### Phase Summary
-_(write when phase completes)_
+Complete — tasks 1-5 (earlier) + 0c6ddb (constants home) + 47ae8a (stale doc comments) +
+80db2c (small cleanups). All behavior-neutral refactors; every task verified build 0/0 +
+tests 9/9 + four headless checks PASS, determinism gate 0 mismatches.
 
 ## Phase 4: Performance hot paths
-Status: Not started
+Status: Complete (2026-12-18)
 
-- [ ] `beb373` HUD change-gated writes (Scripts/Hud.cs:286-338 + AppFlow call sites :626-627,
+- [x] `beb373` HUD change-gated writes (Scripts/Hud.cs:286-338 + AppFlow call sites :626-627,
       957,989,1011,1082,1098,1113-1114): every frame rebuilds `RoundLabel`, interpolated lives
       strings, status card, and writes Text/Modulate on all row labels. Cache last values; assign
       only on change; build `RoundLabel` only when inputs change; cache replay progress strings
       (Hud.cs:211-221).
-- [ ] `2e1907` Comet trail (Scripts/FelStoneView.cs:66-118): rebuilds the entire mesh every
+      Done — per-row state tuple cache `(Out, Lives, Holder)`: Text/Modulate writes skipped when
+      unchanged (Setup seeds the cache); round label gated on `(round, detailLabel)`; status-card
+      text cached; SetReplayProgress rebuilds the string only when the m:ss/speed/PAUSED key
+      changes (the fill stays smooth every frame); AppFlow.RoundLabel cached on
+      `(difficulty, hound mode, variant)` — built only when an input changes.
+- [x] `2e1907` Comet trail (Scripts/FelStoneView.cs:66-118): rebuilds the entire mesh every
       flight frame — `new ArrayMesh()` (:115) orphaning a native resource per frame, 5 managed
       arrays, O(n) `_trail.RemoveAt(0)` (:52). Reuse ONE ArrayMesh (rebuild surfaces in place),
       pre-allocate vertex/index buffers sized to `TrailPoints`, ring-buffer the trail.
-- [ ] `bc0a32` Ghost ticks at 4x replay end (Scripts/Main.cs:386-396): `ProcessBeat` can call
+      Done — ring-buffer trail (pre-allocated `Vector3[TrailPoints]` + head/count, no List /
+      RemoveAt); dirs/verts/idx buffers pre-allocated once at TrailPoints size; ONE reused
+      ArrayMesh rebuilt in place (ClearSurfaces + AddSurfaceFromArrays — no native orphaning per
+      frame); degenerate-index fill zeroes the previous longer trail's tail so a shrinking trail
+      draws nothing past n.
+- [x] `bc0a32` Ghost ticks at 4x replay end (Scripts/Main.cs:386-396): `ProcessBeat` can call
       `EndGame` mid-loop; the `for (i < ReplaySpeed)` loop keeps feeding + ticking up to 3 extra
       ticks past the recorded end. `break` when state leaves Replay.
+      Done — `break` in ReplayPlayback.Step's tick loop when `_state() != GameState.Replay`
+      (the loop moved out of Main into ReplayPlayback.Step in task 689afc — the plan's Main
+      refs are stale); same gate FastForward already had.
 
 ### Verification Plan
 - `dotnet build` + all four headless checks pass; gameplay check timing unchanged.
 - Optional user spot-check: demo runs smoothly, stone trail renders identically.
 
 ### Phase Summary
-_(write when phase completes)_
+Complete — beb373 (HUD gating) + 2e1907 (trail mesh reuse) + bc0a32 (ghost-tick break).
+Build 0/0, tests 9/9, all four headless checks PASS; gameplay check stats in the normal
+range; determinism gate 0 mismatches.
 
 ## Phase 5: Input & touch UX
 Status: Not started
