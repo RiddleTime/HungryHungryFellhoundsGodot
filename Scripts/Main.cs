@@ -14,7 +14,6 @@ public partial class Main : Node3D
 {
 	private CliOptions _cli = new();
 	private MatchConfig _config = new();
-	private CheckRunner _checks = null!;
 	private readonly MatchStats _stats = new();
 
 	// ---------- The simulation (pure C# gameplay owner) ----------
@@ -33,7 +32,6 @@ public partial class Main : Node3D
 
 	// View adapters Main constructs and hands to AppFlow.
 	private FelhoundView _houndView = null!;
-	private FelStoneView _stoneView = null!;
 	private Sfx _sfx = null!;
 
 	public override void _Ready()
@@ -86,9 +84,8 @@ public partial class Main : Node3D
 			_sim.Telemetry = new MotionTelemetry(_cli.TelemetryPath);
 		}
 
-		// Build the arena + the hound view first (the original child order is
-		// preserved: hound, then contestants, then the stone — the stone draws
-		// last / on top).
+		// Build the arena + the hound view first; AppFlow adds the stone view in
+		// its constructor and the contestants via CreateContestants.
 		var arenaView = new ArenaView(_sim.Arena);
 		AddChild(arenaView);
 
@@ -146,23 +143,16 @@ public partial class Main : Node3D
 
 		// The app state machine + the human input router. Mouse input is
 		// unprojected through the camera onto the arena plane (Phase 3a).
+		// AppFlow builds the stone view + the checks in its constructor.
 		_input = new InputRouter(_sim, touchStick,
 			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
-		_flow = new AppFlow(_sim, _config, _stats, _input, hud, menu, settings,
-			replayList, replayControls, gameOverOverlay, touchPads, touchStick, _sfx, _houndView, arenaView,
-			menuAttract, _cli.DifficultyIndex);
+		var ui = new AppFlowUi(hud, menu, settings, replayList, replayControls,
+			gameOverOverlay, touchPads, touchStick);
+		_flow = new AppFlow(_sim, _config, _stats, _input, ui, _sfx, _houndView,
+			arenaView, menuAttract, _cli, replayData, _cli.DifficultyIndex);
 		_flow.CreateContestants();
 
-		_checks = new CheckRunner(_sim, _flow.PlayerViews, _config, _stats, _cli, replayData);
-		_flow.Checks = _checks;
 		_input.Flow = _flow;
-
-		// The stone view LAST (draws on top) — wired into the flow before any tick.
-		_stoneView = new FelStoneView { Name = "FelStone" };
-		arenaView.AddChild(_stoneView);
-		_stoneView.State = _sim.Stone;
-		_stoneView.GlobalPosition = ViewSpace.World(_sim.Stone.Position);
-		_flow.StoneView = _stoneView;
 
 		hud.Setup(_flow.PlayerViews);
 
@@ -209,9 +199,9 @@ public partial class Main : Node3D
 
 		if (_config.Mode == RuntimeMode.HeadlessCheck)
 		{
-			_flow.StartGame(demo: _checks.RunsInDemoMode);
-			_checks.RecordSpawnPositions();
-			GD.Print($"{_checks.Label.ToUpperInvariant()} CHECK: started ({_checks.BudgetSeconds}s game time, all-AI, " +
+			_flow.StartGame(demo: _flow.Checks.RunsInDemoMode);
+			_flow.Checks.RecordSpawnPositions();
+			GD.Print($"{_flow.Checks.Label.ToUpperInvariant()} CHECK: started ({_flow.Checks.BudgetSeconds}s game time, all-AI, " +
 				$"difficulty {_config.Difficulty.Name}, round time {_config.RoundTimeLimit}s)");
 		}
 		else if (_cli.ReplayPath is not null)
@@ -306,11 +296,11 @@ public partial class Main : Node3D
 		// finishes NOW — see CheckRunner.ReplayMatchEnded.
 		if (_cli.ReplayPath is not null && _flow.State != GameState.Replay)
 		{
-			_checks.ReplayMatchEnded = true;
+			_flow.Checks.ReplayMatchEnded = true;
 		}
 
 		// Headless check budgets live in CheckRunner; it owns the exit codes.
-		int? exitCode = _checks.TryFinish(_checkElapsed);
+		int? exitCode = _flow.Checks.TryFinish(_checkElapsed);
 		if (exitCode.HasValue)
 		{
 			QuitClean(exitCode.Value);
@@ -381,7 +371,7 @@ public partial class Main : Node3D
 			_sim.Tick((float)delta);
 			_flow.SyncViews();
 			// Per-frame physics-quality sampling (speed caps) reads the sim.
-			_checks.SamplePhysicsQuality();
+			_flow.Checks.SamplePhysicsQuality();
 		}
 		else if (_flow.State == GameState.Replay)
 		{
@@ -396,7 +386,7 @@ public partial class Main : Node3D
 					_sim.Tick((float)delta);
 				}
 				_flow.SyncViews();
-				_checks.SamplePhysicsQuality();
+				_flow.Checks.SamplePhysicsQuality();
 			}
 		}
 	}

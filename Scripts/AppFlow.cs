@@ -46,18 +46,19 @@ public sealed class AppFlow
 	private readonly ArenaView _arenaView;
 	private readonly MenuAttract _menuAttract;
 
-	/// The stone view — set by Main after the contestants are created (the
-	/// original child order: hound, players, stone; the stone draws last / on
-	/// top). Wired before the first tick.
-	public FelStoneView StoneView { get; set; } = null!;
+	/// The stone view — built in the constructor (the object graph is complete
+	/// at construction; task 1ba088). Arena child order: hound, stone, then the
+	/// contestants (CreateContestants) — 3D depth sorting makes the order moot
+	/// (opaque bodies z-test; the translucent glows sort by depth).
+	public FelStoneView StoneView { get; }
 
-	/// The checks (wired by Main after construction — CheckRunner needs the
-	/// contestant views this class owns).
-	public CheckRunner Checks { get; set; } = null!;
+	/// The headless self-checks — built in the constructor from the CLI/replay
+	/// inputs (task 1ba088). CheckRunner reads the PlayerViews list live, so the
+	/// contestants CreateContestants adds right after are visible to it.
+	public CheckRunner Checks { get; }
 
 	// Menu picks (player count + difficulty index) as one value object.
 	private MenuSelection _selection;
-	private int _difficultyIndex = 1; // index into AiProfile.All (menu cycling)
 
 	// The contestant views (shared with CheckRunner / HUD / SyncViews; the list
 	// instance is handed out at construction and refilled in place on rebuild).
@@ -127,18 +128,13 @@ public sealed class AppFlow
 		MatchConfig config,
 		MatchStats stats,
 		InputRouter input,
-		Hud hud,
-		MenuScreen menu,
-		SettingsScreen settings,
-		ReplayListScreen replayList,
-		ReplayControls replayControls,
-		Overlay gameOverOverlay,
-		TouchPads touchPads,
-		TouchStick touchStick,
+		AppFlowUi ui,
 		Sfx sfx,
 		FelhoundView houndView,
 		ArenaView arenaView,
 		MenuAttract menuAttract,
+		CliOptions cli,
+		ReplayData? replayData,
 		int difficultyIndex)
 	{
 		_sim = sim;
@@ -146,25 +142,36 @@ public sealed class AppFlow
 		_seedFromCli = config.Seed is not null;
 		_stats = stats;
 		_input = input;
-		_hud = hud;
-		_menu = menu;
-		_settings = settings;
-		_replayList = replayList;
-		_replayControls = replayControls;
+		_hud = ui.Hud;
+		_menu = ui.Menu;
+		_settings = ui.Settings;
+		_replayList = ui.ReplayList;
+		_replayControls = ui.ReplayControls;
 		_replayControls.PauseToggled += ToggleReplayPause;
 		_replayControls.SeekBackRequested += () => SeekReplay(-ReplaySeekSeconds);
 		_replayControls.SeekForwardRequested += () => SeekReplay(ReplaySeekSeconds);
 		_replayControls.SpeedCycled += CycleReplaySpeed;
 		_replayControls.RestartRequested += RestartReplay;
-		_gameOverOverlay = gameOverOverlay;
-		_touchPads = touchPads;
-		_touchStick = touchStick;
+		_gameOverOverlay = ui.GameOverOverlay;
+		_touchPads = ui.TouchPads;
+		_touchStick = ui.TouchStick;
 		_sfx = sfx;
 		_houndView = houndView;
 		_arenaView = arenaView;
 		_menuAttract = menuAttract;
 		_selection = new MenuSelection(_config.PlayerCount, difficultyIndex);
-		_difficultyIndex = difficultyIndex;
+
+		// The stone view (built here — Main used to wire it after construction;
+		// the arena child order is now hound, stone, contestants, which 3D depth
+		// sorting makes moot). Wired before the first tick.
+		StoneView = new FelStoneView { Name = "FelStone" };
+		_arenaView.AddChild(StoneView);
+		StoneView.State = _sim.Stone;
+		StoneView.GlobalPosition = ViewSpace.World(_sim.Stone.Position);
+
+		// The checks (built here — CheckRunner reads the PlayerViews list live;
+		// CreateContestants fills it right after construction).
+		Checks = new CheckRunner(_sim, PlayerViews, _config, _stats, cli, replayData);
 	}
 
 	// ---------- Contestant lifecycle ----------
@@ -299,7 +306,6 @@ public sealed class AppFlow
 		{
 			DifficultyIndex = (_selection.DifficultyIndex + 1) % AiProfile.All.Count,
 		};
-		_difficultyIndex = _selection.DifficultyIndex;
 		_config.Difficulty = AiProfile.Materialize(AiProfile.All[_selection.DifficultyIndex]);
 		SyncMenuLabels();
 	}
@@ -934,194 +940,216 @@ public sealed class AppFlow
 		switch (_state)
 		{
 			case GameState.Menu:
-				// Settings sub-menu open: Esc closes it back to the menu.
-				if (_settings.Visible)
-				{
-					if (Input.IsActionJustPressed("to_menu"))
-					{
-						CloseSettings();
-					}
-					break;
-				}
-				// Replays list open: Space plays the newest, Esc backs out
-				// (mouse / touch: click the buttons).
-				if (_replayList.Visible)
-				{
-					if (Input.IsActionJustPressed("to_menu"))
-					{
-						CloseReplayList();
-					}
-					else if (Input.IsActionJustPressed("pass_p1"))
-					{
-						_replayList.Confirm();
-					}
-					break;
-				}
-				if (Input.IsActionJustPressed("settings"))
-				{
-					OpenSettings();
-					break;
-				}
-				if (Input.IsActionJustPressed("replays"))
-				{
-					OpenReplayList();
-					break;
-				}
-				if (Input.IsActionJustPressed("cycle_difficulty"))
-				{
-					CycleDifficulty();
-				}
-				if (Input.IsActionJustPressed("cycle_players"))
-				{
-					CyclePlayers();
-				}
-				if (Input.IsActionJustPressed("campaign"))
-				{
-					StartCampaign();
-				}
-				if (Input.IsActionJustPressed("demo"))
-				{
-					StartGame(demo: true);
-					break;
-				}
-				if (Input.IsActionJustPressed("pass_p1"))
-				{
-					StartGame();
-				}
+				ProcessMenu();
 				break;
-
 			case GameState.Replay:
-				// Playback controls: Esc exit, Space pause, A/D seek, F speed,
-				// R restart (buttons cover mouse/touch).
-				if (Input.IsActionJustPressed("to_menu"))
-				{
-					ExitToMenu();
-					break;
-				}
-				if (Input.IsActionJustPressed("pass_p1"))
-				{
-					ToggleReplayPause();
-					break;
-				}
-				if (Input.IsActionJustPressed("move_left"))
-				{
-					SeekReplay(-ReplaySeekSeconds);
-					break;
-				}
-				if (Input.IsActionJustPressed("move_right"))
-				{
-					SeekReplay(ReplaySeekSeconds);
-					break;
-				}
-				if (Input.IsActionJustPressed("replay_speed"))
-				{
-					CycleReplaySpeed();
-					break;
-				}
-				if (Input.IsActionJustPressed("replay_restart"))
-				{
-					RestartReplay();
-					break;
-				}
-				// Per-frame HUD refresh (scoreboard rows + the "GO!"/countdown
-				// auto-clear) — the live-input path owns it for Playing/Demo.
-				_hud.Update(_sim.Round, RoundLabel());
+				ProcessReplay();
 				break;
-
 			case GameState.Playing:
 			case GameState.Demo:
-				if (Input.IsActionJustPressed("to_menu"))
-				{
-					ExitToMenu();
-					break;
-				}
-
-				if (_state == GameState.Demo)
-				{
-					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("demo"))
-					{
-						ExitDemo();
-						break;
-					}
-					// Training watchdog: verify nobody escaped or disappeared.
-					_demoWatch -= dt;
-					if (_demoWatch <= 0f)
-					{
-						_demoWatch = 1f;
-						Checks.DemoWatchdogTick();
-					}
-				}
-
-				// A beat is running (victory / bite message / countdown): no skill
-				// input (ProcessBeat advances the beat on physics ticks; in a
-				// replay the recorded feed replaces live input entirely).
-				if (_victoryTimer > 0f || _biteMessageTimer > 0f || _roundIntro > 0f)
-				{
-					_hud.Update(_sim.Round, RoundLabel());
-					break;
-				}
-
-				// Human pass (Space / PASS pad) — keyboard/pad modes only (NOT
-				// MouseOnly, which uses clicks); never in demo / replay.
-				if (_state == GameState.Playing &&
-					InputOptions.Mode != InputMode.MouseOnly &&
-					_sim.Stone.State == FelStoneState.Held && _sim.Stone.HolderIndex == 0 &&
-					Input.IsActionJustPressed("pass_p1"))
-				{
-					_input.RequestPass(0);
-				}
-
-				// Human teleport (E / BLINK pad) — keyboard/pad modes only.
-				if (_state == GameState.Playing &&
-					InputOptions.Mode != InputMode.MouseOnly &&
-					Input.IsActionJustPressed("teleport_p1"))
-				{
-					_input.RequestBlink();
-				}
-
-				_hud.Update(_sim.Round, RoundLabel());
+				ProcessPlaying(dt);
 				break;
-
 			case GameState.GameOver:
-				// Auto-save OFF: the screen asks "Save replay?" — Space saves it
-				// (then plays again on the next Space); Esc skips to the menu.
-				if (_awaitReplaySave && Input.IsActionJustPressed("pass_p1"))
-				{
-					SaveReplay();
-					_awaitReplaySave = false;
-					_gameOverOverlay.Setup("GAME OVER",
-						$"{_gameOverMessage}\nReplay saved — SPACE: play again · Esc: menu",
-						_gameOverRows);
-					break;
-				}
-				// A replay playback: the stats table has shown — R re-watches
-				// it, any other input returns to the menu (no play-again, no
-				// re-save).
-				if (_inReplay)
-				{
-					if (Input.IsActionJustPressed("replay_restart"))
-					{
-						RestartReplay();
-						break;
-					}
-					if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("to_menu"))
-					{
-						ExitToMenu();
-					}
-					break;
-				}
-				// The score screen stays until input (no auto-restart, even in
-				// demo — user): SPACE/tap plays again (in demo that restarts the
-				// demo), Esc returns to the menu.
-				if (Input.IsActionJustPressed("pass_p1"))
-				{
-					StartGame(demo: _demo);
-				}
-				if (Input.IsActionJustPressed("to_menu"))
-				{
-					ExitToMenu();
-				}
+				ProcessGameOver();
 				break;
+		}
+	}
+
+	/// Menu state: the settings / replays sub-screens take priority; then the
+	/// cycling picks, campaign, demo and play.
+	private void ProcessMenu()
+	{
+		// Settings sub-menu open: Esc closes it back to the menu.
+		if (_settings.Visible)
+		{
+			if (Input.IsActionJustPressed("to_menu"))
+			{
+				CloseSettings();
+			}
+			return;
+		}
+		// Replays list open: Space plays the newest, Esc backs out
+		// (mouse / touch: click the buttons).
+		if (_replayList.Visible)
+		{
+			if (Input.IsActionJustPressed("to_menu"))
+			{
+				CloseReplayList();
+			}
+			else if (Input.IsActionJustPressed("pass_p1"))
+			{
+				_replayList.Confirm();
+			}
+			return;
+		}
+		if (Input.IsActionJustPressed("settings"))
+		{
+			OpenSettings();
+			return;
+		}
+		if (Input.IsActionJustPressed("replays"))
+		{
+			OpenReplayList();
+			return;
+		}
+		if (Input.IsActionJustPressed("cycle_difficulty"))
+		{
+			CycleDifficulty();
+		}
+		if (Input.IsActionJustPressed("cycle_players"))
+		{
+			CyclePlayers();
+		}
+		if (Input.IsActionJustPressed("campaign"))
+		{
+			StartCampaign();
+		}
+		if (Input.IsActionJustPressed("demo"))
+		{
+			StartGame(demo: true);
+			return;
+		}
+		if (Input.IsActionJustPressed("pass_p1"))
+		{
+			StartGame();
+		}
+	}
+
+	/// Replay state: playback controls — Esc exit, Space pause, A/D seek, F
+	/// speed, R restart (buttons cover mouse/touch) — then the per-frame HUD
+	/// refresh (the live-input path owns it for Playing/Demo).
+	private void ProcessReplay()
+	{
+		if (Input.IsActionJustPressed("to_menu"))
+		{
+			ExitToMenu();
+			return;
+		}
+		if (Input.IsActionJustPressed("pass_p1"))
+		{
+			ToggleReplayPause();
+			return;
+		}
+		if (Input.IsActionJustPressed("move_left"))
+		{
+			SeekReplay(-ReplaySeekSeconds);
+			return;
+		}
+		if (Input.IsActionJustPressed("move_right"))
+		{
+			SeekReplay(ReplaySeekSeconds);
+			return;
+		}
+		if (Input.IsActionJustPressed("replay_speed"))
+		{
+			CycleReplaySpeed();
+			return;
+		}
+		if (Input.IsActionJustPressed("replay_restart"))
+		{
+			RestartReplay();
+			return;
+		}
+		_hud.Update(_sim.Round, RoundLabel());
+	}
+
+	/// Playing / Demo state: exit, the demo watchdog, the beat gate (no skill
+	/// input while a beat runs), then the human pass / blink requests.
+	private void ProcessPlaying(float dt)
+	{
+		if (Input.IsActionJustPressed("to_menu"))
+		{
+			ExitToMenu();
+			return;
+		}
+
+		if (_state == GameState.Demo)
+		{
+			if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("demo"))
+			{
+				ExitDemo();
+				return;
+			}
+			// Training watchdog: verify nobody escaped or disappeared.
+			_demoWatch -= dt;
+			if (_demoWatch <= 0f)
+			{
+				_demoWatch = 1f;
+				Checks.DemoWatchdogTick();
+			}
+		}
+
+		// A beat is running (victory / bite message / countdown): no skill
+		// input (ProcessBeat advances the beat on physics ticks; in a
+		// replay the recorded feed replaces live input entirely).
+		if (_victoryTimer > 0f || _biteMessageTimer > 0f || _roundIntro > 0f)
+		{
+			_hud.Update(_sim.Round, RoundLabel());
+			return;
+		}
+
+		// Human pass (Space / PASS pad) — keyboard/pad modes only (NOT
+		// MouseOnly, which uses clicks); never in demo / replay.
+		if (_state == GameState.Playing &&
+			InputOptions.Mode != InputMode.MouseOnly &&
+			_sim.Stone.State == FelStoneState.Held && _sim.Stone.HolderIndex == 0 &&
+			Input.IsActionJustPressed("pass_p1"))
+		{
+			_input.RequestPass(0);
+		}
+
+		// Human teleport (E / BLINK pad) — keyboard/pad modes only.
+		if (_state == GameState.Playing &&
+			InputOptions.Mode != InputMode.MouseOnly &&
+			Input.IsActionJustPressed("teleport_p1"))
+		{
+			_input.RequestBlink();
+		}
+
+		_hud.Update(_sim.Round, RoundLabel());
+	}
+
+	/// Game-over state: the save prompt (auto-save OFF), the replay re-watch /
+	/// exit, or play again / menu.
+	private void ProcessGameOver()
+	{
+		// Auto-save OFF: the screen asks "Save replay?" — Space saves it
+		// (then plays again on the next Space); Esc skips to the menu.
+		if (_awaitReplaySave && Input.IsActionJustPressed("pass_p1"))
+		{
+			SaveReplay();
+			_awaitReplaySave = false;
+			_gameOverOverlay.Setup("GAME OVER",
+				$"{_gameOverMessage}\nReplay saved — SPACE: play again · Esc: menu",
+				_gameOverRows);
+			return;
+		}
+		// A replay playback: the stats table has shown — R re-watches
+		// it, any other input returns to the menu (no play-again, no
+		// re-save).
+		if (_inReplay)
+		{
+			if (Input.IsActionJustPressed("replay_restart"))
+			{
+				RestartReplay();
+				return;
+			}
+			if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("to_menu"))
+			{
+				ExitToMenu();
+			}
+			return;
+		}
+		// The score screen stays until input (no auto-restart, even in
+		// demo — user): SPACE/tap plays again (in demo that restarts the
+		// demo), Esc returns to the menu.
+		if (Input.IsActionJustPressed("pass_p1"))
+		{
+			StartGame(demo: _demo);
+		}
+		if (Input.IsActionJustPressed("to_menu"))
+		{
+			ExitToMenu();
 		}
 	}
 

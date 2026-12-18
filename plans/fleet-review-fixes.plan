@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: In progress (2026-12-17) — 6/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6)
+Status: In progress (2026-12-18) — 7/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6, 1ba088)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -253,13 +253,23 @@ Status: In progress (2026-12-17) — 6/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       alphas 0.5/0.85 unified onto the pads' derived rule `min(1, fill.A + 0.15)` = 0.43/0.75,
       imperceptible on translucent rims). Verified: build 0/0, tests 9/9, all four headless checks
       PASS (determinism gate 0 mismatches).
-- [ ] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
+- [x] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
       cases) → split into `ProcessMenu/ProcessReplay/ProcessPlaying/ProcessGameOver`. Delete
       write-only `_difficultyIndex` (:60, set at :160/:295, never read — use
       `_selection.DifficultyIndex`). Move `StoneView`/`Checks` from post-construction `null!`
       assignment (AppFlow.cs:52,56) into the constructor so the object graph is complete at
       construction; shrink the 17-param constructor with a small `AppFlowUi` parameter object if
       convenient.
+      Done — `Process` is a 4-way dispatcher over `ProcessMenu/ProcessReplay/
+      ProcessPlaying(dt)/ProcessGameOver` (break→return, control flow verbatim — including
+      the fall-throughs after CycleDifficulty/CyclePlayers/StartCampaign); `_difficultyIndex`
+      deleted (`_selection` is the single source); `StoneView`+`Checks` built in the ctor (no
+      more `null!` settable props) + new `AppFlowUi` record (the 8 UI adapters) — ctor 17
+      params → 12 (ui/cli/replayData replace the 8 adapters + wire-ins); Main lost
+      `_checks`/`_stoneView` (uses `_flow.Checks`). Arena child order is now hound, stone,
+      contestants — moot under 3D depth sorting (opaque z-test; translucent glows sort by
+      depth, centers differ). Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches; demo watchdog 0 violations proves the Checks wiring).
 - [ ] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
       (AppFlow.cs:87-108) + Main's tick loop (Scripts/Main.cs:382-397, violating "Main:
       construction + wiring only") + `ReplayPaused`/`ReplaySpeed`. Extract a `ReplayPlayback`
