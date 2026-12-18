@@ -154,9 +154,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.6.0`
-(released via PR #63 dev→main -> tag `v0.7.6.0` — aspect-aware camera fit batch).
-Batch: camera fit (PR #63): CameraRig.FitDistance aspect-aware (portrait pulls back until
+**Current state snapshot (update when it changes):** version `0.7.7.0`
+(released via PR #64 dev→main -> tag `v0.7.7.0` — touch scaling batch).
+Batch: touch scaling (PR #64): Ui.TouchUiScale = clamp(visibleY/720*0.5, 1..2) scales pad/stick
+radii, margins, gaps + label fonts (portrait ~2x vs the old ~1.1x canvas stretch); EdgeMargin
+10->24, PadGap 12->20; rebuilt on scale change; 15/15 tests. Earlier: camera fit (PR #63): CameraRig.FitDistance aspect-aware (portrait pulls back until
 the arena disc fits horizontally; 16:9/ultrawide keep the legacy 1.75R framing), re-fit on
 window SizeChanged; +3 unit tests (12/12). Earlier: Android release (PR #62): release.yml gains an android leg (setup-java v6 + cached Android
 SDK trio platform-tools/build-tools 36.1.0/platforms android-36 + keytool debug keystore;
