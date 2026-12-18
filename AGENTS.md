@@ -154,9 +154,11 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.5.0`
-(released via PR #62 dev→main -> tag `v0.7.5.0` — first release carrying an Android APK).
-Batch: Android release (PR #62): release.yml gains an android leg (setup-java v6 + cached Android
+**Current state snapshot (update when it changes):** version `0.7.6.0`
+(released via PR #63 dev→main -> tag `v0.7.6.0` — aspect-aware camera fit batch).
+Batch: camera fit (PR #63): CameraRig.FitDistance aspect-aware (portrait pulls back until
+the arena disc fits horizontally; 16:9/ultrawide keep the legacy 1.75R framing), re-fit on
+window SizeChanged; +3 unit tests (12/12). Earlier: Android release (PR #62): release.yml gains an android leg (setup-java v6 + cached Android
 SDK trio platform-tools/build-tools 36.1.0/platforms android-36 + keytool debug keystore;
 debug-signed dual-arch APK attached to releases; PR CI stays Windows+Linux per the releases-only
 decision); export presets exclude tools/* (the gitignored video-analysis frame cache was bundling
