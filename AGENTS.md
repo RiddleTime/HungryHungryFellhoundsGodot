@@ -154,8 +154,15 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.4.0`
-(released via PR dev→main -> tag `v0.7.4.0`). Batch: fleet-review-fixes plan
+**Current state snapshot (update when it changes):** version `0.7.5.0`
+(released via PR #62 dev→main -> tag `v0.7.5.0` — first release carrying an Android APK).
+Batch: Android release (PR #62): release.yml gains an android leg (setup-java v6 + cached Android
+SDK trio platform-tools/build-tools 36.1.0/platforms android-36 + keytool debug keystore;
+debug-signed dual-arch APK attached to releases; PR CI stays Windows+Linux per the releases-only
+decision); export presets exclude tools/* (the gitignored video-analysis frame cache was bundling
+into local builds: 1.73 GB -> 83.7 MB) + Android preset (ETC2/ASTC import flag in project.godot);
+local toolchain installed (JDK 17 + Android SDK); sideload-test APK: build/android/.
+Earlier: fleet-review-fixes plan
 Phases 3+4 complete — constants home (0c6ddb: stone constants + BiteFlashSeconds ->
 Balance.cs; tick rate single-sourced — CheckRunner.TicksPerSecond for engine code,
 ReplayHarness.TickDt for the engine-free harness/test path), stale doc-comment
