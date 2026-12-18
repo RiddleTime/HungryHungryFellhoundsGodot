@@ -120,14 +120,18 @@ public sealed class CheckRunner(
 	// tick while the sim runs — countdown + frozen beats included).
 	private int _tickCount;
 
-	/// Physics ticks per second (project setting, 60 by default).
-	private static int TicksPerSecond
+	/// Physics ticks per second — the SINGLE source for every tick-rate
+	/// conversion in ENGINE code (task 0c6ddb): check budgets, replay
+	/// seek/fast-forward, the HUD replay bar. Project setting (60 by default);
+	/// the engine-free path (ReplayHarness.TickDt + the unit tests) keeps its
+	/// own literal — Godot interop without the engine is a native access
+	/// violation, not a catchable exception.
+	public static int TicksPerSecond { get; } = ResolveTicksPerSecond();
+
+	private static int ResolveTicksPerSecond()
 	{
-		get
-		{
-			int n = ProjectSettings.GetSetting("physics/2d/default_steps_per_second").AsInt32();
-			return n > 0 ? n : 60;
-		}
+		int n = ProjectSettings.GetSetting("physics/2d/default_steps_per_second").AsInt32();
+		return n > 0 ? n : 60;
 	}
 
 	/// A game-time budget in physics ticks — true simulation time, robust to

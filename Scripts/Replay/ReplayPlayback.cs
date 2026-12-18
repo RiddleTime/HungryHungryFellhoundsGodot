@@ -162,7 +162,7 @@ public sealed class ReplayPlayback
 		{
 			return;
 		}
-		int ticks = (int)(seconds * 60f); // physics ticks at 60/s
+		int ticks = (int)(seconds * CheckRunner.TicksPerSecond); // physics ticks at the project tick rate
 		if (ticks < 0)
 		{
 			long target = Feed.Elapsed(_sim.TickIndex) + ticks;
@@ -217,15 +217,16 @@ public sealed class ReplayPlayback
 	/// early if the match ends mid-seek.
 	private void FastForward(int ticks)
 	{
+		float dt = 1f / CheckRunner.TicksPerSecond;
 		for (int i = 0; i < ticks; i++)
 		{
 			if (_state() != GameState.Replay)
 			{
 				break;
 			}
-			_processBeat(1f / 60f);
+			_processBeat(dt);
 			Feed?.Feed(_sim);
-			_sim.Tick(1f / 60f);
+			_sim.Tick(dt);
 		}
 		_syncViews();
 	}

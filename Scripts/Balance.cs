@@ -76,7 +76,19 @@ public static class Balance
 	// "killed". ~2.6x the bite range (HoundRadius + PlayerRadius = 35 px).
 	public const float SlingKillRange = 90f;
 
+	// ---------- Felstone flight ----------
+	// ONE fixed throw speed for every round/throw, set ABOVE the hound's
+	// Kamehameha peak (hound base ×2.15 ≈ 666-766 px/s in round 1) so the stone
+	// always outruns the hound — even the ×2 burst. Fixed constant (not
+	// hound-derived): very long late rounds could briefly match it, per the
+	// chosen model.
+	public const float StoneFlySpeed = 800f;     // constant throw speed px/s
+	public const float StoneCatchRadius = 30f;   // landing proximity (stone 10 + player 16 ≈ 26, a little slack)
+	public const float AimLeadTime = 0.09f;      // aim lead on a HELD stone (~25 px at player speed) — keeps the
+	                                            // committed chase converging on kiters (pure pursuit stalls)
+
 	// ---------- Feedback timings ----------
+	public const float BiteFlashSeconds = 0.35f; // s of red bite flash (sim sets it on a bite; PlayerView lerps by it)
 	public const float EchoTime = 0.25f;           // s the departure echo ring lives
 	public const float BiteMessageSeconds = 2f;    // s the "who got bitten" message shows
 	public const float VictoryBeatSeconds = 1f;    // s the match keeps running after it is decided

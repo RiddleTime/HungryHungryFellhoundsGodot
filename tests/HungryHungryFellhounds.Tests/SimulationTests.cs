@@ -51,8 +51,8 @@ public sealed class SimulationTests
 		var b = BuildSim(4242);
 		for (int i = 0; i < 600; i++)
 		{
-			a.Tick(1f / 60f);
-			b.Tick(1f / 60f);
+			a.Tick(ReplayHarness.TickDt);
+			b.Tick(ReplayHarness.TickDt);
 		}
 		Assert.Equal(a.Round, b.Round);
 		Assert.Equal(a.Stone.HolderIndex, b.Stone.HolderIndex);
@@ -103,7 +103,7 @@ public sealed class SimulationTests
 		int maxStreak = 0;
 		for (int i = 0; i < 600; i++)
 		{
-			sim.Tick(1f / 60f);
+			sim.Tick(ReplayHarness.TickDt);
 			bool over = false;
 			foreach (SimPlayer p in sim.Players)
 			{
@@ -134,7 +134,7 @@ public sealed class SimulationTests
 
 		int passes = 0;
 		sim.Passed += (_, _) => passes++;
-		sim.Brain.Steer(carrier, 1f / 60f);
+		sim.Brain.Steer(carrier, ReplayHarness.TickDt);
 		Assert.Equal(1, passes);
 	}
 
@@ -186,11 +186,11 @@ public sealed class SimulationTests
 		// hold the steer (otherwise the contestant decelerates to a stop).
 		var feeder = new ReplayFeeder(recorder.Build().Commands, [0], 0, 2);
 		feeder.Feed(sim);
-		sim.Tick(1f / 60f);
+		sim.Tick(ReplayHarness.TickDt);
 		feeder.Feed(sim);
-		sim.Tick(1f / 60f);
+		sim.Tick(ReplayHarness.TickDt);
 		feeder.Feed(sim);
-		sim.Tick(1f / 60f);
+		sim.Tick(ReplayHarness.TickDt);
 
 		Assert.True(sim.Players[0].Velocity.X > 0f,
 			$"the held steer did not persist (velocity {sim.Players[0].Velocity})");
@@ -228,7 +228,7 @@ public sealed class SimulationTests
 		// (task a579c0): intro -> GO, bites straight to the next round, victory
 		// beat then stop.
 		var driver = new ReplayBeatDriver(sim, config.RoundIntroDuration);
-		const float dt = 1f / 60f;
+		const float dt = ReplayHarness.TickDt;
 		for (int t = 0; t < 400; t++)
 		{
 			if (!driver.Step(dt))
@@ -283,7 +283,7 @@ public sealed class SimulationTests
 		sim.ResetMatch();
 		sim.StartRound();
 		sim.BeginPlay();
-		const float dt = 1f / 60f;
+		const float dt = ReplayHarness.TickDt;
 		for (int t = 0; t < 120; t++)
 		{
 			sim.EnqueueCommand(new PlayerCommand

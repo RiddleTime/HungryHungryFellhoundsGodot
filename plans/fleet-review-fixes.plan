@@ -307,12 +307,23 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       (AppFlow uses `InnerRadius`); `OgFidelity = !HasFlag("--drift-feel")` (--og-fidelity stays
       an accepted no-op alias). Verified: build 0/0, tests 9/9, all four headless checks PASS
       (determinism gate 0 mismatches).
-- [ ] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
+- [x] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
       `AimLeadTime=0.09f` — private consts mid-file at MatchSimulation.cs:881-884) + bite-flash
       duration (`Flash=0.35f`, MatchSimulation.cs:953, duplicated as divisor in PlayerView.cs:142)
       into Balance.cs; single source for tick rate: `CheckRunner.TicksPerSecond` (derived from
       ProjectSettings, :126-133) made shared, replacing hardcoded `60` in AppFlow.cs:472,511-513,
       Hud.cs:228, Replay/ReplayHarness.cs:81, tests (SimulationTests.cs:54,106,189).
+      Done — `StoneFlySpeed`/`StoneCatchRadius`/`AimLeadTime` + `BiteFlashSeconds` now live in
+      Balance.cs (new "Felstone flight" section; the sim's mid-file privates and the PlayerView
+      `0.35f` divisor are gone — both read Balance). Tick rate: `CheckRunner.TicksPerSecond` is
+      public (ProjectSettings-derived) for ENGINE code — Hud.cs:228 + ReplayPlayback seek/fast-forward
+      (dt hoisted out of the loop); the plan's AppFlow refs were stale (no tick literals left there).
+      DEVIATION (forced): ReplayHarness + SimulationTests use one shared engine-free
+      `ReplayHarness.TickDt = 1f/60f` instead of `CheckRunner.TicksPerSecond` — `dotnet test` runs
+      WITHOUT the engine and ProjectSettings interop there is a native access violation (0xC0000005,
+      uncatchable — observed test-host crash), so the literal is unavoidable; same value as the
+      project default, and a changed tick setting would fail the determinism gate loudly. Verified:
+      build 0/0, tests 9/9, all four headless checks PASS (determinism gate 0 mismatches).
 - [ ] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
       MatchConfig.cs:33-35 (OgFidelity "Default OFF" → ON); Domain.cs:21 (ResolveHoundMode lives
       in MatchSimulation.cs:993); AiProfile.cs:12 (`Player.TryPass` → `PlayerBrain.TryPass`);

@@ -225,7 +225,7 @@ public partial class Hud : CanvasLayer
 
 	private static string FormatElapsed(long ticks)
 	{
-		long seconds = Math.Max(0L, ticks) / 60L; // physics ticks at 60/s
+		long seconds = Math.Max(0L, ticks) / CheckRunner.TicksPerSecond; // physics ticks at the project tick rate
 		return $"{seconds / 60}:{seconds % 60:00}";
 	}
 
