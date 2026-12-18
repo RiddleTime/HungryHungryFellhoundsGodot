@@ -41,6 +41,7 @@ public sealed class AppFlow
 	private readonly Overlay _gameOverOverlay;
 	private readonly TouchPads _touchPads;
 	private readonly TouchStick _touchStick;
+	private readonly TouchMenuButton _touchMenu;
 	private readonly Sfx _sfx;
 	private readonly FelhoundView _houndView;
 	private readonly ArenaView _arenaView;
@@ -139,6 +140,7 @@ public sealed class AppFlow
 		_gameOverOverlay = ui.GameOverOverlay;
 		_touchPads = ui.TouchPads;
 		_touchStick = ui.TouchStick;
+		_touchMenu = ui.TouchMenuButton;
 		_sfx = sfx;
 		_houndView = houndView;
 		_arenaView = arenaView;
@@ -288,6 +290,37 @@ public sealed class AppFlow
 			_touchStick.Visible = on;
 			_touchStick.Active = on;
 		}
+		// The MENU exit button lives in EVERY non-menu state (the pads/stick only
+		// during live play): touch users had no other way back to the menu.
+		bool menuOn = InputOptions.Mode == InputMode.Touch &&
+			_config.Mode != RuntimeMode.HeadlessCheck &&
+			_state != GameState.Menu;
+		if (GodotObject.IsInstanceValid(_touchMenu))
+		{
+			_touchMenu.Visible = menuOn;
+		}
+	}
+
+	/// Game-over subtitle: keyboard hints vs the touch exit — touch users have
+	/// no Esc, so the exit hint names the MENU button instead.
+	private string BuildGameOverSubtitle(string message)
+	{
+		bool touch = InputOptions.Mode == InputMode.Touch;
+		if (_playback.InSession)
+		{
+			return touch
+				? $"{message}\nTap MENU to exit"
+				: $"{message}\nPress SPACE or Esc for the menu · R to watch again";
+		}
+		if (_playback.AwaitingSave)
+		{
+			return touch
+				? $"{message}\nTap MENU for the menu (no save)"
+				: $"{message}\nSave replay?  SPACE = save · Esc = menu (no save)";
+		}
+		return touch
+			? $"{message}\nTap to play again · Tap MENU to exit"
+			: $"{message}\nPress SPACE or tap to play again";
 	}
 
 	public void SyncMenuLabels()
@@ -756,11 +789,7 @@ public sealed class AppFlow
 			}
 		}
 
-		string subtitle = _playback.InSession
-			? $"{message}\nPress SPACE or Esc for the menu · R to watch again"
-			: _playback.AwaitingSave
-				? $"{message}\nSave replay?  SPACE = save · Esc = menu (no save)"
-				: $"{message}\nPress SPACE or tap to play again";
+		string subtitle = BuildGameOverSubtitle(message);
 		_gameOverOverlay.Setup("GAME OVER", subtitle, rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");

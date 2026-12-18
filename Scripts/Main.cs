@@ -138,13 +138,18 @@ public partial class Main : Node3D
 		var touchStick = new TouchStick();
 		AddChild(touchStick);
 
+		// Touch exit: top-left MENU button (fires "to_menu"; touch users had no
+		// other path back to the menu). Shown in Touch mode, every non-menu state.
+		var touchMenu = new TouchMenuButton();
+		AddChild(touchMenu);
+
 		// The app state machine + the human input router. Mouse input is
 		// unprojected through the camera onto the arena plane (Phase 3a).
 		// AppFlow builds the stone view + the checks in its constructor.
 		_input = new InputRouter(_sim, touchStick,
 			() => cameraRig.CursorOnArena(GetViewport().GetMousePosition()));
 		var ui = new AppFlowUi(hud, menu, settings, replayList, replayControls,
-			gameOverOverlay, touchPads, touchStick);
+			gameOverOverlay, touchPads, touchStick, touchMenu);
 		_flow = new AppFlow(_sim, _config, _stats, _input, ui, _sfx, _houndView,
 			arenaView, menuAttract, _cli, replayData, _cli.DifficultyIndex);
 		_flow.CreateContestants();

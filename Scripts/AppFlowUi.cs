@@ -11,4 +11,5 @@ public sealed record AppFlowUi(
 	ReplayControls ReplayControls,
 	Overlay GameOverOverlay,
 	TouchPads TouchPads,
-	TouchStick TouchStick);
+	TouchStick TouchStick,
+	TouchMenuButton TouchMenuButton);
