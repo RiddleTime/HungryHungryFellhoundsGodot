@@ -28,13 +28,13 @@ public partial class ReplayControls : CanvasLayer
 		_box.AddThemeConstantOverride("separation", 8);
 		AddChild(_box);
 
-		_pauseButton = MakeButton("PAUSE", () => PauseToggled?.Invoke());
+		_pauseButton = Ui.Button("PAUSE", () => PauseToggled?.Invoke(), 40f, 18, 110f);
 		_box.AddChild(_pauseButton);
-		_box.AddChild(MakeButton("-10s", () => SeekBackRequested?.Invoke()));
-		_box.AddChild(MakeButton("+10s", () => SeekForwardRequested?.Invoke()));
-		_speedButton = MakeButton("SPEED 1x", () => SpeedCycled?.Invoke());
+		_box.AddChild(Ui.Button("-10s", () => SeekBackRequested?.Invoke(), 40f, 18, 110f));
+		_box.AddChild(Ui.Button("+10s", () => SeekForwardRequested?.Invoke(), 40f, 18, 110f));
+		_speedButton = Ui.Button("SPEED 1x", () => SpeedCycled?.Invoke(), 40f, 18, 110f);
 		_box.AddChild(_speedButton);
-		_box.AddChild(MakeButton("RESTART", () => RestartRequested?.Invoke()));
+		_box.AddChild(Ui.Button("RESTART", () => RestartRequested?.Invoke(), 40f, 18, 110f));
 
 		UpdatePosition();
 	}
@@ -58,17 +58,4 @@ public partial class ReplayControls : CanvasLayer
 
 	/// Speed button label follows the current speed.
 	public void SetSpeedLabel(int speed) => _speedButton.Text = $"SPEED {speed}x";
-
-	private static Button MakeButton(string text, Action onClick)
-	{
-		var button = new Button
-		{
-			Text = text,
-			FocusMode = Control.FocusModeEnum.None,
-			CustomMinimumSize = new Vector2(110f, 40f),
-		};
-		button.AddThemeFontSizeOverride("font_size", 18);
-		button.Pressed += () => onClick();
-		return button;
-	}
 }

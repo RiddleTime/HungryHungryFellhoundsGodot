@@ -8,10 +8,11 @@ namespace HungryHungryFellhounds;
 /// on the button labels. Built entirely in code, matching the project's
 /// no-asset-files style.
 ///
-/// Growth rule: a new menu entry = a new button here + an event; Main decides
-/// what each entry does (StartGame / demo / campaign / quit). The dynamic
-/// labels (difficulty / players / campaign level) are refreshed by Main via
-/// the Set* methods after every pick change.
+/// Growth rule: a new menu entry = a new button here + an event; Main only
+/// forwards the event to AppFlow, which decides what it does (StartGame /
+/// demo / campaign / quit). The dynamic labels (difficulty / players /
+/// campaign level) are refreshed by AppFlow (SyncMenuLabels) via the Set*
+/// methods after every pick change.
 public partial class MenuScreen : CanvasLayer
 {
 	public event Action? PlayRequested;
@@ -32,7 +33,7 @@ public partial class MenuScreen : CanvasLayer
 	{
 		Layer = 10; // above the HUD and the touch pads
 
-		var backdrop = new ColorRect { Color = new Color(0.05f, 0.06f, 0.11f, 0.82f) };
+		var backdrop = new ColorRect { Color = Ui.Backdrop with { A = 0.82f } };
 		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(backdrop);
 
@@ -68,27 +69,27 @@ public partial class MenuScreen : CanvasLayer
 
 		box.AddChild(MakeSpacer());
 
-		box.AddChild(MakeButton("PLAY  (Space)", () => PlayRequested?.Invoke()));
-		box.AddChild(MakeButton("WATCH DEMO - all-AI  (Enter)", () => DemoRequested?.Invoke()));
-		_campaignButton = MakeButton("CAMPAIGN  (C)", () => CampaignRequested?.Invoke());
+		box.AddChild(Ui.Button("PLAY  (Space)", () => PlayRequested?.Invoke()));
+		box.AddChild(Ui.Button("WATCH DEMO - all-AI  (Enter)", () => DemoRequested?.Invoke()));
+		_campaignButton = Ui.Button("CAMPAIGN  (C)", () => CampaignRequested?.Invoke());
 		box.AddChild(_campaignButton);
-		box.AddChild(MakeButton("REPLAYS - watch a saved match  (R)", () => ReplaysRequested?.Invoke()));
+		box.AddChild(Ui.Button("REPLAYS - watch a saved match  (R)", () => ReplaysRequested?.Invoke()));
 
 		box.AddChild(MakeSpacer());
 
 		// Match setup (cycle buttons; the keyboard shortcuts are aliases).
 		// Persistent preferences (input mode, smooth edges) live in the
 		// SETTINGS sub-menu now (Phase 4).
-		_difficultyButton = MakeButton("Difficulty", () => DifficultyRequested?.Invoke());
-		_playersButton = MakeButton("Players", () => PlayersRequested?.Invoke());
+		_difficultyButton = Ui.Button("Difficulty", () => DifficultyRequested?.Invoke());
+		_playersButton = Ui.Button("Players", () => PlayersRequested?.Invoke());
 		box.AddChild(_difficultyButton);
 		box.AddChild(_playersButton);
 
-		box.AddChild(MakeButton("SETTINGS  (S)", () => SettingsRequested?.Invoke()));
+		box.AddChild(Ui.Button("SETTINGS  (S)", () => SettingsRequested?.Invoke()));
 
 		box.AddChild(MakeSpacer());
 
-		box.AddChild(MakeButton("QUIT", () => QuitRequested?.Invoke()));
+		box.AddChild(Ui.Button("QUIT", () => QuitRequested?.Invoke()));
 
 		// Main fills this in (SetHint) with the selected input mode's controls.
 		_hintLabel = new Label
@@ -120,21 +121,6 @@ public partial class MenuScreen : CanvasLayer
 		_hintLabel.Text = $"{controls} · Menu: Esc";
 
 	// ---------- Building blocks ----------
-
-	private static Button MakeButton(string text, Action onClick)
-	{
-		var button = new Button
-		{
-			Text = text,
-			// Space/Enter belong to the game actions (start / demo), not to
-			// button focus navigation - no focus grab, no double-trigger.
-			FocusMode = Control.FocusModeEnum.None,
-			CustomMinimumSize = new Vector2(0f, 50f),
-		};
-		button.AddThemeFontSizeOverride("font_size", 22);
-		button.Pressed += () => onClick();
-		return button;
-	}
 
 	private static Control MakeSpacer() => new Control { CustomMinimumSize = new Vector2(0f, 6f) };
 }

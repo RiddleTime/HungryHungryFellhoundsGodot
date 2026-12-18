@@ -59,7 +59,7 @@ public partial class CameraRig : Node3D
 			Environment = new Environment
 			{
 				BackgroundMode = Environment.BGMode.Color,
-				BackgroundColor = new Color(0.05f, 0.06f, 0.11f),
+				BackgroundColor = Ui.Backdrop,
 				AmbientLightSource = Environment.AmbientSource.Color,
 				AmbientLightColor = new Color(0.55f, 0.6f, 0.7f),
 				AmbientLightEnergy = 0.7f,

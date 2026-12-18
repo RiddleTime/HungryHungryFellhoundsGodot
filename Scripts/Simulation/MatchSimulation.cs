@@ -59,7 +59,7 @@ public sealed class MatchSimulation
 	public Vector2 HoundSpawn { get; set; }
 
 	/// Catch-check mode: force a DETERMINISTIC holder that HOLDS (never passes).
-	/// Set by Main from CheckRunner.IsCatchCheck.
+	/// Set by Main from cli.CheckCatch.
 	public bool CatchCheckMode { get; set; }
 
 	/// Teleport skill enabled (disabled in headless checks for determinism).
@@ -350,15 +350,6 @@ public sealed class MatchSimulation
 	}
 
 	// ---------- The hot potato ----------
-
-	/// Can this contestant pass right now? (state / holder / cooldown gates).
-	public bool CanPass(int fromIndex)
-	{
-		SimPlayer from = Players[fromIndex];
-		return Stone.State == FelStoneState.Held
-			&& Stone.HolderIndex == fromIndex
-			&& from.PassCooldown <= 0f;
-	}
 
 	/// AI pass-target choice: blends "nearest to me" (safe hand-off) with
 	/// "farthest from the hound" (best sling geometry), weighted by smarts.
@@ -925,15 +916,6 @@ public sealed class MatchSimulation
 		}
 	}
 
-	// ONE fixed throw speed for every round/throw, set ABOVE the hound's Kamehameha
-	// peak (hound base ×2.15 ≈ 666-766 px/s in round 1) so the stone always outruns
-	// the hound — even the ×2 burst. Fixed constant (not hound-derived): very long
-	// late rounds could briefly match it, per the chosen model.
-	private const float StoneFlySpeed = 800f;    // constant throw speed px/s
-	private const float StoneCatchRadius = 30f;  // landing proximity (stone 10 + player 16 ≈ 26, a little slack)
-	private const float AimLeadTime = 0.09f;     // aim lead on a HELD stone (~25 px at player speed) — keeps the
-	                                            // committed chase converging on kiters (pure pursuit stalls)
-
 	private void OnStoneArrived()
 	{
 		int receiver = Stone.FlyTargetIndex;
@@ -1001,7 +983,7 @@ public sealed class MatchSimulation
 		_stats.Bites++;
 		_stats.RoundsCompleted++;
 		victim.Stats.FlushHold(); // the hold dies with the bite
-		victim.Flash = 0.35f; // red flash feedback (view reads it)
+		victim.Flash = BiteFlashSeconds; // red flash feedback (view reads it)
 		victim.Lives--;
 		victim.IsHolder = false;
 

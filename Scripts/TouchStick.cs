@@ -4,12 +4,12 @@ namespace HungryHungryFellhounds;
 
 /// On-screen virtual joystick for P1 movement — the bottom-left mirror of
 /// TouchPads (PASS, bottom-right). Analog: the stick direction has magnitude
-/// 0..1, so a half-deflected stick runs at half speed. Main reads it through
-/// its Direction property in Touch input mode. Main builds it ALWAYS (Phase 4:
-/// Touch mode is forceable on any device); Main activates it only when
+/// 0..1, so a half-deflected stick runs at half speed. AppFlow reads it through
+/// its Direction property in Touch input mode. AppFlow builds it ALWAYS (Phase 4:
+/// Touch mode is forceable on any device); AppFlow activates it only when
 /// InputMode == Touch and the match is live (ApplyTouchUi).
 ///
-/// Main gates it with Active: while the menu / game-over overlay is up (or the
+/// AppFlow gates it with Active: while the menu / game-over overlay is up (or the
 /// mode is not Touch) the stick ignores touches (MouseFilter Ignore) so
 /// "tap to start" works anywhere, including over the stick's corner.
 public partial class TouchStick : CanvasLayer
@@ -61,7 +61,7 @@ public partial class TouchStick : CanvasLayer
 		};
 		_base.AddChild(new TextureRect
 		{
-			Texture = MakeRingTexture(),
+			Texture = Ui.MakeDiscTexture(new Color(0.2f, 0.7f, 0.95f, 0.28f), BaseRadius, 5f, 0f),
 			MouseFilter = Control.MouseFilterEnum.Ignore,
 		});
 		AddChild(_base);
@@ -75,7 +75,7 @@ public partial class TouchStick : CanvasLayer
 		};
 		_knob.AddChild(new TextureRect
 		{
-			Texture = MakeKnobTexture(),
+			Texture = Ui.MakeDiscTexture(new Color(0.2f, 0.7f, 0.95f, 0.6f), KnobRadius, 4f, 0f),
 			MouseFilter = Control.MouseFilterEnum.Ignore,
 		});
 		_base.AddChild(_knob);
@@ -156,54 +156,5 @@ public partial class TouchStick : CanvasLayer
 			return;
 		}
 		_knob.Position = _base.Size / 2f - new Vector2(KnobRadius, KnobRadius);
-	}
-
-	/// Translucent disk with a bright outer rim, drawn at runtime (no asset
-	/// files) — same style as the PASS pad.
-	private static ImageTexture MakeRingTexture()
-	{
-		int size = (int)(BaseRadius * 2f);
-		var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
-		image.Fill(Colors.Transparent);
-
-		float center = size / 2f;
-		for (int y = 0; y < size; y++)
-		{
-			for (int x = 0; x < size; x++)
-			{
-				float dist = new Vector2(x - center + 0.5f, y - center + 0.5f).Length();
-				if (dist <= BaseRadius)
-				{
-					image.SetPixel(x, y, dist > BaseRadius - 5f
-						? new Color(1f, 1f, 1f, 0.5f)
-						: new Color(0.2f, 0.7f, 0.95f, 0.28f));
-				}
-			}
-		}
-		return ImageTexture.CreateFromImage(image);
-	}
-
-	/// Solid knob with a white rim, drawn at runtime.
-	private static ImageTexture MakeKnobTexture()
-	{
-		int size = (int)(KnobRadius * 2f);
-		var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
-		image.Fill(Colors.Transparent);
-
-		float center = size / 2f;
-		for (int y = 0; y < size; y++)
-		{
-			for (int x = 0; x < size; x++)
-			{
-				float dist = new Vector2(x - center + 0.5f, y - center + 0.5f).Length();
-				if (dist <= KnobRadius)
-				{
-					image.SetPixel(x, y, dist > KnobRadius - 4f
-						? new Color(1f, 1f, 1f, 0.85f)
-						: new Color(0.2f, 0.7f, 0.95f, 0.6f));
-				}
-			}
-		}
-		return ImageTexture.CreateFromImage(image);
 	}
 }

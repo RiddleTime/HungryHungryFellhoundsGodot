@@ -6,15 +6,24 @@ namespace HungryHungryFellhounds;
 /// The determinism gate (replay system Phase 3): re-runs a recorded match in a
 /// FRESH MatchSimulation instance and compares the final stats against the
 /// recorded ones. This is what makes input-log replay trustworthy — the sim is
-/// seeded and fixed-step, so the re-run must reproduce every bite, pass and
-/// stat exactly. If this ever fails, the fallback is snapshot-stream recording
-/// (the rejected alternative in the plan).
+/// seeded and fixed-step (TickDt — the same step the tests use), so the re-run
+/// must reproduce every bite, pass and stat (Compare allows float tolerance).
+/// If this ever fails, the fallback is snapshot-stream recording (the rejected
+/// alternative in the plan).
 ///
 /// The rebuild comes from ReplayMatchBuilder and the beats from
 /// ReplayBeatDriver — the SAME single sources the tests use (task a579c0), so
 /// the gate can't drift from what it verifies.
 public static class ReplayHarness
 {
+	/// Fixed-step dt for the re-run: single source for the engine-free replay
+	/// path (this harness + the unit tests). NOT CheckRunner.TicksPerSecond —
+	/// those run under `dotnet test` WITHOUT the engine, where any Godot
+	/// interop (ProjectSettings) is a native access violation, not a catchable
+	/// exception. Same value as the project default; if the project tick rate
+	/// ever changes, the determinism gate fails loudly instead of drifting.
+	public const float TickDt = 1f / 60f;
+
 	/// Re-run + compare; returns the mismatch list (empty = deterministic).
 	public static List<string> Verify(ReplayData data)
 	{
@@ -34,7 +43,7 @@ public static class ReplayHarness
 		var driver = new ReplayBeatDriver(sim, config.RoundIntroDuration);
 		var feeder = new ReplayFeeder(data.Commands, data.HumanIndices, 0, data.PlayerCount);
 
-		const float dt = 1f / 60f;
+		float dt = TickDt;
 		int ticks = Math.Max(0, data.RecordedTicks);
 		for (int t = 0; t < ticks && driver.Step(dt); t++)
 		{

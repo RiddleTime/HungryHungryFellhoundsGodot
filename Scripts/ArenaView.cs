@@ -27,12 +27,12 @@ public partial class ArenaView : Node3D
 
 	private const float WallThickness = 14f;
 
-	public Rect2 Bounds => _arena.Bounds;
-	public Vector2 Center => _arena.Center;
-	public float InnerRadius => _arena.InnerRadius;
-	public float OuterRadius => _arena.OuterRadius;
+	private Rect2 Bounds => _arena.Bounds;
+	private Vector2 Center => _arena.Center;
+	private float InnerRadius => _arena.InnerRadius;
+	private float OuterRadius => _arena.OuterRadius;
 
-	public static readonly (string Name, Color Floor, Color Wall)[] Variants =
+	private static readonly (string Name, Color Floor, Color Wall)[] Variants =
 	{
 		("grass", new Color("#1e5631"), new Color("#5c3a21")),
 		("ice", new Color("#6ea8cc"), new Color("#3f6486")),

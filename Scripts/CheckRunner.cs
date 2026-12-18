@@ -28,9 +28,10 @@ public sealed class MatchStats
 /// sampler + the demo training watchdog, in one place. Phase 3: this runs
 /// AGAINST THE SIMULATION directly (stats + invariants read MatchSimulation
 /// state; visibility read from the view adapters). Budgets/assertions are
-/// unchanged (6 s / 30 s / 20 s / 40 s game time). Budgets are in GAME TIME
-/// (seconds): headless idle frames run much faster than 60 fps, so frame
-/// counts are not a reliable clock.
+/// unchanged (6 s / 30 s / 20 s / 40 s game time). Budgets are counted in
+/// PHYSICS TICKS (true game time): headless pacing varies wildly per machine
+/// (4.8 can tick SLOWER than real time), so wall-clock budgets under-advance
+/// the sim and flake — tick counting is robust on every engine.
 public sealed class CheckRunner(
 	MatchSimulation sim,
 	IReadOnlyList<PlayerView> playerViews,
@@ -73,8 +74,6 @@ public sealed class CheckRunner(
 		replay is not null ? replay.DurationSeconds + 5f : BudgetFor(cli);
 	/// The demo check runs the all-AI demo mode; the other checks run live play.
 	public bool RunsInDemoMode => _demoCheck;
-	/// The catch check forces a DETERMINISTIC holder that holds (never passes).
-	public bool IsCatchCheck => _checkCatch;
 
 	// Physics-quality sampler state (sustained-overshoot streak).
 	private int _speedViolations;
@@ -122,14 +121,18 @@ public sealed class CheckRunner(
 	// tick while the sim runs — countdown + frozen beats included).
 	private int _tickCount;
 
-	/// Physics ticks per second (project setting, 60 by default).
-	private static int TicksPerSecond
+	/// Physics ticks per second — the SINGLE source for every tick-rate
+	/// conversion in ENGINE code (task 0c6ddb): check budgets, replay
+	/// seek/fast-forward, the HUD replay bar. Project setting (60 by default);
+	/// the engine-free path (ReplayHarness.TickDt + the unit tests) keeps its
+	/// own literal — Godot interop without the engine is a native access
+	/// violation, not a catchable exception.
+	public static int TicksPerSecond { get; } = ResolveTicksPerSecond();
+
+	private static int ResolveTicksPerSecond()
 	{
-		get
-		{
-			int n = ProjectSettings.GetSetting("physics/2d/default_steps_per_second").AsInt32();
-			return n > 0 ? n : 60;
-		}
+		int n = ProjectSettings.GetSetting("physics/2d/default_steps_per_second").AsInt32();
+		return n > 0 ? n : 60;
 	}
 
 	/// A game-time budget in physics ticks — true simulation time, robust to
@@ -144,7 +147,7 @@ public sealed class CheckRunner(
 	public bool ReplayMatchEnded { get; set; }
 
 	/// Quit code when a check's game-time budget elapsed, else null.
-	public int? TryFinish(float elapsedGameTime)
+	public int? TryFinish()
 	{
 		int ticks = _tickCount;
 		if (replay is not null &&
@@ -177,22 +180,14 @@ public sealed class CheckRunner(
 			if (player.Velocity.Length() > max)
 			{
 				overCap = true;
-				if (_speedOverStreak <= 8 && _speedPrints < 5)
-				{
-					_speedPrints++;
-					GD.PrintErr($"[phys-quality] {player.Name} speed {player.Velocity.Length():F1} > cap {max:F1} (streak {_speedOverStreak})");
-				}
+				ReportOverCap(player.Name, player.Velocity.Length(), max);
 			}
 		}
 		float houndCap = _sim.HoundCurrentSpeed() * 1.02f + 1f;
 		if (_sim.Hound.Velocity.Length() > houndCap)
 		{
 			overCap = true;
-			if (_speedOverStreak <= 8 && _speedPrints < 5)
-			{
-				_speedPrints++;
-				GD.PrintErr($"[phys-quality] hound speed {_sim.Hound.Velocity.Length():F1} > cap {houndCap:F1} (streak {_speedOverStreak})");
-			}
+			ReportOverCap("hound", _sim.Hound.Velocity.Length(), houndCap);
 		}
 
 		if (overCap)
@@ -203,6 +198,18 @@ public sealed class CheckRunner(
 		else
 		{
 			_speedOverStreak = 0;
+		}
+	}
+
+	/// Rate-limited over-cap diagnostic: prints at most 5 times, and only
+	/// while the streak is <=8 (a real regression persists and trips the
+	/// violation counter; an engine transient self-heals and must not spam).
+	private void ReportOverCap(string who, float speed, float cap)
+	{
+		if (_speedOverStreak <= 8 && _speedPrints < 5)
+		{
+			_speedPrints++;
+			GD.PrintErr($"[phys-quality] {who} speed {speed:F1} > cap {cap:F1} (streak {_speedOverStreak})");
 		}
 	}
 

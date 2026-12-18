@@ -8,9 +8,9 @@ using Godot;
 namespace HungryHungryFellhounds;
 
 /// Motion telemetry: a capped ring buffer of per-tick motion samples + a capped
-/// event log, exported to CSV (or JSONL) on flush. OFF by default — every record
-/// path is guarded by `Enabled`, so a run without --telemetry allocates nothing
-/// and pays no cost beyond one null check per tick.
+/// event log, exported to CSV (or JSONL) on flush. OFF by default — the instance is null
+/// without --telemetry and every record path is a null-conditional call (`Telemetry?.`), so
+/// a run without --telemetry allocates nothing and pays no cost beyond one null check per tick.
 ///
 /// Ring-buffer layout: one flat float[] with a fixed stride per tick (players are
 /// padded to MatchConfig.MaxPlayers so the layout never changes mid-match).
@@ -49,14 +49,11 @@ public sealed class MotionTelemetry
 	public MotionTelemetry(string path)
 	{
 		_path = path;
-		Enabled = true;
 	}
 
-	public bool Enabled { get; }
-	public string Path => _path;
-
 	/// Record one tick's motion state. Called from MatchSimulation.Tick — the
-	/// caller checks Enabled first, so the off-path never reaches here.
+	/// caller null-checks the instance (`Telemetry?.`), so the off-path never
+	/// reaches here.
 	public void RecordTick(float t, int round, SimHound hound, SimStone stone,
 		System.Collections.Generic.IReadOnlyList<SimPlayer> players)
 	{

@@ -45,7 +45,7 @@ public partial class MenuAttract : Node3D
 	private float _houndHeading;
 	private bool _houndHasHeading;
 
-	public MenuAttract(ArenaView arena)
+	public MenuAttract(SimArena arena)
 	{
 		_center = ViewSpace.World(arena.Center, PathHeight);
 		_spanX = arena.InnerRadius * StoneSpanX;

@@ -154,9 +154,15 @@ CI runs the same self-checks on fresh checkouts (it must `dotnet build` first �
 One-liners for the repeated operations. All GitHub calls use an in-memory token
 (see Credentials); `$h` below is the auth header hashtable.
 
-**Current state snapshot (update when it changes):** version `0.7.3.1`
-(released 2026-12-17 via PR dev→main -> tag `v0.7.3.1`; release published:
-2 zips, prerelease=False). Batch: versioning digit/carry rule — every part
+**Current state snapshot (update when it changes):** version `0.7.4.0`
+(released via PR dev→main -> tag `v0.7.4.0`). Batch: fleet-review-fixes plan
+Phases 3+4 complete — constants home (0c6ddb: stone constants + BiteFlashSeconds ->
+Balance.cs; tick rate single-sourced — CheckRunner.TicksPerSecond for engine code,
+ReplayHarness.TickDt for the engine-free harness/test path), stale doc-comment
+fixes (47ae8a), small cleanups (80db2c: Hud.Update `detailLabel`, ReportOverCap,
+MouseButton enums), performance hot paths (beb373 HUD change-gated writes,
+2e1907 comet-trail mesh reuse + ring-buffered trail, bc0a32 ghost-tick break at
+4x replay end). Earlier: versioning digit/carry rule — every part
 stays 0-9, overflow carries left (0.7.2.9 +1 -> 0.7.3.0); guarded three ways:
 pre-commit hook (tools/hooks/pre-commit; wire per clone via
 `git config core.hooksPath tools/hooks`), VersionGuardTests (`dotnet test`)

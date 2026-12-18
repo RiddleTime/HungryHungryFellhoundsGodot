@@ -117,8 +117,9 @@ public sealed class CliOptions
             // game starts, so they would never reach OS.GetCmdlineArgs().
             Help = HasFlag(args, "--cli-help"),
             // OG committed chase is the DEFAULT; --drift-feel opts back into
-            // the legacy drifting carve (--og-fidelity stays a harmless alias).
-            OgFidelity = HasFlag(args, "--og-fidelity") || !HasFlag(args, "--drift-feel"),
+            // the legacy drifting carve (--og-fidelity is accepted as a no-op
+            // alias — the default already matches it).
+            OgFidelity = !HasFlag(args, "--drift-feel"),
             InstantPass = HasFlag(args, "--instant-pass"),
         };
 

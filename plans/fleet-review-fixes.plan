@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
+Status: Complete (2026-12-18) — 12/12 tasks done (added ed17b6, 0c6ddb, 47ae8a, 80db2c)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -235,7 +235,7 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       straight committed chase under default OgFidelity instead of a kite arc it never runs.
       Verified: build + tests 8/8 + all four headless checks PASS (determinism gate 0 mismatches —
       sim math untouched).
-- [ ] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
+- [x] `d243d6` Shared UI factory: four near-identical `MakeButton` copies (Scripts/MenuScreen.cs:
       124-137, SettingsScreen.cs:210-221, Replay/ReplayControls.cs:62-73,
       Replay/ReplayListScreen.cs:143-154 — already drifted: three heights/fonts) + repeated
       backdrop `new Color(0.05f,0.06f,0.11f,...)` (MenuScreen.cs:35, SettingsScreen.cs:50,
@@ -243,19 +243,51 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       + backdrop constant; also drop the redundant `() => onClick()` lambdas. Three runtime-drawn
       disc textures (TouchPads.cs:93-120, TouchStick.cs:163-184,187-208) → one
       `MakeDiscTexture(color, radius, rimPx, featherPx)`.
-- [ ] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
+      Done — new `Scripts/Ui.cs`: `Ui.Button(text, onClick, height=50, fontSize=22, width=0)` (the
+      ONE factory — all four copies deleted, redundant `() => onClick()` wrappers replaced by
+      `Pressed += onClick`; ReplayControls' 110×40/18 and the list X's 56×46/20 pass their sizes
+      through the optional height/fontSize/width params) + `Ui.Backdrop` tint constant (all four
+      sites — MenuScreen `with { A = 0.82f }`, Settings/Replays `0.94f`, CameraRig opaque) +
+      `Ui.MakeDiscTexture(color, radius, rimPx, featherPx)` replacing the three copies (pads:
+      rim 5 / feather 2 as before; stick ring/knob: rim 5/4, feather 0 — their fixed white rim
+      alphas 0.5/0.85 unified onto the pads' derived rule `min(1, fill.A + 0.15)` = 0.43/0.75,
+      imperceptible on translucent rims). Verified: build 0/0, tests 9/9, all four headless checks
+      PASS (determinism gate 0 mismatches).
+- [x] `1ba088` `AppFlow.Process` god-method (Scripts/AppFlow.cs:858-1055, ~200 lines, 5 state
       cases) → split into `ProcessMenu/ProcessReplay/ProcessPlaying/ProcessGameOver`. Delete
       write-only `_difficultyIndex` (:60, set at :160/:295, never read — use
       `_selection.DifficultyIndex`). Move `StoneView`/`Checks` from post-construction `null!`
       assignment (AppFlow.cs:52,56) into the constructor so the object graph is complete at
       construction; shrink the 17-param constructor with a small `AppFlowUi` parameter object if
       convenient.
-- [ ] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
+      Done — `Process` is a 4-way dispatcher over `ProcessMenu/ProcessReplay/
+      ProcessPlaying(dt)/ProcessGameOver` (break→return, control flow verbatim — including
+      the fall-throughs after CycleDifficulty/CyclePlayers/StartCampaign); `_difficultyIndex`
+      deleted (`_selection` is the single source); `StoneView`+`Checks` built in the ctor (no
+      more `null!` settable props) + new `AppFlowUi` record (the 8 UI adapters) — ctor 17
+      params → 12 (ui/cli/replayData replace the 8 adapters + wire-ins); Main lost
+      `_checks`/`_stoneView` (uses `_flow.Checks`). Arena child order is now hound, stone,
+      contestants — moot under 3D depth sorting (opaque z-test; translucent glows sort by
+      depth, centers differ). Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches; demo watchdog 0 violations proves the Checks wiring).
+- [x] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
       (AppFlow.cs:87-108) + Main's tick loop (Scripts/Main.cs:382-397, violating "Main:
       construction + wiring only") + `ReplayPaused`/`ReplaySpeed`. Extract a `ReplayPlayback`
       class owning feed/pause/speed/seek/save-prompt with a `Step(dt)`; Main calls one method,
       AppFlow delegates.
-- [ ] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
+      Done — `Scripts/Replay/ReplayPlayback.cs`: the playback state lives here (Data/Feed/
+      TotalTicks/Paused/Speed/InSession/AwaitingSave — the 6 AppFlow fields + the save prompt);
+      `Step(dt)` is the ONE playback frame (pause freezes; beat advances dt*Speed, then N×
+      (feed + HUD refresh + tick) in the exact old order, then view sync + physics sampling —
+      verbatim); `Begin`/`Clear`/`Capture`/`ArmSavePrompt`/`Save`/`ConsumeSavePrompt` cover the
+      session lifecycle + recorder hand-off; seek/restart keep the Restart→StartReplay callback
+      (backward seek = restart + fast-forward, state-gated stop at match end); SeekSeconds moved
+      in. AppFlow delegates (`StepReplay`), the control buttons wire straight onto playback, and
+      the six scattered fields + FeedReplayCommands/ReplayActive/Toggle/Cycle/Seek/Restart/
+      FastForward/UpdateReplayUi/SaveReplay are gone; Main._PhysicsProcess's replay branch is
+      now ONE call. Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches).
+- [x] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
       (:332-338, gates re-implemented inline at :638-653 — keep the inline version's "not holder"
       vs "cooldown" distinction); `CheckRunner.IsCatchCheck` (:77) + fix comment
       MatchSimulation.cs:61; `CheckRunner.TryFinish(float elapsedGameTime)` param (:147, unused —
@@ -265,13 +297,34 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       → private; `SimArena.InscribedRadius` (SimState.cs:155, single-use alias) → call
       `InnerRadius` at AppFlow.cs:177; `--og-fidelity` no-op parse (CliOptions.cs:121 — already
       default true; simplify to `!HasFlag("--drift-feel")`, keep alias accepted).
-- [ ] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
+      Done — all eight deleted/simplified: `CanPass` gone (the inline Dispatch gate is the only
+      one); `IsCatchCheck` gone (comment now points at cli.CheckCatch, the actual source at
+      Main.cs); `TryFinish()` param-less + `Main._checkElapsed` field/accumulation gone;
+      `MotionTelemetry.Enabled`/`Path` gone (ctor only sets `_path`; callers null-guard via
+      `Telemetry?.`); the 2-arg `Overlay.Setup` overload gone; the five `ArenaView` pass-throughs
+      private — `MenuAttract` was the ONE external reader (Center/InnerRadius), repointed to
+      `SimArena` directly (Main now passes `_sim.Arena`); `InscribedRadius` alias gone
+      (AppFlow uses `InnerRadius`); `OgFidelity = !HasFlag("--drift-feel")` (--og-fidelity stays
+      an accepted no-op alias). Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches).
+- [x] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
       `AimLeadTime=0.09f` — private consts mid-file at MatchSimulation.cs:881-884) + bite-flash
       duration (`Flash=0.35f`, MatchSimulation.cs:953, duplicated as divisor in PlayerView.cs:142)
       into Balance.cs; single source for tick rate: `CheckRunner.TicksPerSecond` (derived from
       ProjectSettings, :126-133) made shared, replacing hardcoded `60` in AppFlow.cs:472,511-513,
       Hud.cs:228, Replay/ReplayHarness.cs:81, tests (SimulationTests.cs:54,106,189).
-- [ ] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
+      Done — `StoneFlySpeed`/`StoneCatchRadius`/`AimLeadTime` + `BiteFlashSeconds` now live in
+      Balance.cs (new "Felstone flight" section; the sim's mid-file privates and the PlayerView
+      `0.35f` divisor are gone — both read Balance). Tick rate: `CheckRunner.TicksPerSecond` is
+      public (ProjectSettings-derived) for ENGINE code — Hud.cs:228 + ReplayPlayback seek/fast-forward
+      (dt hoisted out of the loop); the plan's AppFlow refs were stale (no tick literals left there).
+      DEVIATION (forced): ReplayHarness + SimulationTests use one shared engine-free
+      `ReplayHarness.TickDt = 1f/60f` instead of `CheckRunner.TicksPerSecond` — `dotnet test` runs
+      WITHOUT the engine and ProjectSettings interop there is a native access violation (0xC0000005,
+      uncatchable — observed test-host crash), so the literal is unavoidable; same value as the
+      project default, and a changed tick setting would fail the determinism gate loudly. Verified:
+      build 0/0, tests 9/9, all four headless checks PASS (determinism gate 0 mismatches).
+- [x] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
       MatchConfig.cs:33-35 (OgFidelity "Default OFF" → ON); Domain.cs:21 (ResolveHoundMode lives
       in MatchSimulation.cs:993); AiProfile.cs:12 (`Player.TryPass` → `PlayerBrain.TryPass`);
       Overlay.cs:8 (rows built by AppFlow.BuildStatRows, not Main); TouchPads.cs:7-9 /
@@ -280,10 +333,25 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
       wall-clock — replace with the settled tick-counting rationale per AGENTS.md);
       MotionTelemetry.cs:10-13,58-59 ("Enabled" docs → null-property guard); ReplayHarness.cs:18-21
       ("EXACTLY" claim — align with task `0c6ddb` dt source).
-- [ ] `80db2c` Small cleanups: `Hud.Update(int round, string difficultyName)` (Hud.cs:277,309)
+      Done — all ten comments fixed + verified against the code: OgFidelity "Default ON
+      (CliOptions: --drift-feel opts back)"; Domain → MatchSimulation.ResolveHoundMode (:1032);
+      AiProfile → PlayerBrain.TryPass (:171); Overlay → AppFlow.BuildStatRows (:766); TouchPads +
+      TouchStick → AppFlow builds/activates/gates (ApplyTouchUi :277); MenuScreen → Main only
+      forwards, AppFlow refreshes labels (SyncMenuLabels); CheckRunner doc → settled tick-counting
+      rationale (headless pacing varies; wall-clock under-advances and flakes); MotionTelemetry
+      `Enabled` → null-instance + `Telemetry?.` guards (both spots); ReplayHarness "exactly" →
+      TickDt + float tolerance (and the class-decl indent from 0c6ddb fixed). Verified: build 0/0,
+      tests 9/9, all four headless checks PASS (determinism gate 0 mismatches).
+- [x] `80db2c` Small cleanups: `Hud.Update(int round, string difficultyName)` (Hud.cs:277,309)
       actually receives `RoundLabel()` — rename to `infoText`/`detailLabel`; extract duplicated
       over-cap print block (CheckRunner.cs:173-196) into `ReportOverCap(who, speed, cap)`;
       InputRouter.cs:128-134 raw int button compares → `MouseButton.Left/Right` enum.
+      Done — `difficultyName` → `detailLabel` (the param IS RoundLabel()'s "{difficulty} · hound
+      {mode} · {variant}" string; "infoText" doesn't fit the int `round` param, detailLabel is the
+      honest name for the string); the two duplicated over-cap prints in SamplePhysicsQuality →
+      one `ReportOverCap(who, speed, cap)` (rate-limit logic verbatim); InputRouter →
+      `btn.ButtonIndex == MouseButton.Left/Right`. Verified: build 0/0, tests 9/9, all four
+      headless checks PASS (determinism gate 0 mismatches).
 
 ### Verification Plan
 - `dotnet build` + `dotnet test` + all four headless checks pass after EACH task (refactors are
@@ -291,30 +359,47 @@ Status: In progress (2026-12-17) — 3/12 tasks done (a579c0, 42ee2a, 8b5b4b)
   caught automatically).
 
 ### Phase Summary
-_(write when phase completes)_
+Complete — tasks 1-5 (earlier) + 0c6ddb (constants home) + 47ae8a (stale doc comments) +
+80db2c (small cleanups). All behavior-neutral refactors; every task verified build 0/0 +
+tests 9/9 + four headless checks PASS, determinism gate 0 mismatches.
 
 ## Phase 4: Performance hot paths
-Status: Not started
+Status: Complete (2026-12-18)
 
-- [ ] `beb373` HUD change-gated writes (Scripts/Hud.cs:286-338 + AppFlow call sites :626-627,
+- [x] `beb373` HUD change-gated writes (Scripts/Hud.cs:286-338 + AppFlow call sites :626-627,
       957,989,1011,1082,1098,1113-1114): every frame rebuilds `RoundLabel`, interpolated lives
       strings, status card, and writes Text/Modulate on all row labels. Cache last values; assign
       only on change; build `RoundLabel` only when inputs change; cache replay progress strings
       (Hud.cs:211-221).
-- [ ] `2e1907` Comet trail (Scripts/FelStoneView.cs:66-118): rebuilds the entire mesh every
+      Done — per-row state tuple cache `(Out, Lives, Holder)`: Text/Modulate writes skipped when
+      unchanged (Setup seeds the cache); round label gated on `(round, detailLabel)`; status-card
+      text cached; SetReplayProgress rebuilds the string only when the m:ss/speed/PAUSED key
+      changes (the fill stays smooth every frame); AppFlow.RoundLabel cached on
+      `(difficulty, hound mode, variant)` — built only when an input changes.
+- [x] `2e1907` Comet trail (Scripts/FelStoneView.cs:66-118): rebuilds the entire mesh every
       flight frame — `new ArrayMesh()` (:115) orphaning a native resource per frame, 5 managed
       arrays, O(n) `_trail.RemoveAt(0)` (:52). Reuse ONE ArrayMesh (rebuild surfaces in place),
       pre-allocate vertex/index buffers sized to `TrailPoints`, ring-buffer the trail.
-- [ ] `bc0a32` Ghost ticks at 4x replay end (Scripts/Main.cs:386-396): `ProcessBeat` can call
+      Done — ring-buffer trail (pre-allocated `Vector3[TrailPoints]` + head/count, no List /
+      RemoveAt); dirs/verts/idx buffers pre-allocated once at TrailPoints size; ONE reused
+      ArrayMesh rebuilt in place (ClearSurfaces + AddSurfaceFromArrays — no native orphaning per
+      frame); degenerate-index fill zeroes the previous longer trail's tail so a shrinking trail
+      draws nothing past n.
+- [x] `bc0a32` Ghost ticks at 4x replay end (Scripts/Main.cs:386-396): `ProcessBeat` can call
       `EndGame` mid-loop; the `for (i < ReplaySpeed)` loop keeps feeding + ticking up to 3 extra
       ticks past the recorded end. `break` when state leaves Replay.
+      Done — `break` in ReplayPlayback.Step's tick loop when `_state() != GameState.Replay`
+      (the loop moved out of Main into ReplayPlayback.Step in task 689afc — the plan's Main
+      refs are stale); same gate FastForward already had.
 
 ### Verification Plan
 - `dotnet build` + all four headless checks pass; gameplay check timing unchanged.
 - Optional user spot-check: demo runs smoothly, stone trail renders identically.
 
 ### Phase Summary
-_(write when phase completes)_
+Complete — beb373 (HUD gating) + 2e1907 (trail mesh reuse) + bc0a32 (ghost-tick break).
+Build 0/0, tests 9/9, all four headless checks PASS; gameplay check stats in the normal
+range; determinism gate 0 mismatches.
 
 ## Phase 5: Input & touch UX
 Status: Not started

@@ -39,6 +39,14 @@ public partial class Hud : CanvasLayer
 	private Label _replayTimeLabel = null!;
 	private ulong _goUntilMsec; // "GO!" flash auto-clear deadline (0 = none)
 
+	// Change-gated writes (task beb373): Update assigns only what actually
+	// changed — per-row state tuple, round-label key, status-card text, replay
+	// time text key (m:ss quantizes: the string rebuilds once per second).
+	private readonly List<(bool Out, int Lives, bool Holder)> _rowCache = [];
+	private (int Round, string Detail) _lastRoundKey;
+	private string _lastCardText = "";
+	private (long ElapsedSec, long TotalSec, int Speed, bool Paused) _lastReplayTextKey;
+
 	/// Rebuild the scoreboard for a new player set (menu count cycling):
 	/// release the old plate + rows, then build fresh ones via Setup.
 	public void Rebuild(List<PlayerView> players)
@@ -55,6 +63,7 @@ public partial class Hud : CanvasLayer
 		_rowNames.Clear();
 		_rowStone.Clear();
 		_rowLives.Clear();
+		_rowCache.Clear();
 		Setup(players);
 	}
 
@@ -125,6 +134,7 @@ public partial class Hud : CanvasLayer
 			_rowNames.Add(name);
 			_rowStone.Add(stone);
 			_rowLives.Add(lives);
+			_rowCache.Add((_players[i].Eliminated, Mathf.Clamp(_players[i].Lives, 0, MaxLivesShown), _players[i].IsHolder));
 		}
 
 		// Round/difficulty plate (top-right), same dark surface so both read
@@ -214,20 +224,25 @@ public partial class Hud : CanvasLayer
 		_replayBar.Position = new Vector2(size.X / 2f - 280f, 60f);
 		double frac = totalTicks > 0 ? Mathf.Clamp(elapsedTicks / (double)totalTicks, 0d, 1d) : 0d;
 		_replayFill.Size = new Vector2((float)frac * 552f, 10f);
-		string suffix = paused ? "  ·  PAUSED" : speed > 1 ? $"  ·  {speed}x" : "";
-		_replayTimeLabel.Text =
-			$"REPLAY  {FormatElapsed(elapsedTicks)} / {FormatElapsed(totalTicks)}{suffix}";
+		// The text rebuilds only when the m:ss / speed / PAUSED state changes
+		// (task beb373) — the fill above stays smooth, the string no longer
+		// rebuilds every tick.
+		long elapsedSec = Math.Max(0L, elapsedTicks) / CheckRunner.TicksPerSecond;
+		long totalSec = Math.Max(0L, totalTicks) / CheckRunner.TicksPerSecond;
+		if ((elapsedSec, totalSec, speed, paused) != _lastReplayTextKey)
+		{
+			_lastReplayTextKey = (elapsedSec, totalSec, speed, paused);
+			string suffix = paused ? "  ·  PAUSED" : speed > 1 ? $"  ·  {speed}x" : "";
+			_replayTimeLabel.Text =
+				$"REPLAY  {FormatElapsedSec(elapsedSec)} / {FormatElapsedSec(totalSec)}{suffix}";
+		}
 		_replayBar.Visible = true;
 	}
 
 	/// Hide the replay duration bar (left replay / start any other mode).
 	public void HideReplayBar() => _replayBar.Visible = false;
 
-	private static string FormatElapsed(long ticks)
-	{
-		long seconds = Math.Max(0L, ticks) / 60L; // physics ticks at 60/s
-		return $"{seconds / 60}:{seconds % 60:00}";
-	}
+	private static string FormatElapsedSec(long seconds) => $"{seconds / 60}:{seconds % 60:00}";
 
 	/// The big centred countdown (user): "3"/"2"/"1" during the round
 	/// intro; "GO!" flashes at the start and auto-clears shortly after
@@ -274,7 +289,7 @@ public partial class Hud : CanvasLayer
 		_goUntilMsec = 0;
 	}
 
-	public void Update(int round, string difficultyName)
+	public void Update(int round, string detailLabel)
 	{
 		// The "GO!" flash auto-clears shortly after the round starts.
 		if (_goUntilMsec != 0 && Time.GetTicksMsec() > _goUntilMsec)
@@ -286,6 +301,12 @@ public partial class Hud : CanvasLayer
 		for (int i = 0; i < _players.Count; i++)
 		{
 			PlayerView player = _players[i];
+			var state = (Out: player.Eliminated, Lives: Mathf.Clamp(player.Lives, 0, MaxLivesShown), Holder: player.IsHolder);
+			if (_rowCache[i] == state)
+			{
+				continue; // nothing visible changed — skip the Text/Modulate writes
+			}
+			_rowCache[i] = state;
 			if (player.Eliminated)
 			{
 				_rowLives[i].Text = "OUT";
@@ -300,13 +321,17 @@ public partial class Hud : CanvasLayer
 			_rowLives[i].Modulate = Colors.White;
 			_rowStone[i].Modulate = Colors.White;
 			// ASCII-only: the bundled font may lack circle glyphs.
-			_rowLives[i].Text = $"{Mathf.Clamp(player.Lives, 0, MaxLivesShown)}/{MaxLivesShown}";
+			_rowLives[i].Text = $"{state.Lives}/{MaxLivesShown}";
 			_rowStone[i].Text = player.IsHolder ? "STONE" : "";
 		}
 
 		// (No round timer — last-man-standing, user.)
+		if ((round, detailLabel) != _lastRoundKey)
+		{
+			_lastRoundKey = (round, detailLabel);
+			_roundLabel.Text = $"Round {round} · {detailLabel}";
+		}
 		Vector2 size = GetViewport().GetVisibleRect().Size;
-		_roundLabel.Text = $"Round {round} · {difficultyName}";
 		_roundPlate.Position = new Vector2(size.X - 396f, 16f);
 
 		if (_demoLabel.Visible)
@@ -332,7 +357,12 @@ public partial class Hud : CanvasLayer
 			? "OUT - spectating"
 			: (human.IsHolder ? "CARRYING THE FELSTONE" : "waiting for the stone");
 		string hint = InputOptions.ControlsText(InputOptions.Mode);
-		_cardLabel.Text = $"{human.PlayerName} · {state}\n{hint}";
+		string text = $"{human.PlayerName} · {state}\n{hint}";
+		if (text != _lastCardText)
+		{
+			_lastCardText = text;
+			_cardLabel.Text = text;
+		}
 		Vector2 size = GetViewport().GetVisibleRect().Size;
 		_cardLabel.Position = new Vector2(size.X - 464f, size.Y - 84f);
 	}

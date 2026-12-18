@@ -5,8 +5,8 @@ using Godot;
 
 namespace HungryHungryFellhounds;
 
-/// One row of the game-over stats table (built by Main from the sim's
-/// per-contestant PlayerStats).
+/// One row of the game-over stats table (built by AppFlow.BuildStatRows from
+/// the sim's per-contestant PlayerStats).
 public sealed class StatRow
 {
 	public string Name { get; set; } = "";
@@ -34,9 +34,6 @@ public partial class Overlay : CanvasLayer
 	private Label _titleLabel = null!;
 	private Label _subtitleLabel = null!;
 	private Control? _statsTable;
-
-	/// Game-over screen WITHOUT a stats table (demo / attract).
-	public void Setup(string title, string subtitle) => Setup(title, subtitle, []);
 
 	public void Setup(string title, string subtitle, IReadOnlyList<StatRow> rows)
 	{

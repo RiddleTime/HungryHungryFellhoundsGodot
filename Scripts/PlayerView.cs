@@ -139,7 +139,7 @@ public partial class PlayerView : Node3D
 
 		// Bite flash decay (visual feedback on the victim; timer ticks in the sim).
 		_bodyMaterial.AlbedoColor = State.Flash > 0f
-			? State.Color * Colors.White.Lerp(Colors.Red, Mathf.Clamp(State.Flash / 0.35f, 0f, 1f))
+			? State.Color * Colors.White.Lerp(Colors.Red, Mathf.Clamp(State.Flash / BiteFlashSeconds, 0f, 1f))
 			: State.Color;
 
 		UpdateRings();
