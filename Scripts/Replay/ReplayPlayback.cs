@@ -120,6 +120,10 @@ public sealed class ReplayPlayback
 		_processBeat(dt * Speed);
 		for (int i = 0; i < Speed; i++)
 		{
+			if (_state() != GameState.Replay)
+			{
+				break; // the beat ended the match mid-loop (EndGame) — no ghost ticks past the recorded end
+			}
 			Feed?.Feed(_sim);
 			UpdateUi();
 			_sim.Tick(dt);
