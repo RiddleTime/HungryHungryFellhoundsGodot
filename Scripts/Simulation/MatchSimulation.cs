@@ -59,7 +59,7 @@ public sealed class MatchSimulation
 	public Vector2 HoundSpawn { get; set; }
 
 	/// Catch-check mode: force a DETERMINISTIC holder that HOLDS (never passes).
-	/// Set by Main from CheckRunner.IsCatchCheck.
+	/// Set by Main from cli.CheckCatch.
 	public bool CatchCheckMode { get; set; }
 
 	/// Teleport skill enabled (disabled in headless checks for determinism).
@@ -350,15 +350,6 @@ public sealed class MatchSimulation
 	}
 
 	// ---------- The hot potato ----------
-
-	/// Can this contestant pass right now? (state / holder / cooldown gates).
-	public bool CanPass(int fromIndex)
-	{
-		SimPlayer from = Players[fromIndex];
-		return Stone.State == FelStoneState.Held
-			&& Stone.HolderIndex == fromIndex
-			&& from.PassCooldown <= 0f;
-	}
 
 	/// AI pass-target choice: blends "nearest to me" (safe hand-off) with
 	/// "farthest from the hound" (best sling geometry), weighted by smarts.

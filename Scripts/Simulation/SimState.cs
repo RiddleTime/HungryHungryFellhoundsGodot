@@ -152,7 +152,6 @@ public sealed class SimArena
 	public Vector2 Center => Bounds.GetCenter();
 	public float InnerRadius { get; }
 	public float OuterRadius { get; }
-	public float InscribedRadius => InnerRadius;
 
 	public bool IsInside(Vector2 point, float margin = 0f) =>
 		point.DistanceTo(Center) <= InnerRadius - margin;

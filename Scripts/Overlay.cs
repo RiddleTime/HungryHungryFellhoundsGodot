@@ -35,9 +35,6 @@ public partial class Overlay : CanvasLayer
 	private Label _subtitleLabel = null!;
 	private Control? _statsTable;
 
-	/// Game-over screen WITHOUT a stats table (demo / attract).
-	public void Setup(string title, string subtitle) => Setup(title, subtitle, []);
-
 	public void Setup(string title, string subtitle, IReadOnlyList<StatRow> rows)
 	{
 		if (_dim == null)

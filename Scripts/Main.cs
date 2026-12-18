@@ -23,9 +23,6 @@ public partial class Main : Node3D
 	private AppFlow _flow = null!;
 	private InputRouter _input = null!;
 
-	// Frame clock for the check budgets (CheckRunner owns the budgets).
-	private float _checkElapsed;
-
 	/// Set when --cli-help prints usage and asks to quit; guards the frame
 	/// callbacks so they don't run against a half-built Main.
 	private bool _quitForHelp;
@@ -101,7 +98,7 @@ public partial class Main : Node3D
 		// The menu attract chase (Phase 3a): the stone + hound fly over the
 		// arena in the 3D world, visible through the menu backdrop. AppFlow
 		// shows it only while the menu is up.
-		var menuAttract = new MenuAttract(arenaView) { Name = "MenuAttract" };
+		var menuAttract = new MenuAttract(_sim.Arena) { Name = "MenuAttract" };
 		AddChild(menuAttract);
 
 		// Procedural SFX: the audio listener is pinned to the arena centre.
@@ -290,7 +287,6 @@ public partial class Main : Node3D
 			return;
 		}
 		float dt = (float)delta;
-		_checkElapsed += dt;
 
 		// A replay re-run that already left the Replay state (the match ended)
 		// finishes NOW — see CheckRunner.ReplayMatchEnded.
@@ -300,7 +296,7 @@ public partial class Main : Node3D
 		}
 
 		// Headless check budgets live in CheckRunner; it owns the exit codes.
-		int? exitCode = _flow.Checks.TryFinish(_checkElapsed);
+		int? exitCode = _flow.Checks.TryFinish();
 		if (exitCode.HasValue)
 		{
 			QuitClean(exitCode.Value);

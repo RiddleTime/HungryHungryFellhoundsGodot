@@ -185,7 +185,7 @@ public sealed class AppFlow
 		// any player count (1..8). The radius derives from the arena's inscribed
 		// circle, so every spawn is clear of the wall.
 		Vector2 ringCenter = _sim.Arena.Center;
-		float ringRadius = _sim.Arena.InscribedRadius - 70f;
+		float ringRadius = _sim.Arena.InnerRadius - 70f;
 		for (int i = 0; i < _config.PlayerCount; i++)
 		{
 			var state = new SimPlayer

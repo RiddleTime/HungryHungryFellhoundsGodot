@@ -73,8 +73,6 @@ public sealed class CheckRunner(
 		replay is not null ? replay.DurationSeconds + 5f : BudgetFor(cli);
 	/// The demo check runs the all-AI demo mode; the other checks run live play.
 	public bool RunsInDemoMode => _demoCheck;
-	/// The catch check forces a DETERMINISTIC holder that holds (never passes).
-	public bool IsCatchCheck => _checkCatch;
 
 	// Physics-quality sampler state (sustained-overshoot streak).
 	private int _speedViolations;
@@ -144,7 +142,7 @@ public sealed class CheckRunner(
 	public bool ReplayMatchEnded { get; set; }
 
 	/// Quit code when a check's game-time budget elapsed, else null.
-	public int? TryFinish(float elapsedGameTime)
+	public int? TryFinish()
 	{
 		int ticks = _tickCount;
 		if (replay is not null &&

@@ -287,7 +287,7 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       FastForward/UpdateReplayUi/SaveReplay are gone; Main._PhysicsProcess's replay branch is
       now ONE call. Verified: build 0/0, tests 9/9, all four headless checks PASS
       (determinism gate 0 mismatches).
-- [ ] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
+- [x] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
       (:332-338, gates re-implemented inline at :638-653 — keep the inline version's "not holder"
       vs "cooldown" distinction); `CheckRunner.IsCatchCheck` (:77) + fix comment
       MatchSimulation.cs:61; `CheckRunner.TryFinish(float elapsedGameTime)` param (:147, unused —
@@ -297,6 +297,16 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       → private; `SimArena.InscribedRadius` (SimState.cs:155, single-use alias) → call
       `InnerRadius` at AppFlow.cs:177; `--og-fidelity` no-op parse (CliOptions.cs:121 — already
       default true; simplify to `!HasFlag("--drift-feel")`, keep alias accepted).
+      Done — all eight deleted/simplified: `CanPass` gone (the inline Dispatch gate is the only
+      one); `IsCatchCheck` gone (comment now points at cli.CheckCatch, the actual source at
+      Main.cs); `TryFinish()` param-less + `Main._checkElapsed` field/accumulation gone;
+      `MotionTelemetry.Enabled`/`Path` gone (ctor only sets `_path`; callers null-guard via
+      `Telemetry?.`); the 2-arg `Overlay.Setup` overload gone; the five `ArenaView` pass-throughs
+      private — `MenuAttract` was the ONE external reader (Center/InnerRadius), repointed to
+      `SimArena` directly (Main now passes `_sim.Arena`); `InscribedRadius` alias gone
+      (AppFlow uses `InnerRadius`); `OgFidelity = !HasFlag("--drift-feel")` (--og-fidelity stays
+      an accepted no-op alias). Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches).
 - [ ] `0c6ddb` Constants home: move stone constants (`StoneFlySpeed=800f`, `StoneCatchRadius=30f`,
       `AimLeadTime=0.09f` — private consts mid-file at MatchSimulation.cs:881-884) + bite-flash
       duration (`Flash=0.35f`, MatchSimulation.cs:953, duplicated as divisor in PlayerView.cs:142)

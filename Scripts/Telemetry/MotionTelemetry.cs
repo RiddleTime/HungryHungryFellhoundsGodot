@@ -49,11 +49,7 @@ public sealed class MotionTelemetry
 	public MotionTelemetry(string path)
 	{
 		_path = path;
-		Enabled = true;
 	}
-
-	public bool Enabled { get; }
-	public string Path => _path;
 
 	/// Record one tick's motion state. Called from MatchSimulation.Tick — the
 	/// caller checks Enabled first, so the off-path never reaches here.
