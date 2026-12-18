@@ -1,5 +1,4 @@
 using Godot;
-using System.Collections.Generic;
 
 namespace HungryHungryFellhounds;
 
@@ -23,7 +22,19 @@ public partial class FelStoneView : Node3D
 	private StandardMaterial3D _bodyMaterial = null!;
 
 	private const int TrailPoints = 80;          // comet-trail sample count (smooth, long tail like the OG beam)
-	private readonly List<Vector3> _trail = [];  // recent world positions while flying
+	// Ring-buffered trail samples (task 2e1907): pre-allocated, no per-frame
+	// List churn — _trailHead = next write slot, _trailCount = valid samples.
+	private readonly Vector3[] _trailBuf = new Vector3[TrailPoints];
+	private int _trailHead;
+	private int _trailCount;
+	// Pre-allocated ribbon buffers + ONE reused ArrayMesh (task 2e1907): the
+	// surface is rebuilt in place while flying — no native mesh orphaned per
+	// frame, no managed array churn.
+	private readonly Vector3[] _trailDirs = new Vector3[TrailPoints - 1];
+	private readonly Vector3[] _trailVerts = new Vector3[TrailPoints * 2];
+	private readonly int[] _trailIdx = new int[(TrailPoints - 1) * 6];
+	private ArrayMesh _trailMesh = null!;
+	private Godot.Collections.Array _trailArrays = null!;
 	private MeshInstance3D _trailRibbon = null!; // continuous tapered strip, rebuilt per frame while flying
 	private StandardMaterial3D _trailMaterial = null!;
 
@@ -48,12 +59,16 @@ public partial class FelStoneView : Node3D
 		// Record the comet trail while the stone is mid-flight (cosmetic).
 		if (flying)
 		{
-			_trail.Add(GlobalPosition);
-			if (_trail.Count > TrailPoints) _trail.RemoveAt(0);
+			_trailBuf[_trailHead] = GlobalPosition;
+			_trailHead = (_trailHead + 1) % TrailPoints;
+			if (_trailCount < TrailPoints)
+			{
+				_trailCount++;
+			}
 		}
 		else
 		{
-			_trail.Clear();
+			_trailCount = 0;
 		}
 
 		UpdateTrail(flying);
@@ -65,56 +80,62 @@ public partial class FelStoneView : Node3D
 	/// flying. The 3b ribbon/particle trail refines it.
 	private void UpdateTrail(bool flying)
 	{
-		if (!flying || _trail.Count < 2)
+		if (!flying || _trailCount < 2)
 		{
 			_trailRibbon.Visible = false;
 			return;
 		}
 		_trailRibbon.Visible = true;
 
-		int n = _trail.Count;
+		int n = _trailCount;
+		int oldest = (_trailHead - _trailCount + TrailPoints) % TrailPoints; // ring read start
 		// Per-sample direction (horizontal) -> perpendicular for the ribbon width.
-		var dirs = new Vector3[n - 1];
 		for (int i = 0; i < n - 1; i++)
 		{
-			Vector3 d = _trail[i + 1] - _trail[i];
+			Vector3 d = _trailBuf[(oldest + i + 1) % TrailPoints] - _trailBuf[(oldest + i) % TrailPoints];
 			d.Y = 0f;
-			dirs[i] = d.LengthSquared() > 1e-6f ? d.Normalized() : Vector3.Zero;
+			_trailDirs[i] = d.LengthSquared() > 1e-6f ? d.Normalized() : Vector3.Zero;
 		}
 
-		var vertices = new Vector3[2 * n];
-		var indices = new int[6 * (n - 1)];
 		for (int i = 0; i < n; i++)
 		{
 			// Average the adjacent segment directions (clamped at the ends).
-			Vector3 d = i == 0 ? dirs[0]
-				: i == n - 1 ? dirs[n - 2]
-				: (dirs[i - 1] + dirs[i]).Normalized();
+			Vector3 d = i == 0 ? _trailDirs[0]
+				: i == n - 1 ? _trailDirs[n - 2]
+				: (_trailDirs[i - 1] + _trailDirs[i]).Normalized();
 			Vector3 perp = new Vector3(-d.Z, 0f, d.X);
 			float t = (i + 1f) / n; // 0 at the tail -> 1 at the head
 			float half = 1.5f + 4.5f * t;
-			Vector3 p = _trail[i] - GlobalPosition + new Vector3(0f, Radius, 0f);
-			vertices[i * 2] = p - perp * half;
-			vertices[i * 2 + 1] = p + perp * half;
+			Vector3 p = _trailBuf[(oldest + i) % TrailPoints] - GlobalPosition + new Vector3(0f, Radius, 0f);
+			_trailVerts[i * 2] = p - perp * half;
+			_trailVerts[i * 2 + 1] = p + perp * half;
 		}
 		for (int i = 0; i < n - 1; i++)
 		{
 			int a = i * 2;
-			indices[i * 6] = a;
-			indices[i * 6 + 1] = a + 1;
-			indices[i * 6 + 2] = a + 2;
-			indices[i * 6 + 3] = a + 1;
-			indices[i * 6 + 4] = a + 3;
-			indices[i * 6 + 5] = a + 2;
+			_trailIdx[i * 6] = a;
+			_trailIdx[i * 6 + 1] = a + 1;
+			_trailIdx[i * 6 + 2] = a + 2;
+			_trailIdx[i * 6 + 3] = a + 1;
+			_trailIdx[i * 6 + 4] = a + 3;
+			_trailIdx[i * 6 + 5] = a + 2;
+		}
+		// Shrink safety: the buffer keeps the previous (longer) trail's tail
+		// indices — zero them to degenerate triangles so nothing draws past n.
+		for (int i = n - 1; i < TrailPoints - 1; i++)
+		{
+			_trailIdx[i * 6] = 0;
+			_trailIdx[i * 6 + 1] = 0;
+			_trailIdx[i * 6 + 2] = 0;
+			_trailIdx[i * 6 + 3] = 0;
+			_trailIdx[i * 6 + 4] = 0;
+			_trailIdx[i * 6 + 5] = 0;
 		}
 
-		var arrays = new Godot.Collections.Array();
-		arrays.Resize((int)Mesh.ArrayType.Max);
-		arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-		arrays[(int)Mesh.ArrayType.Index] = indices;
-		var mesh = new ArrayMesh();
-		mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-		_trailRibbon.Mesh = mesh;
+		_trailArrays[(int)Mesh.ArrayType.Vertex] = _trailVerts;
+		_trailArrays[(int)Mesh.ArrayType.Index] = _trailIdx;
+		_trailMesh.ClearSurfaces();
+		_trailMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, _trailArrays);
 	}
 
 	private void BuildVisuals()
@@ -183,8 +204,12 @@ public partial class FelStoneView : Node3D
 			BlendMode = BaseMaterial3D.BlendModeEnum.Add,
 			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
 		};
+		_trailMesh = new ArrayMesh();
+		_trailArrays = new Godot.Collections.Array();
+		_trailArrays.Resize((int)Mesh.ArrayType.Max);
 		_trailRibbon = new MeshInstance3D
 		{
+			Mesh = _trailMesh,
 			MaterialOverride = _trailMaterial,
 			Visible = false,
 		};
