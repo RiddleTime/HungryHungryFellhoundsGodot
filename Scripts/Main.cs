@@ -376,18 +376,9 @@ public partial class Main : Node3D
 		else if (_flow.State == GameState.Replay)
 		{
 			// Playback: paused freezes everything; speed runs N sim ticks per
-			// frame (beats scale with it — they are physics-tick based).
-			if (!_flow.ReplayPaused)
-			{
-				_flow.ProcessBeat((float)(delta * _flow.ReplaySpeed));
-				for (int i = 0; i < _flow.ReplaySpeed; i++)
-				{
-					_flow.FeedReplayCommands();
-					_sim.Tick((float)delta);
-				}
-				_flow.SyncViews();
-				_flow.Checks.SamplePhysicsQuality();
-			}
+			// frame (beats scale with it — they are physics-tick based). All
+			// playback state lives in ReplayPlayback (task 689afc) — one call.
+			_flow.StepReplay((float)delta);
 		}
 	}
 }

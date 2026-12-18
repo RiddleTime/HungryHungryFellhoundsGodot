@@ -88,23 +88,14 @@ public sealed class AppFlow
 	// ---------- Replay system ----------
 	/// The recorder for the live match (null in demo / replay playback).
 	private ReplayRecorder? _recorder;
-	/// The captured replay of the finished match (save target).
-	private ReplayData? _replayData;
-	/// The playback feeder during a replay re-run.
-	private ReplayFeeder? _replayFeed;
-	/// Total recorded ticks of the watched replay (duration-bar denominator).
-	private long _replayTotalTicks;
+	/// The playback state owner (task 689afc): feed / pause / speed / seek /
+	/// save prompt — AppFlow delegates; Main calls StepReplay once per frame.
+	private readonly ReplayPlayback _playback;
 	/// On-screen playback controls (pause / seek / speed / restart buttons).
 	private readonly ReplayControls _replayControls;
-	/// Replay playback controls state (public: Main's physics loop reads them).
-	public bool ReplayPaused { get; private set; }
-	public int ReplaySpeed { get; private set; } = 1;
-	private const float ReplaySeekSeconds = 10f;
 	/// True when the CLI pinned a seed (--seed): that seed stays fixed for
 	/// every match; otherwise each recorded match gets a fresh one.
 	private readonly bool _seedFromCli;
-	/// True while watching a recorded replay.
-	private bool _inReplay;
 	/// Menu-pick config snapshot taken when a replay session begins (task
 	/// 71788e): StartReplay overwrites _config with the replay's knobs; the
 	/// snapshot is restored by RestoreMenuConfig (ExitToMenu / StartGame) so
@@ -112,8 +103,6 @@ public sealed class AppFlow
 	/// replay session — in-session restarts keep the FIRST snapshot (a second
 	/// StartReplay would otherwise snapshot the replay's own values).
 	private MatchConfig? _preReplayConfig;
-	/// Auto-save OFF: the game-over screen asks "Save replay?" (Space = save).
-	private bool _awaitReplaySave;
 	// Game-over screen contents (rebuilt after a save-pick).
 	private string _gameOverMessage = "";
 	private List<StatRow> _gameOverRows = [];
@@ -147,11 +136,6 @@ public sealed class AppFlow
 		_settings = ui.Settings;
 		_replayList = ui.ReplayList;
 		_replayControls = ui.ReplayControls;
-		_replayControls.PauseToggled += ToggleReplayPause;
-		_replayControls.SeekBackRequested += () => SeekReplay(-ReplaySeekSeconds);
-		_replayControls.SeekForwardRequested += () => SeekReplay(ReplaySeekSeconds);
-		_replayControls.SpeedCycled += CycleReplaySpeed;
-		_replayControls.RestartRequested += RestartReplay;
 		_gameOverOverlay = ui.GameOverOverlay;
 		_touchPads = ui.TouchPads;
 		_touchStick = ui.TouchStick;
@@ -172,6 +156,19 @@ public sealed class AppFlow
 		// The checks (built here — CheckRunner reads the PlayerViews list live;
 		// CreateContestants fills it right after construction).
 		Checks = new CheckRunner(_sim, PlayerViews, _config, _stats, cli, replayData);
+
+		// Replay playback (task 689afc): the state owner is built last (it
+		// needs the controls + the Checks it samples), then the control buttons
+		// wire straight onto it — AppFlow keeps the session setup (StartReplay)
+		// and the menu list only.
+		_playback = new ReplayPlayback(_sim, _hud, _replayControls,
+			ProcessBeat, SyncViews, () => Checks.SamplePhysicsQuality(),
+			StartReplay, () => _state);
+		_replayControls.PauseToggled += _playback.TogglePause;
+		_replayControls.SeekBackRequested += () => _playback.Seek(-ReplayPlayback.SeekSeconds);
+		_replayControls.SeekForwardRequested += () => _playback.Seek(ReplayPlayback.SeekSeconds);
+		_replayControls.SpeedCycled += _playback.CycleSpeed;
+		_replayControls.RestartRequested += _playback.Restart;
 	}
 
 	// ---------- Contestant lifecycle ----------
@@ -370,7 +367,8 @@ public sealed class AppFlow
 		StartGame();
 	}
 
-	// ---------- Replay system (Phase 2: playback + menu UI) ----------
+	// ---------- Replay system (session + menu; playback mechanics live in
+	// ReplayPlayback — task 689afc) ----------
 
 	/// Watch a recorded replay: rebuild the match from the header (seeded — the
 	/// re-run reproduces every RNG site), feed the recorded HUMAN commands per
@@ -379,9 +377,6 @@ public sealed class AppFlow
 	/// work for free. Stats at game over -> Esc back to the menu.
 	public void StartReplay(ReplayData data)
 	{
-		_inReplay = true;
-		_replayData = data;
-		_awaitReplaySave = false;
 		_recorder = null;
 		_sim.Recorder = null;
 
@@ -442,12 +437,9 @@ public sealed class AppFlow
 		_gameOverOverlay.HideOverlay();
 		_hud.SetDemo(false);
 		_houndView.ShowArc = false;
-		_replayFeed = new ReplayFeeder(data.Commands, data.HumanIndices, _sim.TickIndex, data.PlayerCount);
-		_replayTotalTicks = data.RecordedTicks;
-		ReplayPaused = false;
-		_replayControls.Visible = true;
-		_replayControls.SetPauseLabel(false);
-		_replayControls.SetSpeedLabel(ReplaySpeed);
+		// Playback state (feed / pause / controls) — task 689afc: the feeder is
+		// built here because it stamps the sim's post-ResetMatch tick index.
+		_playback.Begin(data);
 		StartRound();
 		ApplyTouchUi();
 		GD.Print($"[replay] watching: {data.PlayerCount} players, seed {data.Seed}, " +
@@ -481,118 +473,6 @@ public sealed class AppFlow
 		SyncMenuLabels();
 	}
 
-	/// Feed the recorded commands for the tick about to run (replay playback).
-	/// Called from Main._PhysicsProcess BEFORE the sim tick — the exact point
-	/// the human router feeds, so the consumption ordering matches the
-	/// recorded match.
-	public void FeedReplayCommands()
-	{
-		_replayFeed?.Feed(_sim);
-		if (_replayFeed is not null)
-		{
-			UpdateReplayUi();
-		}
-	}
-
-	// ---------- Replay playback controls ----------
-
-	/// Replay controls live while the re-run plays AND on its score screen
-	/// (restart / seek-back re-enter playback from the stats table).
-	private bool ReplayActive =>
-		_state == GameState.Replay || (_state == GameState.GameOver && _inReplay);
-
-	/// Pause / resume the re-run (Space or the PAUSE button).
-	public void ToggleReplayPause()
-	{
-		if (_state != GameState.Replay)
-		{
-			return;
-		}
-		ReplayPaused = !ReplayPaused;
-		UpdateReplayUi();
-	}
-
-	/// Cycle the re-run speed 1x -> 2x -> 4x -> 1x (F or the SPEED button).
-	public void CycleReplaySpeed()
-	{
-		if (_state != GameState.Replay)
-		{
-			return;
-		}
-		ReplaySpeed = ReplaySpeed >= 4 ? 1 : ReplaySpeed * 2;
-		UpdateReplayUi();
-	}
-
-	/// Seek +/- ReplaySeekSeconds (A/D, arrows, or the buttons). Backward
-	/// seeks restart from tick 0 and fast-forward to the target (the sim is
-	/// fast and deterministic — a few hundred ticks are instant). From the
-	/// score screen, backward re-enters playback; forward is a no-op (the
-	/// match is over).
-	public void SeekReplay(float seconds)
-	{
-		if (!ReplayActive || _replayData is null || _replayFeed is null)
-		{
-			return;
-		}
-		int ticks = (int)(seconds * 60f); // physics ticks at 60/s
-		if (ticks < 0)
-		{
-			long target = _replayFeed.Elapsed(_sim.TickIndex) + ticks;
-			StartReplay(_replayData); // restart, then fast-forward to the target
-			if (target > 0)
-			{
-				FastForward((int)Math.Min(target, int.MaxValue));
-			}
-		}
-		else
-		{
-			FastForward(ticks);
-		}
-		UpdateReplayUi();
-	}
-
-	/// Restart the watched replay from tick 0 (R or the RESTART button) —
-	/// works from playback AND the replay score screen.
-	public void RestartReplay()
-	{
-		if (ReplayActive && _replayData is not null)
-		{
-			StartReplay(_replayData);
-		}
-	}
-
-	/// Run the sim forward `ticks` ticks with the recorded feed AND the beat
-	/// (countdown / bite message / victory advance too — without ProcessBeat
-	/// the intro never ends and the sim stays frozen at the round start);
-	/// stops early if the match ends mid-seek.
-	private void FastForward(int ticks)
-	{
-		for (int i = 0; i < ticks; i++)
-		{
-			if (_state != GameState.Replay)
-			{
-				break;
-			}
-			ProcessBeat(1f / 60f);
-			_replayFeed?.Feed(_sim);
-			_sim.Tick(1f / 60f);
-		}
-		SyncViews();
-	}
-
-	/// Push the current playback state to the HUD bar + control buttons.
-	private void UpdateReplayUi()
-	{
-		if (_replayFeed is null)
-		{
-			return;
-		}
-		_hud.SetReplayProgress(_replayFeed.Elapsed(_sim.TickIndex), _replayTotalTicks,
-			ReplaySpeed, ReplayPaused);
-		_replayControls.SetPauseLabel(ReplayPaused);
-		_replayControls.SetSpeedLabel(ReplaySpeed);
-	}
-
 	/// Open the replays list screen (menu REPLAYS entry / R key).
 	public void OpenReplayList()
 	{
@@ -610,21 +490,6 @@ public sealed class AppFlow
 	{
 		ReplayOptions.AutoSave = !ReplayOptions.AutoSave;
 		_settings.SetAutoSave(ReplayOptions.AutoSave);
-	}
-
-	/// Save the captured replay of the finished match (auto-save ON, or the
-	/// game-over confirm when OFF).
-	private void SaveReplay()
-	{
-		if (_replayData is null)
-		{
-			return;
-		}
-		string? path = ReplayFile.Save(_replayData);
-		if (path is not null)
-		{
-			GD.Print($"[replay] saved {path}");
-		}
 	}
 
 	// ---------- Game flow ----------
@@ -814,12 +679,9 @@ public sealed class AppFlow
 		_roundIntro = 0f; // cancel any in-flight round-intro countdown
 		_victoryTimer = 0f;
 		_biteMessageTimer = 0f;
-		_inReplay = false;
-		_replayData = null;
-		_replayFeed = null;
-		_awaitReplaySave = false;
 		_recorder = null;
 		_sim.Recorder = null;
+		_playback.Clear(); // watched data / feeder / save prompt out
 		RestoreMenuConfig(); // the replay's knobs must not outlive the session
 
 		ShowMenu();
@@ -864,36 +726,36 @@ public sealed class AppFlow
 		// determinism gate uses the in-memory capture + SaveTo(temp) only.
 		if (_recorder is not null)
 		{
-			_replayData = _recorder.Build();
+			_playback.Capture(_recorder.Build());
 			_recorder = null;
 			_sim.Recorder = null;
 			if (_config.Mode != RuntimeMode.HeadlessCheck)
 			{
 				if (ReplayOptions.AutoSave)
 				{
-					SaveReplay();
+					_playback.Save();
 				}
 				else
 				{
-					_awaitReplaySave = true;
+					_playback.ArmSavePrompt();
 				}
 			}
 		}
 
-		string subtitle = _inReplay
+		string subtitle = _playback.InSession
 			? $"{message}\nPress SPACE or Esc for the menu · R to watch again"
-			: _awaitReplaySave
+			: _playback.AwaitingSave
 				? $"{message}\nSave replay?  SPACE = save · Esc = menu (no save)"
 				: $"{message}\nPress SPACE or tap to play again";
 		_gameOverOverlay.Setup("GAME OVER", subtitle, rows);
 		_gameOverOverlay.ShowOverlay();
 		GD.Print($"[gameover] winner: {(winner?.Name ?? "none")} after {_sim.Round} rounds");
-		if (_inReplay && _replayFeed is not null)
+		if (_playback.InSession && _playback.Feed is not null)
 		{
 			// Replay fidelity telemetry: the re-run's end tick vs the recorded
 			// length — equal means the re-run reproduced the match exactly.
-			GD.Print($"[replay] end: elapsed={_replayFeed.Elapsed(_sim.TickIndex)} ticks, " +
-				$"recorded={_replayTotalTicks}");
+			GD.Print($"[replay] end: elapsed={_playback.Feed.Elapsed(_sim.TickIndex)} ticks, " +
+				$"recorded={_playback.TotalTicks}");
 		}
 	}
 
@@ -1016,8 +878,9 @@ public sealed class AppFlow
 	}
 
 	/// Replay state: playback controls — Esc exit, Space pause, A/D seek, F
-	/// speed, R restart (buttons cover mouse/touch) — then the per-frame HUD
-	/// refresh (the live-input path owns it for Playing/Demo).
+	/// speed, R restart (buttons cover mouse/touch; the mechanics live in
+	/// ReplayPlayback) — then the per-frame HUD refresh (the live-input path
+	/// owns it for Playing/Demo).
 	private void ProcessReplay()
 	{
 		if (Input.IsActionJustPressed("to_menu"))
@@ -1027,27 +890,27 @@ public sealed class AppFlow
 		}
 		if (Input.IsActionJustPressed("pass_p1"))
 		{
-			ToggleReplayPause();
+			_playback.TogglePause();
 			return;
 		}
 		if (Input.IsActionJustPressed("move_left"))
 		{
-			SeekReplay(-ReplaySeekSeconds);
+			_playback.Seek(-ReplayPlayback.SeekSeconds);
 			return;
 		}
 		if (Input.IsActionJustPressed("move_right"))
 		{
-			SeekReplay(ReplaySeekSeconds);
+			_playback.Seek(ReplayPlayback.SeekSeconds);
 			return;
 		}
 		if (Input.IsActionJustPressed("replay_speed"))
 		{
-			CycleReplaySpeed();
+			_playback.CycleSpeed();
 			return;
 		}
 		if (Input.IsActionJustPressed("replay_restart"))
 		{
-			RestartReplay();
+			_playback.Restart();
 			return;
 		}
 		_hud.Update(_sim.Round, RoundLabel());
@@ -1115,10 +978,9 @@ public sealed class AppFlow
 	{
 		// Auto-save OFF: the screen asks "Save replay?" — Space saves it
 		// (then plays again on the next Space); Esc skips to the menu.
-		if (_awaitReplaySave && Input.IsActionJustPressed("pass_p1"))
+		if (_playback.AwaitingSave && Input.IsActionJustPressed("pass_p1"))
 		{
-			SaveReplay();
-			_awaitReplaySave = false;
+			_playback.ConsumeSavePrompt();
 			_gameOverOverlay.Setup("GAME OVER",
 				$"{_gameOverMessage}\nReplay saved — SPACE: play again · Esc: menu",
 				_gameOverRows);
@@ -1127,11 +989,11 @@ public sealed class AppFlow
 		// A replay playback: the stats table has shown — R re-watches
 		// it, any other input returns to the menu (no play-again, no
 		// re-save).
-		if (_inReplay)
+		if (_playback.InSession)
 		{
 			if (Input.IsActionJustPressed("replay_restart"))
 			{
-				RestartReplay();
+				_playback.Restart();
 				return;
 			}
 			if (Input.IsActionJustPressed("pass_p1") || Input.IsActionJustPressed("to_menu"))
@@ -1152,6 +1014,13 @@ public sealed class AppFlow
 			ExitToMenu();
 		}
 	}
+
+	/// One physics frame of replay playback (task 689afc): the feed / pause /
+	/// speed / seek state lives in ReplayPlayback — Main calls ONE method
+	/// (construction + wiring only), AppFlow delegates. Paused freezes
+	/// everything; otherwise speed runs N sim ticks per frame (beats scale with
+	/// it — they are physics-tick based).
+	public void StepReplay(float dt) => _playback.Step(dt);
 
 	// ---------- The beats (physics-tick aligned) ----------
 

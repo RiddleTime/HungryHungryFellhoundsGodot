@@ -171,7 +171,7 @@ startup skips sound baking entirely; the hum push buffer is reused (no per-frame
 USER-verified in the demo (hum + blast both confirmed).
 
 ## Phase 3: Refactor duplication & dead code
-Status: In progress (2026-12-18) — 7/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6, 1ba088)
+Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c537b, 8c922d, d243d6, 1ba088, 689afc)
 
 - [x] `a579c0` Single replay rebuild + beat driver. The match-rebuild + tick-aligned beat flow
       exists in 3 hand-synced copies: `AppFlow.StartReplay` (Scripts/AppFlow.cs:367-417) +
@@ -270,11 +270,23 @@ Status: In progress (2026-12-18) — 7/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       contestants — moot under 3D depth sorting (opaque z-test; translucent glows sort by
       depth, centers differ). Verified: build 0/0, tests 9/9, all four headless checks PASS
       (determinism gate 0 mismatches; demo watchdog 0 violations proves the Checks wiring).
-- [ ] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
+- [x] `689afc` `ReplayPlayback` owner class: replay playback state spans 6 AppFlow fields
       (AppFlow.cs:87-108) + Main's tick loop (Scripts/Main.cs:382-397, violating "Main:
       construction + wiring only") + `ReplayPaused`/`ReplaySpeed`. Extract a `ReplayPlayback`
       class owning feed/pause/speed/seek/save-prompt with a `Step(dt)`; Main calls one method,
       AppFlow delegates.
+      Done — `Scripts/Replay/ReplayPlayback.cs`: the playback state lives here (Data/Feed/
+      TotalTicks/Paused/Speed/InSession/AwaitingSave — the 6 AppFlow fields + the save prompt);
+      `Step(dt)` is the ONE playback frame (pause freezes; beat advances dt*Speed, then N×
+      (feed + HUD refresh + tick) in the exact old order, then view sync + physics sampling —
+      verbatim); `Begin`/`Clear`/`Capture`/`ArmSavePrompt`/`Save`/`ConsumeSavePrompt` cover the
+      session lifecycle + recorder hand-off; seek/restart keep the Restart→StartReplay callback
+      (backward seek = restart + fast-forward, state-gated stop at match end); SeekSeconds moved
+      in. AppFlow delegates (`StepReplay`), the control buttons wire straight onto playback, and
+      the six scattered fields + FeedReplayCommands/ReplayActive/Toggle/Cycle/Seek/Restart/
+      FastForward/UpdateReplayUi/SaveReplay are gone; Main._PhysicsProcess's replay branch is
+      now ONE call. Verified: build 0/0, tests 9/9, all four headless checks PASS
+      (determinism gate 0 mismatches).
 - [ ] `ed17b6` Dead code removal (grep-verify each before deleting): `MatchSimulation.CanPass`
       (:332-338, gates re-implemented inline at :638-653 — keep the inline version's "not holder"
       vs "cooldown" distinction); `CheckRunner.IsCatchCheck` (:77) + fix comment
