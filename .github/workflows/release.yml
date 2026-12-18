@@ -3,7 +3,7 @@ name: Proper release
 # Cuts a proper, versioned GitHub Release (NOT a prerelease) whenever a `v*`
 # tag is pushed (normally from `main`). Runs the same proven export pipeline
 # as the PR workflow (physics + gameplay + catch self-checks gate the build), then
-# attaches the Windows + Linux zips to the release. Release notes are
+# attaches the Windows + Linux zips and the Android APK to the release. Release notes are
 # commit-based: a "Changes since <previous tag>" section generated from the
 # git log, plus how-to-play and download instructions.
 #
@@ -107,9 +107,21 @@ jobs:
           - name: windows-x86_64
             preset: "Windows Desktop"
             output: build/windows/HungryHungryFellhounds.exe
+            mode: release
+            package: zip
           - name: linux-x86_64
             preset: "Linux"
             output: build/linux/HungryHungryFellhounds.x86_64
+            mode: release
+            package: zip
+          # Debug-signed APK for sideload testing (Chromebook / Android). The
+          # debug keystore is the PUBLIC standard Android debug key (no private
+          # key is committed - build/ is gitignored; regenerated per run below).
+          - name: android
+            preset: "Android"
+            output: build/android/HungryHungryFellhounds.apk
+            mode: debug
+            package: apk
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -175,6 +187,51 @@ jobs:
             cp -r templates-tmp/. ~/.local/share/godot/export_templates/4.8.stable.mono/
           fi
 
+      # Android leg only: JDK + Android SDK. Godot 4.8's Android export requires
+      # platform-tools, build-tools/36.1.0 and platforms/android-36 (exact trio).
+      - name: Setup Java
+        if: matrix.package == 'apk'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Android SDK
+        if: matrix.package == 'apk'
+        id: android-sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/android-sdk
+          key: android-sdk-v1
+          restore-keys: android-sdk-
+
+      - name: Install Android SDK packages
+        if: matrix.package == 'apk' && steps.android-sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          SDK="$HOME/.local/share/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL -o cmdline-tools.zip \
+            "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q cmdline-tools.zip -d cmdline-tools-tmp
+          mv cmdline-tools-tmp/cmdline-tools "$SDK/cmdline-tools/latest"
+          export ANDROID_HOME="$SDK"
+          export ANDROID_SDK_ROOT="$SDK"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;36.1.0" "platforms;android-36"
+
+      - name: Generate debug keystore
+        if: matrix.package == 'apk'
+        run: |
+          set -euo pipefail
+          mkdir -p build/android
+          if [ ! -f build/android/debug.keystore ]; then
+            keytool -genkeypair -keystore build/android/debug.keystore \
+              -alias androiddebugkey -storepass android -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Export ${{ matrix.preset }}
         env:
           # Avoid the known Godot-console/dotnet-build-server hang on headless export.
@@ -182,10 +239,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname '${{ matrix.output }}')"
-          "${GODOT_EXEC}" --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          "${GODOT_EXEC}" --headless --export-${{ matrix.mode }} "${{ matrix.preset }}" "${{ matrix.output }}"
           test -s "${{ matrix.output }}"
-          # A C# export must carry the .NET assemblies in a data_* folder beside the binary.
-          if ! ls -d "$(dirname '${{ matrix.output }}')"/data_* >/dev/null 2>&1; then
+          # A C# DESKTOP export must carry the .NET assemblies in a data_* folder
+          # beside the binary (the APK carries them inside instead).
+          if [ "${{ matrix.package }}" = "zip" ] && ! ls -d "$(dirname '${{ matrix.output }}')"/data_* >/dev/null 2>&1; then
             echo "::error::C# data folder missing - export did not include .NET assemblies"
             exit 1
           fi
@@ -193,15 +251,29 @@ jobs:
       - name: Package artifact
         run: |
           set -euo pipefail
-          # Zip the whole export directory (binary + pck + data_* folder), not just the exe.
-          (cd "$(dirname '${{ matrix.output }}')" && zip -q -r "$GITHUB_WORKSPACE/fellhounds-${{ matrix.name }}.zip" .)
-          test -s "fellhounds-${{ matrix.name }}.zip"
+          if [ "${{ matrix.package }}" = "apk" ]; then
+            # The APK is already a zip - attach it directly.
+            cp "${{ matrix.output }}" fellhounds-android.apk
+            test -s fellhounds-android.apk
+          else
+            # Zip the whole export directory (binary + pck + data_* folder), not just the exe.
+            (cd "$(dirname '${{ matrix.output }}')" && zip -q -r "$GITHUB_WORKSPACE/fellhounds-${{ matrix.name }}.zip" .)
+            test -s "fellhounds-${{ matrix.name }}.zip"
+          fi
 
-      - name: Upload artifact
+      - name: Upload artifact (zip)
+        if: matrix.package == 'zip'
         uses: actions/upload-artifact@v7
         with:
           name: fellhounds-${{ matrix.name }}
           path: fellhounds-${{ matrix.name }}.zip
+
+      - name: Upload artifact (apk)
+        if: matrix.package == 'apk'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fellhounds-android
+          path: fellhounds-android.apk
 
   release:
     name: GitHub Release ${{ github.ref_name }}
@@ -233,7 +305,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find dist -type f -name '*.zip' | sort)
+          mapfile -t files < <(find dist -type f \( -name '*.zip' -o -name '*.apk' \) | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::no artifact zips found"
             exit 1
@@ -290,6 +362,7 @@ jobs:
             echo "|---|---|---|"
             echo "| Windows x64 | \`fellhounds-windows-x86_64.zip\` | unzip, run \`HungryHungryFellhounds.exe\` |"
             echo "| Linux x64 | \`fellhounds-linux-x86_64.zip\` | unzip, \`chmod +x HungryHungryFellhounds.x86_64\`, run |"
+            echo "| Android (arm64 + x86_64) | \`fellhounds-android.apk\` | sideload (ADB / file manager); debug-signed test build - touch controls activate automatically |"
             echo ""
             echo "No .NET runtime install needed - the runtime ships inside each archive."
             echo "Works on old GPUs / ARM / Chromebooks (Compatibility renderer)."
