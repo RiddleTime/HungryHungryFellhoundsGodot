@@ -30,6 +30,14 @@ public static class Ui
 		return button;
 	}
 
+	/// Touch-UI scale (2026-12-18, phone feedback): the canvas stretch only
+	/// scales portrait screens ~1.1x, which left the pads physically small
+	/// for thumbs. Pads/stick radii, margins, gaps and label fonts scale by
+	/// this (visible height / 720, halved, clamped 1..2): portrait gets ~2x,
+	/// landscape/desktop keep the legacy sizing exactly.
+	public static float TouchUiScale(Vector2 visibleSize) =>
+		Mathf.Clamp(visibleSize.Y / 720f * 0.5f, 1f, 2f);
+
 	/// Runtime-drawn filled disc (was three near-identical copies: the PASS/
 	/// BLINK pads, the stick base ring, the stick knob). Fill `color`, bright
 	/// white rim near the edge (rim alpha rides the fill's, so the disc reads
