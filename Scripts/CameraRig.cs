@@ -12,37 +12,43 @@ namespace HungryHungryFellhounds;
 /// ProjectRayOrigin/ProjectRayNormal give the pick ray; it is intersected
 /// with the y=0 floor plane. (The camera sits on the -Z side, so sim +y is
 /// screen up.)
+///
+/// Framing is aspect-aware (mobile fix 2026-12-18): the distance is computed
+/// from the CURRENT window aspect, so portrait screens pull the camera back
+/// until the tilted arena disc fits horizontally. At the design 16:9 aspect
+/// the horizontal ratio is looser than the vertical one, so the rig returns
+/// the legacy fixed distance — desktop framing is unchanged. Re-applied on
+/// window resize / orientation change.
 public partial class CameraRig : Node3D
 {
+	private const float Elevation = 60f;
+	private const float Margin = 1.75f;
+
 	private readonly Camera3D _camera = null!;
+	private readonly Vector3 _center;
+	private readonly float _framingRadius;
 	private readonly Vector2 _arenaCenter;
 
 	/// `center` is the world centre (sim centre mapped); `framingRadius` is
 	/// the outer arena radius the camera must fit (plus margin).
 	public CameraRig(Vector3 center, float framingRadius, Vector2 arenaCenterSim)
 	{
+		_center = center;
+		_framingRadius = framingRadius;
 		_arenaCenter = arenaCenterSim;
 
 		// Top-down 3/4 view: 60 degrees above the horizon. The camera sits on
 		// the +Z side looking toward -Z, which matches the old 2D screen
 		// convention exactly: screen right = world +X (= sim +x) and screen up
 		// = world -Z (= sim -y) — so screen-convention input (WASD/stick/cursor)
-		// needs NO flipping. The distance is sized so the tilted disc of
-		// `framingRadius` fits the 60-degree vertical FOV with HUD margin
-		// (1.75x the vertical-fit minimum).
-		const float elevation = 60f;
-		float distance = framingRadius * 1.75f;
+		// needs NO flipping.
 		_camera = new Camera3D
 		{
 			Current = true,
 			Fov = 60f,
 			Near = 1f,
 			Far = 4000f,
-			Position = center + new Vector3(0f,
-				distance * Mathf.Sin(Mathf.DegToRad(elevation)),
-				distance * Mathf.Cos(Mathf.DegToRad(elevation))),
 		};
-		_camera.LookAtFromPosition(_camera.Position, center);
 		AddChild(_camera);
 
 		// Basic lighting: one directional light + flat ambient (no shadows
@@ -66,6 +72,38 @@ public partial class CameraRig : Node3D
 			},
 		};
 		AddChild(env);
+	}
+
+	public override void _Ready()
+	{
+		base._Ready();
+		GetWindow().SizeChanged += ApplyFit;
+		ApplyFit();
+	}
+
+	/// Distance that fits the tilted disc of radius `framingRadius` inside the
+	/// vertical FOV of a viewport with the given `aspect`: at the design aspect
+	/// the horizontal fit is looser than the vertical one, so the pull-back
+	/// factor is 1 and this returns exactly Margin * framingRadius (the legacy
+	/// desktop framing). Narrow (portrait) viewports scale up until the disc
+	/// fits horizontally. Pure math — unit-tested engine-free.
+	public static float FitDistance(float framingRadius, float vFovDeg, float aspect, float margin = Margin)
+	{
+		float vHalf = Mathf.DegToRad(vFovDeg) * 0.5f;
+		float hHalf = Mathf.Atan(Mathf.Tan(vHalf) * aspect);
+		float pull = Mathf.Max(1f, Mathf.Tan(vHalf) / Mathf.Tan(hHalf));
+		return framingRadius * margin * pull;
+	}
+
+	private void ApplyFit()
+	{
+		Vector2 size = GetWindow().Size;
+		float aspect = size.X / Mathf.Max(1f, size.Y);
+		float distance = FitDistance(_framingRadius, _camera.Fov, aspect);
+		_camera.Position = _center + new Vector3(0f,
+			distance * Mathf.Sin(Mathf.DegToRad(Elevation)),
+			distance * Mathf.Cos(Mathf.DegToRad(Elevation)));
+		_camera.LookAtFromPosition(_camera.Position, _center);
 	}
 
 	/// Screen point -> arena-plane sim (x, y) via the camera pick ray.
