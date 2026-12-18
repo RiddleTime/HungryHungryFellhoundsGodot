@@ -125,12 +125,11 @@ public sealed class InputRouter
 		}
 		if (@event is InputEventMouseButton { Pressed: true } btn)
 		{
-			int button = (int)btn.ButtonIndex;
-			if (button == 1)
+			if (btn.ButtonIndex == MouseButton.Left)
 			{
 				RequestPass(0);
 			}
-			else if (button == 2)
+			else if (btn.ButtonIndex == MouseButton.Right)
 			{
 				RequestBlink();
 			}

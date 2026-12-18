@@ -324,7 +324,7 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       uncatchable — observed test-host crash), so the literal is unavoidable; same value as the
       project default, and a changed tick setting would fail the determinism gate loudly. Verified:
       build 0/0, tests 9/9, all four headless checks PASS (determinism gate 0 mismatches).
-- [ ] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
+- [x] `47ae8a` Stale doc-comment fixes (comment density is this repo's navigation aid):
       MatchConfig.cs:33-35 (OgFidelity "Default OFF" → ON); Domain.cs:21 (ResolveHoundMode lives
       in MatchSimulation.cs:993); AiProfile.cs:12 (`Player.TryPass` → `PlayerBrain.TryPass`);
       Overlay.cs:8 (rows built by AppFlow.BuildStatRows, not Main); TouchPads.cs:7-9 /
@@ -333,10 +333,25 @@ Status: In progress (2026-12-18) — 8/12 tasks done (a579c0, 42ee2a, 8b5b4b, 1c
       wall-clock — replace with the settled tick-counting rationale per AGENTS.md);
       MotionTelemetry.cs:10-13,58-59 ("Enabled" docs → null-property guard); ReplayHarness.cs:18-21
       ("EXACTLY" claim — align with task `0c6ddb` dt source).
-- [ ] `80db2c` Small cleanups: `Hud.Update(int round, string difficultyName)` (Hud.cs:277,309)
+      Done — all ten comments fixed + verified against the code: OgFidelity "Default ON
+      (CliOptions: --drift-feel opts back)"; Domain → MatchSimulation.ResolveHoundMode (:1032);
+      AiProfile → PlayerBrain.TryPass (:171); Overlay → AppFlow.BuildStatRows (:766); TouchPads +
+      TouchStick → AppFlow builds/activates/gates (ApplyTouchUi :277); MenuScreen → Main only
+      forwards, AppFlow refreshes labels (SyncMenuLabels); CheckRunner doc → settled tick-counting
+      rationale (headless pacing varies; wall-clock under-advances and flakes); MotionTelemetry
+      `Enabled` → null-instance + `Telemetry?.` guards (both spots); ReplayHarness "exactly" →
+      TickDt + float tolerance (and the class-decl indent from 0c6ddb fixed). Verified: build 0/0,
+      tests 9/9, all four headless checks PASS (determinism gate 0 mismatches).
+- [x] `80db2c` Small cleanups: `Hud.Update(int round, string difficultyName)` (Hud.cs:277,309)
       actually receives `RoundLabel()` — rename to `infoText`/`detailLabel`; extract duplicated
       over-cap print block (CheckRunner.cs:173-196) into `ReportOverCap(who, speed, cap)`;
       InputRouter.cs:128-134 raw int button compares → `MouseButton.Left/Right` enum.
+      Done — `difficultyName` → `detailLabel` (the param IS RoundLabel()'s "{difficulty} · hound
+      {mode} · {variant}" string; "infoText" doesn't fit the int `round` param, detailLabel is the
+      honest name for the string); the two duplicated over-cap prints in SamplePhysicsQuality →
+      one `ReportOverCap(who, speed, cap)` (rate-limit logic verbatim); InputRouter →
+      `btn.ButtonIndex == MouseButton.Left/Right`. Verified: build 0/0, tests 9/9, all four
+      headless checks PASS (determinism gate 0 mismatches).
 
 ### Verification Plan
 - `dotnet build` + `dotnet test` + all four headless checks pass after EACH task (refactors are

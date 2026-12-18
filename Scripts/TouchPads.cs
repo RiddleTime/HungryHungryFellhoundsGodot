@@ -4,9 +4,9 @@ namespace HungryHungryFellhounds;
 
 /// On-screen touch UI: a big PASS pad for P1 in the bottom-right corner and a
 /// smaller BLINK (teleport) pad beside it — bound to the "pass_p1" and
-/// "teleport_p1" actions (same as Space / E on desktop). Main builds it ALWAYS
-/// (Phase 4: Touch mode is forceable on any device); Main shows it only when
-/// InputMode == Touch and the match is live (ApplyTouchUi).
+/// "teleport_p1" actions (same as Space / E on desktop). AppFlow builds it
+/// ALWAYS (Phase 4: Touch mode is forceable on any device); AppFlow shows it
+/// only when InputMode == Touch and the match is live (ApplyTouchUi).
 public partial class TouchPads : CanvasLayer
 {
 	private const float PadRadius = 72f;

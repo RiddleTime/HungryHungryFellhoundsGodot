@@ -8,10 +8,11 @@ namespace HungryHungryFellhounds;
 /// on the button labels. Built entirely in code, matching the project's
 /// no-asset-files style.
 ///
-/// Growth rule: a new menu entry = a new button here + an event; Main decides
-/// what each entry does (StartGame / demo / campaign / quit). The dynamic
-/// labels (difficulty / players / campaign level) are refreshed by Main via
-/// the Set* methods after every pick change.
+/// Growth rule: a new menu entry = a new button here + an event; Main only
+/// forwards the event to AppFlow, which decides what it does (StartGame /
+/// demo / campaign / quit). The dynamic labels (difficulty / players /
+/// campaign level) are refreshed by AppFlow (SyncMenuLabels) via the Set*
+/// methods after every pick change.
 public partial class MenuScreen : CanvasLayer
 {
 	public event Action? PlayRequested;

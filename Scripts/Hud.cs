@@ -274,7 +274,7 @@ public partial class Hud : CanvasLayer
 		_goUntilMsec = 0;
 	}
 
-	public void Update(int round, string difficultyName)
+	public void Update(int round, string detailLabel)
 	{
 		// The "GO!" flash auto-clears shortly after the round starts.
 		if (_goUntilMsec != 0 && Time.GetTicksMsec() > _goUntilMsec)
@@ -306,7 +306,7 @@ public partial class Hud : CanvasLayer
 
 		// (No round timer — last-man-standing, user.)
 		Vector2 size = GetViewport().GetVisibleRect().Size;
-		_roundLabel.Text = $"Round {round} · {difficultyName}";
+		_roundLabel.Text = $"Round {round} · {detailLabel}";
 		_roundPlate.Position = new Vector2(size.X - 396f, 16f);
 
 		if (_demoLabel.Visible)

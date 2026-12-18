@@ -9,7 +9,7 @@ namespace HungryHungryFellhounds;
 /// The same profile model drives every contestant's brain (movement speed,
 /// reaction time, pass-target smarts, steering jitter, panic-fumble chance,
 /// and the hound's speed multiplier). The carrier's release timing is shared
-/// across profiles (charge / time-to-bite loop — see Player.TryPass); the
+/// across profiles (charge / time-to-bite loop — see PlayerBrain.TryPass); the
 /// profile's PanicChance is what makes weak AI fumble it.
 public sealed record AiProfile
 {

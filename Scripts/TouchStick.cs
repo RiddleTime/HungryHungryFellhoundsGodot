@@ -4,12 +4,12 @@ namespace HungryHungryFellhounds;
 
 /// On-screen virtual joystick for P1 movement — the bottom-left mirror of
 /// TouchPads (PASS, bottom-right). Analog: the stick direction has magnitude
-/// 0..1, so a half-deflected stick runs at half speed. Main reads it through
-/// its Direction property in Touch input mode. Main builds it ALWAYS (Phase 4:
-/// Touch mode is forceable on any device); Main activates it only when
+/// 0..1, so a half-deflected stick runs at half speed. AppFlow reads it through
+/// its Direction property in Touch input mode. AppFlow builds it ALWAYS (Phase 4:
+/// Touch mode is forceable on any device); AppFlow activates it only when
 /// InputMode == Touch and the match is live (ApplyTouchUi).
 ///
-/// Main gates it with Active: while the menu / game-over overlay is up (or the
+/// AppFlow gates it with Active: while the menu / game-over overlay is up (or the
 /// mode is not Touch) the stick ignores touches (MouseFilter Ignore) so
 /// "tap to start" works anywhere, including over the stick's corner.
 public partial class TouchStick : CanvasLayer
